@@ -1,6 +1,6 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -127,6 +127,59 @@ test('detectIncidents reports success-after-failure only once per address', () =
   ];
   const incidents = detectIncidents(evs).filter((i) => /udany atak/.test(i.headline));
   assertEqual(incidents.length, 1);
+});
+
+test('extractGraylogLines keeps json messages and wraps plain ones', () => {
+  const data = {
+    messages: [
+      { message: { message: '{"rule":{"level":3},"agent":{"name":"A"}}', source: 'h1', timestamp: '2026-12-06T10:00:00.000Z' } },
+      { message: { message: 'Failed password for root', source: 'h2', timestamp: '2026-12-06T10:00:01.000Z', level: 4 } },
+    ],
+  };
+  const lines = extractGraylogLines(data);
+  assertEqual(lines.length, 2);
+  assertEqual(lines[0], '{"rule":{"level":3},"agent":{"name":"A"}}');
+  const wrapped = JSON.parse(lines[1]);
+  assertEqual(wrapped.version, '1.1');
+  assertEqual(wrapped.host, 'h2');
+  assertEqual(wrapped.short_message, 'Failed password for root');
+  assertEqual(wrapped.level, 4);
+});
+
+test('extractWazuhIndexerLines returns one json line per hit', () => {
+  const data = { hits: { hits: [{ _source: { rule: { level: 3 }, agent: { name: 'A' } } }, { _source: { rule: { level: 5 }, agent: { name: 'B' } } }] } };
+  const lines = extractWazuhIndexerLines(data);
+  assertEqual(lines.length, 2);
+  assertMatch(lines[0], /"rule"/);
+});
+
+test('basicAuth encodes credentials including polish characters', () => {
+  const header = basicAuth('admin', 'hasło');
+  assertEqual(header, 'Basic ' + Buffer.from('admin:hasło', 'utf8').toString('base64'));
+});
+
+test('histogramByTime buckets timed events and skips untimed ones', () => {
+  const evs = [
+    makeEvent({ time: '2026-12-06T10:00:00+00:00' }),
+    makeEvent({ time: '2026-12-06T10:05:00+00:00' }),
+    makeEvent({ time: '2026-12-06T12:00:00+00:00' }),
+    makeEvent({ time: null }),
+  ];
+  const buckets = histogramByTime(evs, 4);
+  assertEqual(buckets.length, 4);
+  assertEqual(buckets.reduce((sum, b) => sum + b, 0), 3);
+  assertEqual(buckets[0], 1);
+  assertEqual(buckets[3], 1);
+});
+
+test('histogramByTime handles a single timestamp', () => {
+  const buckets = histogramByTime([makeEvent({ time: '2026-12-06T10:00:00+00:00' })], 4);
+  assertEqual(buckets.reduce((sum, b) => sum + b, 0), 1);
+});
+
+test('topHosts ranks hosts and drops unknown ones', () => {
+  const evs = [makeEvent({ host: 'A' }), makeEvent({ host: 'B' }), makeEvent({ host: 'A' }), makeEvent({ host: null })];
+  assertDeepEqual(topHosts(evs, 5), [{ host: 'A', count: 2 }, { host: 'B', count: 1 }]);
 });
 
 test('markdown report contains severity sections, headlines and counts', () => {

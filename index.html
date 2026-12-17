@@ -34,6 +34,26 @@
       </div>
       <p class="ai-privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
     </details>
+    <details id="api-import">
+      <summary>Import z Graylog / Wazuh API</summary>
+      <div class="api-grid">
+        <label>Źródło
+          <select id="api-kind">
+            <option value="graylog">Graylog API</option>
+            <option value="wazuh">Wazuh indexer</option>
+          </select>
+        </label>
+        <label>Adres <input type="text" id="api-url" placeholder="http://localhost:9000" spellcheck="false"></label>
+        <label>Użytkownik <input type="text" id="api-user" spellcheck="false"></label>
+        <label>Hasło <input type="password" id="api-pass"></label>
+        <label>Limit <input type="number" id="api-limit" value="100" min="1" max="10000"></label>
+      </div>
+      <div class="api-actions">
+        <button id="api-fetch" type="button">Pobierz logi</button>
+        <span id="api-status" class="file-status"></span>
+      </div>
+      <p class="ai-privacy">Zapytanie idzie bezpośrednio z przeglądarki do wskazanego serwera - dane logowania nie są nigdzie zapisywane. Jeśli serwer nie zezwala na połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.</p>
+    </details>
     <section id="summary" hidden>
       <span id="summary-counts"></span>
       <input type="search" id="query" placeholder="Szukaj w logach...">

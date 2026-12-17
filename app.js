@@ -195,6 +195,57 @@ function buildMarkdownReport(groups, explain) {
   return lines.join('\n');
 }
 
+/**
+ * Basic auth header that survives non-ASCII credentials.
+ * @param {string} user
+ * @param {string} pass
+ * @returns {string}
+ */
+function basicAuth(user, pass) {
+  const bytes = new TextEncoder().encode(`${user}:${pass}`);
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return 'Basic ' + btoa(binary);
+}
+
+/**
+ * Turn Graylog API search results into log lines our parser understands.
+ * JSON payloads are kept verbatim; plain messages are wrapped as GELF.
+ * @param {{messages?: Array<{message?: object}>}} data
+ * @returns {string[]}
+ */
+function extractGraylogLines(data) {
+  const messages = Array.isArray(data?.messages) ? data.messages : [];
+  const lines = [];
+  for (const entry of messages) {
+    const m = entry?.message || {};
+    const inner = m.message;
+    if (typeof inner === 'string' && inner.trim().startsWith('{')) {
+      lines.push(inner);
+      continue;
+    }
+    const wrapped = {
+      version: '1.1',
+      host: m.source ?? m.host ?? null,
+      short_message: typeof inner === 'string' ? inner : JSON.stringify(inner ?? m),
+      timestamp: m.timestamp ? Date.parse(m.timestamp) / 1000 : undefined,
+      level: typeof m.level === 'number' ? m.level : undefined,
+    };
+    lines.push(JSON.stringify(wrapped));
+  }
+  return lines;
+}
+
+/**
+ * Turn Wazuh indexer search results into log lines (alerts are JSON).
+ * @param {{hits?: {hits?: Array<{_source?: object}>}}} data
+ * @returns {string[]}
+ */
+function extractWazuhIndexerLines(data) {
+  const hits = Array.isArray(data?.hits?.hits) ? data.hits.hits : [];
+  return hits.map((hit) => JSON.stringify(hit._source ?? hit));
+}
+
 const SEVERITY_RANK = { info: 0, notice: 1, warning: 2, critical: 3 };
 
 /**
@@ -609,6 +660,38 @@ function initAISummary() {
   });
 }
 
+async function fetchFromApi() {
+  const kind = document.getElementById('api-kind').value;
+  const base = document.getElementById('api-url').value.trim().replace(/\/+$/, '');
+  const user = document.getElementById('api-user').value;
+  const pass = document.getElementById('api-pass').value;
+  const limit = Math.max(1, Math.min(10000, Number(document.getElementById('api-limit').value) || 100));
+  const status = document.getElementById('api-status');
+  const button = document.getElementById('api-fetch');
+  if (!base) {
+    status.textContent = 'Podaj adres serwera.';
+    return;
+  }
+  button.disabled = true;
+  status.textContent = 'Pobieram...';
+  try {
+    const url = kind === 'graylog'
+      ? `${base}/api/search/universal/relative?query=*&range=3600&limit=${limit}`
+      : `${base}/wazuh-alerts-*/_search?size=${limit}&sort=@timestamp:desc`;
+    const response = await fetch(url, { headers: { Authorization: basicAuth(user, pass) } });
+    if (!response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${response.status}`);
+    const data = await response.json();
+    const lines = kind === 'graylog' ? extractGraylogLines(data) : extractWazuhIndexerLines(data);
+    document.getElementById('log-input').value = lines.join('\n');
+    translateInput();
+    status.textContent = `Pobrano ${lines.length} linii.`;
+  } catch (err) {
+    status.textContent = `Nie udało się pobrać: ${err.message}. Jeśli to błąd sieci, serwer może nie zezwalać na połączenia z przeglądarki (CORS).`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function init() {
   const textarea = document.getElementById('log-input');
   initTheme();
@@ -623,6 +706,7 @@ function init() {
   document.getElementById('ai-model').value = AI_DEFAULTS.model;
   document.getElementById('ai-enabled').addEventListener('change', refresh);
   initAISummary();
+  document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
   document.getElementById('export-md').addEventListener('click', exportMarkdown);
   document.getElementById('export-pdf').addEventListener('click', printReport);
   document.getElementById('file-input').addEventListener('change', (e) => {
@@ -655,5 +739,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, RENDER_BATCH };
 }
