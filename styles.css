@@ -466,6 +466,85 @@ button.primary:hover {
   color: var(--text-soft);
 }
 
+/* --- stats charts ------------------------------------------------------ */
+
+#stats {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.stats-block {
+  flex: 1;
+  min-width: 260px;
+}
+
+.stats-block h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-soft);
+}
+
+.chart-time {
+  height: 80px;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 100%;
+}
+
+.bar {
+  flex: 1;
+  min-height: 2px;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  opacity: 0.8;
+}
+
+.host-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.host-name {
+  width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-bar-wrap {
+  flex: 1;
+  height: 10px;
+  background: var(--surface-2);
+  border-radius: 3px;
+}
+
+.host-bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+}
+
+.host-count {
+  width: 2.5rem;
+  text-align: right;
+  color: var(--text-soft);
+}
+
 /* --- incidents --------------------------------------------------------- */
 
 #incidents {

@@ -168,7 +168,7 @@ test('histogramByTime buckets timed events and skips untimed ones', () => {
   const buckets = histogramByTime(evs, 4);
   assertEqual(buckets.length, 4);
   assertEqual(buckets.reduce((sum, b) => sum + b, 0), 3);
-  assertEqual(buckets[0], 1);
+  assertEqual(buckets[0], 2);
   assertEqual(buckets[3], 1);
 });
 

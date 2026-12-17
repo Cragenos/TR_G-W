@@ -196,6 +196,49 @@ function buildMarkdownReport(groups, explain) {
 }
 
 /**
+ * Bucket events with a parseable time into N equal time slots.
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {number} bucketCount
+ * @returns {number[]}
+ */
+function histogramByTime(events, bucketCount = 24) {
+  const times = events
+    .map((ev) => (ev.time ? Date.parse(ev.time) : NaN))
+    .filter((t) => !Number.isNaN(t));
+  if (!times.length) return [];
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  const buckets = Array.from({ length: bucketCount }, () => 0);
+  if (max === min) {
+    buckets[0] = times.length;
+    return buckets;
+  }
+  const span = max - min;
+  for (const t of times) {
+    const index = Math.min(bucketCount - 1, Math.floor(((t - min) / span) * bucketCount));
+    buckets[index]++;
+  }
+  return buckets;
+}
+
+/**
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {number} limit
+ * @returns {Array<{host: string, count: number}>}
+ */
+function topHosts(events, limit = 5) {
+  const counts = new Map();
+  for (const ev of events) {
+    if (!ev.host) continue;
+    counts.set(ev.host, (counts.get(ev.host) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([host, count]) => ({ host, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
+}
+
+/**
  * Basic auth header that survives non-ASCII credentials.
  * @param {string} user
  * @param {string} pass
@@ -577,6 +620,45 @@ function renderUnparsedSection(lines, rules) {
   }
 }
 
+function renderStats(events) {
+  const section = document.getElementById('stats');
+  const timeChart = document.getElementById('chart-time');
+  const hostChart = document.getElementById('chart-hosts');
+  timeChart.innerHTML = '';
+  hostChart.innerHTML = '';
+
+  const buckets = histogramByTime(events, 24);
+  const hosts = topHosts(events, 5);
+  if (!buckets.length && !hosts.length) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+
+  if (buckets.length) {
+    const max = Math.max(...buckets);
+    const bars = createElement('div', 'bars');
+    for (const count of buckets) {
+      const bar = createElement('div', 'bar');
+      bar.style.height = `${max ? Math.round((count / max) * 100) : 0}%`;
+      bar.title = String(count);
+      bars.append(bar);
+    }
+    timeChart.append(bars);
+  }
+
+  const maxHost = hosts.length ? hosts[0].count : 1;
+  for (const { host, count } of hosts) {
+    const row = createElement('div', 'host-row');
+    const barWrap = createElement('div', 'host-bar-wrap');
+    const bar = createElement('div', 'host-bar');
+    bar.style.width = `${Math.round((count / maxHost) * 100)}%`;
+    barWrap.append(bar);
+    row.append(createElement('span', 'host-name', host), barWrap, createElement('span', 'host-count', String(count)));
+    hostChart.append(row);
+  }
+}
+
 function renderIncidents(incidents) {
   const section = document.getElementById('incidents');
   if (!section) return;
@@ -612,6 +694,7 @@ function refresh() {
   const sorted = sortEvents(filtered, filterState.sort);
   renderResults(groupEvents(sorted, explainEvent));
   renderIncidents(detectIncidents(view.events));
+  renderStats(view.events);
   renderChips(view.events);
   renderUnparsedSection(view.remainingUnparsed, view.rules);
   updateSummary(view.events, view.remainingUnparsed.length);
@@ -739,5 +822,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, RENDER_BATCH };
 }
