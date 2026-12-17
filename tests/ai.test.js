@@ -1,0 +1,61 @@
+const { test, assertEqual, assertTrue } = require('./assert.js');
+const { makeEvent } = require('./fixtures.js');
+const { explainEvent } = require('../explain.js');
+const { explainWithAI, buildAIMessages } = require('../ai.js');
+
+test('ai: posts single log line to OpenAI-compatible endpoint', async () => {
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = { url, body: JSON.parse(options.body), headers: options.headers };
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Krótko: nieudane logowanie.' } }] }) };
+  };
+  const ev = makeEvent({ raw: '{"single":"line"}' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://localhost:11434/v1/', model: 'llama3.2' }, fakeFetch);
+  assertEqual(answer, 'Krótko: nieudane logowanie.');
+  assertEqual(captured.url, 'http://localhost:11434/v1/chat/completions');
+  assertEqual(captured.body.model, 'llama3.2');
+  const userMsg = captured.body.messages.find((m) => m.role === 'user').content;
+  assertTrue(userMsg.includes('{"single":"line"}'));
+});
+
+test('ai: messages contain only the one event, never a whole file', () => {
+  const ev = makeEvent({ raw: 'LINE-A' });
+  const msgs = buildAIMessages(ev, explainEvent(ev));
+  const text = msgs.map((m) => m.content).join('\n');
+  assertTrue(text.includes('LINE-A'));
+  assertTrue(!text.includes('LINE-B'));
+});
+
+test('ai: http error becomes a readable error', async () => {
+  const fakeFetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertTrue(/404/.test(err.message));
+});
+
+test('ai: api key is sent as bearer token when provided', async () => {
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = options;
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) };
+  };
+  await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', apiKey: 'sekret' }, fakeFetch);
+  assertEqual(captured.headers.Authorization, 'Bearer sekret');
+});
+
+test('ai: network failure becomes a readable error', async () => {
+  const fakeFetch = async () => { throw new TypeError('fetch failed'); };
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertTrue(/połączyć|endpoint/i.test(err.message));
+});

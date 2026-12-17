@@ -20,6 +20,16 @@
         <button id="clear-btn">Wyczyść</button>
       </div>
     </section>
+    <details id="ai-settings">
+      <summary>Ustawienia AI (opcjonalne)</summary>
+      <div class="ai-settings-grid">
+        <label class="ai-toggle"><input type="checkbox" id="ai-enabled"> włącz AI</label>
+        <label>Endpoint <input type="text" id="ai-endpoint" spellcheck="false"></label>
+        <label>Model <input type="text" id="ai-model" spellcheck="false"></label>
+        <label>Klucz API <input type="password" id="ai-key" placeholder="klucz API (opcjonalnie)"></label>
+      </div>
+      <p class="ai-privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
+    </details>
     <section id="summary" hidden>
       <span id="summary-counts"></span>
       <input type="search" id="query" placeholder="Szukaj w logach...">
@@ -30,6 +40,7 @@
   <script src="rules.js"></script>
   <script src="parser.js"></script>
   <script src="explain.js"></script>
+  <script src="ai.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

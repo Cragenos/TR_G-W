@@ -103,7 +103,38 @@ function renderEventCard(event) {
   }
   card.append(details);
 
+  const aiEnabled = document.getElementById('ai-enabled');
+  if (aiEnabled && aiEnabled.checked) {
+    card.append(createAIButton(event, explanation, card));
+  }
+
   return card;
+}
+
+function aiConfigFromForm() {
+  return {
+    endpoint: document.getElementById('ai-endpoint').value.trim() || AI_DEFAULTS.endpoint,
+    model: document.getElementById('ai-model').value.trim() || AI_DEFAULTS.model,
+    apiKey: document.getElementById('ai-key').value || undefined,
+  };
+}
+
+function createAIButton(event, explanation, card) {
+  const button = createElement('button', 'ai-button', 'Wyjaśnij przez AI');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Liczę...';
+    try {
+      const answer = await explainWithAI(event, explanation, aiConfigFromForm());
+      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${answer}`));
+      button.remove();
+    } catch (err) {
+      card.append(createElement('p', 'ai-error', `AI nie odpowiedziało: ${err.message}`));
+      button.disabled = false;
+      button.textContent = 'Wyjaśnij przez AI';
+    }
+  });
+  return button;
 }
 
 function renderMore() {
@@ -176,6 +207,9 @@ function init() {
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   document.getElementById('query').addEventListener('input', refresh);
   document.getElementById('only-important').addEventListener('change', refresh);
+  document.getElementById('ai-endpoint').value = AI_DEFAULTS.endpoint;
+  document.getElementById('ai-model').value = AI_DEFAULTS.model;
+  document.getElementById('ai-enabled').addEventListener('change', refresh);
   document.getElementById('file-input').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (file) readFileIntoTextarea(file);
