@@ -113,6 +113,52 @@ function filterEvents(events, options = {}) {
 
 const SEVERITY_ORDER = ['critical', 'warning', 'notice', 'info'];
 
+function isAuthFailure(event) {
+  const groups = event.rule ? event.rule.groups : [];
+  if (groups.includes('authentication_failed') || groups.includes('authentication_failures')) return true;
+  return /failed password/i.test(event.message || '');
+}
+
+function isAuthSuccess(event) {
+  const groups = event.rule ? event.rule.groups : [];
+  if (groups.includes('authentication_success')) return true;
+  return /accepted password/i.test(event.message || '');
+}
+
+/**
+ * Simple cross-event correlation for the incident banner.
+ * @param {import('./parser.js').LogEvent[]} events
+ * @returns {Array<{severity: 'warning'|'critical', headline: string, detail: string}>}
+ */
+function detectIncidents(events) {
+  const incidents = [];
+  const failuresByIp = new Map();
+  const reportedSuccess = new Set();
+  for (const ev of events) {
+    if (!ev.ip) continue;
+    if (isAuthFailure(ev)) {
+      failuresByIp.set(ev.ip, (failuresByIp.get(ev.ip) || 0) + 1);
+    } else if (isAuthSuccess(ev) && failuresByIp.has(ev.ip) && !reportedSuccess.has(ev.ip)) {
+      reportedSuccess.add(ev.ip);
+      incidents.push({
+        severity: 'critical',
+        headline: `Możliwy udany atak z ${ev.ip}`,
+        detail: `Najpierw było ${failuresByIp.get(ev.ip)} nieudanych prób logowania z adresu ${ev.ip}, potem udane logowanie. Sprawdź, czy to nie intruz.`,
+      });
+    }
+  }
+  for (const [ip, count] of failuresByIp) {
+    if (count >= 5) {
+      incidents.push({
+        severity: 'warning',
+        headline: `Możliwy brute force z ${ip}`,
+        detail: `${count} nieudanych prób logowania z jednego adresu - ktoś może zgadywać hasła.`,
+      });
+    }
+  }
+  return incidents;
+}
+
 /**
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
@@ -480,6 +526,23 @@ function renderUnparsedSection(lines, rules) {
   }
 }
 
+function renderIncidents(incidents) {
+  const section = document.getElementById('incidents');
+  if (!section) return;
+  section.innerHTML = '';
+  if (!incidents.length) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  for (const inc of incidents) {
+    const item = createElement('div', `incident incident--${inc.severity}`);
+    item.append(createElement('b', null, inc.headline));
+    item.append(document.createTextNode(` ${inc.detail}`));
+    section.append(item);
+  }
+}
+
 function refresh() {
   const view = currentView();
   const onlyImportantEl = document.getElementById('only-important');
@@ -493,6 +556,7 @@ function refresh() {
   });
   const sorted = sortEvents(filtered, filterState.sort);
   renderResults(groupEvents(sorted, explainEvent));
+  renderIncidents(detectIncidents(view.events));
   renderChips(view.events);
   renderUnparsedSection(view.remainingUnparsed, view.rules);
   updateSummary(view.events, view.remainingUnparsed.length);
@@ -565,5 +629,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, RENDER_BATCH };
 }

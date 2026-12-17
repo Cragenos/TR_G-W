@@ -106,7 +106,31 @@ test('sortEvents: newest by time, events without time go last', () => {
   assertDeepEqual(sortEvents(evs, 'newest').map((e) => e.raw), ['new', 'old', 'none']);
 });
 
-test('markdown report contains severity sections, headlines and counts', () => {  const groups = [
+test('detectIncidents finds brute force and success after failures', () => {
+  const evs = Array.from({ length: 6 }, () => makeEvent({ ip: '10.0.0.5', rule: { groups: ['authentication_failed'] } }));
+  evs.push(makeEvent({ ip: '10.0.0.5', rule: { groups: ['authentication_success'] } }));
+  const incidents = detectIncidents(evs);
+  assertTrue(incidents.some((i) => /brute force/.test(i.headline)));
+  assertTrue(incidents.some((i) => /udany atak/.test(i.headline)));
+});
+
+test('detectIncidents stays quiet for unrelated events', () => {
+  assertEqual(detectIncidents([makeEvent({ rule: { groups: ['windows'] } })]).length, 0);
+  assertEqual(detectIncidents([makeEvent({ ip: '1.2.3.4', rule: { groups: ['authentication_failed'] } })]).length, 0);
+});
+
+test('detectIncidents reports success-after-failure only once per address', () => {
+  const evs = [
+    makeEvent({ ip: '9.9.9.9', rule: { groups: ['authentication_failed'] } }),
+    makeEvent({ ip: '9.9.9.9', rule: { groups: ['authentication_success'] } }),
+    makeEvent({ ip: '9.9.9.9', rule: { groups: ['authentication_success'] } }),
+  ];
+  const incidents = detectIncidents(evs).filter((i) => /udany atak/.test(i.headline));
+  assertEqual(incidents.length, 1);
+});
+
+test('markdown report contains severity sections, headlines and counts', () => {
+  const groups = [
     { key: 'k1', headline: 'Nieudana próba logowania', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' }), makeEvent({ raw: 'RAW-2' })] },
     { key: 'k2', headline: 'Kontrola SCA', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-3' })] },
   ];

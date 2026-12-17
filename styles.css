@@ -466,6 +466,28 @@ button.primary:hover {
   color: var(--text-soft);
 }
 
+/* --- incidents --------------------------------------------------------- */
+
+#incidents {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.incident {
+  padding: 0.6rem 0.75rem;
+  font-size: 0.9rem;
+  border-radius: 0.5rem;
+  border-left: 4px solid var(--sev-warning);
+  background: var(--surface-3);
+}
+
+.incident--critical {
+  border-left-color: var(--sev-critical);
+  background: var(--ai-err-bg);
+}
+
 /* --- export ------------------------------------------------------------ */
 
 #export-actions {
