@@ -90,8 +90,14 @@ function groupEvents(events, explain) {
 function filterEvents(events, options = {}) {
   const onlyImportant = options.onlyImportant ?? false;
   const query = (options.query ?? '').trim().toLowerCase();
+  const severities = options.severities ?? [];
+  const hosts = options.hosts ?? [];
+  const sources = options.sources ?? [];
   return events.filter((ev) => {
     if (onlyImportant && ev.severity !== 'warning' && ev.severity !== 'critical') return false;
+    if (severities.length && !severities.includes(ev.severity)) return false;
+    if (hosts.length && !hosts.includes(ev.host)) return false;
+    if (sources.length && !sources.includes(ev.source)) return false;
     if (!query) return true;
     const haystack = [ev.host, ev.message, ev.raw, ev.rule ? ev.rule.name : null]
       .filter(Boolean)
@@ -99,6 +105,27 @@ function filterEvents(events, options = {}) {
       .toLowerCase();
     return haystack.includes(query);
   });
+}
+
+const SEVERITY_RANK = { info: 0, notice: 1, warning: 2, critical: 3 };
+
+/**
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {'original'|'severity'|'newest'} mode
+ * @returns {import('./parser.js').LogEvent[]}
+ */
+function sortEvents(events, mode) {
+  if (mode === 'severity') {
+    return [...events].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
+  }
+  if (mode === 'newest') {
+    const ts = (ev) => {
+      const t = ev.time ? Date.parse(ev.time) : NaN;
+      return Number.isNaN(t) ? -Infinity : t;
+    };
+    return [...events].sort((a, b) => ts(b) - ts(a));
+  }
+  return events;
 }
 
 /**
@@ -285,6 +312,38 @@ function currentView() {
   return { events, remainingUnparsed: converted.remaining, rules };
 }
 
+const filterState = { severities: [], hosts: [], sources: [], sort: 'original' };
+
+function toggleIn(list, value) {
+  const index = list.indexOf(value);
+  if (index >= 0) list.splice(index, 1);
+  else list.push(value);
+  refresh();
+}
+
+function renderChips(events) {
+  const container = document.getElementById('chips');
+  if (!container) return;
+  container.innerHTML = '';
+  const addChip = (label, active, onToggle) => {
+    const chip = createElement('button', `chip${active ? ' chip--active' : ''}`, label);
+    chip.type = 'button';
+    chip.addEventListener('click', onToggle);
+    container.append(chip);
+  };
+  for (const sev of ['critical', 'warning', 'notice', 'info']) {
+    addChip(SEVERITY_LABELS[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
+  }
+  const hosts = [...new Set(events.map((e) => e.host).filter(Boolean))].slice(0, 15);
+  for (const host of hosts) {
+    addChip(host, filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
+  }
+  const sources = [...new Set(events.map((e) => e.source))];
+  for (const src of sources) {
+    addChip(src, filterState.sources.includes(src), () => toggleIn(filterState.sources, src));
+  }
+}
+
 function updateSummary(events, unparsedRemaining) {
   const summary = document.getElementById('summary');
   const counts = summarize(events);
@@ -352,8 +411,13 @@ function refresh() {
   const filtered = filterEvents(view.events, {
     onlyImportant: onlyImportantEl ? onlyImportantEl.checked : false,
     query: queryEl ? queryEl.value : '',
+    severities: filterState.severities,
+    hosts: filterState.hosts,
+    sources: filterState.sources,
   });
-  renderResults(groupEvents(filtered, explainEvent));
+  const sorted = sortEvents(filtered, filterState.sort);
+  renderResults(groupEvents(sorted, explainEvent));
+  renderChips(view.events);
   renderUnparsedSection(view.remainingUnparsed, view.rules);
   updateSummary(view.events, view.remainingUnparsed.length);
 }
@@ -386,6 +450,10 @@ function init() {
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   document.getElementById('query').addEventListener('input', refresh);
   document.getElementById('only-important').addEventListener('change', refresh);
+  document.getElementById('sort-select').addEventListener('change', (e) => {
+    filterState.sort = e.target.value;
+    refresh();
+  });
   document.getElementById('ai-endpoint').value = AI_DEFAULTS.endpoint;
   document.getElementById('ai-model').value = AI_DEFAULTS.model;
   document.getElementById('ai-enabled').addEventListener('change', refresh);
@@ -419,5 +487,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, RENDER_BATCH };
 }

@@ -38,6 +38,12 @@
       <span id="summary-counts"></span>
       <input type="search" id="query" placeholder="Szukaj w logach...">
       <label class="only-important"><input type="checkbox" id="only-important"> tylko ważne</label>
+      <select id="sort-select" title="Sortowanie">
+        <option value="original">Kolejność w logu</option>
+        <option value="severity">Najpoważniejsze najpierw</option>
+        <option value="newest">Najnowsze najpierw</option>
+      </select>
+      <div id="chips" class="chips"></div>
     </section>
     <section id="results"></section>
     <section id="unparsed-section" hidden>

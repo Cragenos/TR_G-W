@@ -1,6 +1,6 @@
-const { test, assertEqual } = require('./assert.js');
+const { test, assertEqual, assertDeepEqual } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -70,4 +70,38 @@ test('groupEvents keeps first-seen order and different headlines apart', () => {
   assertEqual(groups.length, 2);
   assertEqual(groups[0].headline, 'Pierwsze');
   assertEqual(groups[1].headline, 'Drugie');
+});
+
+test('filter: severity, host and source chips', () => {
+  const evs = [
+    makeEvent({ severity: 'info', host: 'A', source: 'wazuh' }),
+    makeEvent({ severity: 'warning', host: 'A', source: 'gelf' }),
+    makeEvent({ severity: 'critical', host: 'B', source: 'wazuh' }),
+  ];
+  assertEqual(filterEvents(evs, { severities: ['warning'] }).length, 1);
+  assertEqual(filterEvents(evs, { severities: ['warning', 'critical'] }).length, 2);
+  assertEqual(filterEvents(evs, { severities: [] }).length, 3);
+  assertEqual(filterEvents(evs, { hosts: ['A'] }).length, 2);
+  assertEqual(filterEvents(evs, { sources: ['wazuh'] }).length, 2);
+  assertEqual(filterEvents(evs, { hosts: ['A'], severities: ['warning'] }).length, 1);
+});
+
+test('sortEvents: severity puts the most serious first, stably', () => {
+  const evs = [
+    makeEvent({ severity: 'info', raw: 'i1' }),
+    makeEvent({ severity: 'critical', raw: 'c1' }),
+    makeEvent({ severity: 'warning', raw: 'w1' }),
+    makeEvent({ severity: 'critical', raw: 'c2' }),
+  ];
+  const out = sortEvents(evs, 'severity').map((e) => e.raw);
+  assertDeepEqual(out, ['c1', 'c2', 'w1', 'i1']);
+});
+
+test('sortEvents: newest by time, events without time go last', () => {
+  const evs = [
+    makeEvent({ time: '2026-12-06T10:00:00+00:00', raw: 'old' }),
+    makeEvent({ time: null, raw: 'none' }),
+    makeEvent({ time: '2026-12-06T12:00:00+00:00', raw: 'new' }),
+  ];
+  assertDeepEqual(sortEvents(evs, 'newest').map((e) => e.raw), ['new', 'old', 'none']);
 });
