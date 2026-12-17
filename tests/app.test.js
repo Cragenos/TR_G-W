@@ -1,6 +1,6 @@
 const { test, assertEqual } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -28,4 +28,9 @@ test('polish plural forms for counts', () => {
   assertEqual(pluralPL(5, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzeń');
   assertEqual(pluralPL(12, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzeń');
   assertEqual(pluralPL(22, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzenia');
+});
+
+test('theme toggles between light and dark', () => {
+  assertEqual(nextTheme('light'), 'dark');
+  assertEqual(nextTheme('dark'), 'light');
 });

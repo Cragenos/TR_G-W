@@ -27,6 +27,8 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 3. Każde zdarzenie dostaje kartę: nagłówek po ludzku, krótkie wyjaśnienie,
    waga (kolor), najważniejsze fakty i rozwijane szczegóły techniczne.
 4. Filtry nad wynikami: wyszukiwanie tekstowe i "tylko ważne".
+5. Motyw jasny/ciemny przełączasz przyciskiem w nagłówku - wybór jest
+   zapamiętywany.
 
 ## Obsługiwane formaty logów
 
@@ -46,7 +48,8 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   cały wklejony plik.
 - Klucz API trzymany jest wyłącznie w pamięci karty przeglądarki - nic nie
   jest zapisywane na dysku i po odświeżeniu strony wszystko znika.
-- Jeśli nie ufasz endpointowi, nie wysyłaj do niego logów z danymi
+- Jedyny zapis w przeglądarce to wybrany motyw (jasny/ciemny) - ani logi,
+  ani klucz API nie są nigdzie zapisywane.- Jeśli nie ufasz endpointowi, nie wysyłaj do niego logów z danymi
   wrażliwymi (adresy IP, nazwy użytkowników, hasła w treści).
 
 ## Testy

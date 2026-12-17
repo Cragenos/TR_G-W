@@ -8,7 +8,10 @@
 </head>
 <body>
   <header class="app-header">
-    <h1>Translator logów Graylog / Wazuh</h1>
+    <div class="app-header__top">
+      <h1>Translator logów Graylog / Wazuh</h1>
+      <button id="theme-toggle" class="theme-toggle" type="button">Ciemny motyw</button>
+    </div>
     <p class="subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
   </header>
   <main>
@@ -18,6 +21,7 @@
         <button id="translate-btn" class="primary">Wyjaśnij</button>
         <label class="file-button">Wczytaj plik<input type="file" id="file-input" accept=".log,.txt,.json,.jsonl" hidden></label>
         <button id="clear-btn">Wyczyść</button>
+        <span id="file-status" class="file-status"></span>
       </div>
     </section>
     <details id="ai-settings">

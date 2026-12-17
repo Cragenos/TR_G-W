@@ -49,6 +49,37 @@ function pluralPL(n, one, few, many) {
   return many;
 }
 
+/**
+ * @param {'light'|'dark'} theme
+ * @returns {'light'|'dark'}
+ */
+function nextTheme(theme) {
+  return theme === 'dark' ? 'light' : 'dark';
+}
+
+const THEME_KEY = 'theme';
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const button = document.getElementById('theme-toggle');
+  if (button) button.textContent = theme === 'dark' ? 'Jasny motyw' : 'Ciemny motyw';
+}
+
+function initTheme() {
+  let theme = 'light';
+  try {
+    theme = localStorage.getItem(THEME_KEY) || 'light';
+  } catch (e) { /* storage may be blocked - keep default */ }
+  applyTheme(theme);
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    const theme = nextTheme(document.documentElement.dataset.theme || 'light');
+    applyTheme(theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (e) { /* ignore */ }
+  });
+}
+
 // ---------------------------------------------------------------------------
 // DOM layer - only runs in the browser.
 // ---------------------------------------------------------------------------
@@ -194,16 +225,22 @@ function translateInput() {
 }
 
 function readFileIntoTextarea(file) {
+  const status = document.getElementById('file-status');
   const reader = new FileReader();
   reader.onload = () => {
     document.getElementById('log-input').value = reader.result;
     translateInput();
+    if (status) status.textContent = `Wczytano: ${file.name}`;
+  };
+  reader.onerror = () => {
+    if (status) status.textContent = `Nie udało się wczytać pliku: ${file.name}`;
   };
   reader.readAsText(file);
 }
 
 function init() {
   const textarea = document.getElementById('log-input');
+  initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   document.getElementById('query').addEventListener('input', refresh);
   document.getElementById('only-important').addEventListener('change', refresh);
@@ -219,6 +256,7 @@ function init() {
     textarea.value = '';
     allEvents = [];
     unparsedCount = 0;
+    document.getElementById('file-status').textContent = '';
     refresh();
   });
   textarea.addEventListener('dragover', (e) => {
@@ -239,5 +277,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, RENDER_BATCH };
 }
