@@ -239,6 +239,69 @@ function topHosts(events, limit = 5) {
 }
 
 /**
+ * Decompress gzip bytes to text using the browser's DecompressionStream.
+ * @param {ArrayBuffer|Uint8Array|Buffer} buffer
+ * @returns {Promise<string>}
+ */
+async function gunzipText(buffer) {
+  const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).text();
+}
+
+/**
+ * Extract text entries from a ZIP archive (stored or deflate).
+ * @param {ArrayBuffer|Uint8Array|Buffer} buffer
+ * @returns {Promise<Array<{name: string, text: string}>>}
+ */
+async function extractZipEntries(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  let eocd = -1;
+  const minPos = Math.max(0, bytes.length - 22 - 65535);
+  for (let i = bytes.length - 22; i >= minPos; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('to nie jest poprawny plik ZIP');
+
+  const entryCount = view.getUint16(eocd + 10, true);
+  let offset = view.getUint32(eocd + 16, true);
+  const out = [];
+  for (let n = 0; n < entryCount; n++) {
+    if (view.getUint32(offset, true) !== 0x02014b50) throw new Error('uszkodzony katalog ZIP');
+    const method = view.getUint16(offset + 10, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    const nameLen = view.getUint16(offset + 28, true);
+    const extraLen = view.getUint16(offset + 30, true);
+    const commentLen = view.getUint16(offset + 32, true);
+    const localOffset = view.getUint32(offset + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLen));
+    offset += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith('/')) continue;
+    const localNameLen = view.getUint16(localOffset + 26, true);
+    const localExtraLen = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const data = bytes.subarray(dataStart, dataStart + compressedSize);
+    let text = null;
+    try {
+      if (method === 0) {
+        text = new TextDecoder().decode(data);
+      } else if (method === 8) {
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        text = await new Response(stream).text();
+      }
+    } catch (e) {
+      text = null;
+    }
+    if (text !== null && !text.includes('\u0000')) out.push({ name, text });
+  }
+  return out;
+}
+
+/**
  * Basic auth header that survives non-ASCII credentials.
  * @param {string} user
  * @param {string} pass
@@ -710,6 +773,34 @@ function translateInput() {
 
 function readFileIntoTextarea(file) {
   const status = document.getElementById('file-status');
+  const lower = file.name.toLowerCase();
+
+  if (lower.endsWith('.gz') || lower.endsWith('.zip')) {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        let text;
+        if (lower.endsWith('.gz')) {
+          text = await gunzipText(reader.result);
+        } else {
+          const entries = await extractZipEntries(reader.result);
+          if (!entries.length) throw new Error('brak plików tekstowych w archiwum');
+          text = entries.map((entry) => entry.text).join('\n');
+        }
+        document.getElementById('log-input').value = text;
+        translateInput();
+        status.textContent = `Wczytano archiwum: ${file.name}`;
+      } catch (err) {
+        status.textContent = `Nie udało się wczytać archiwum: ${err.message}`;
+      }
+    };
+    reader.onerror = () => {
+      status.textContent = `Nie udało się wczytać pliku: ${file.name}`;
+    };
+    reader.readAsArrayBuffer(file);
+    return;
+  }
+
   const reader = new FileReader();
   reader.onload = () => {
     document.getElementById('log-input').value = reader.result;
@@ -822,5 +913,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, RENDER_BATCH };
 }

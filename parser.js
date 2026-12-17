@@ -271,6 +271,13 @@ function parseLogText(text) {
 
     const trimmed = line.trim();
     if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+      const isContinuation = /^\s/.test(line) || /^(Caused by:|\s*\.\.\. \d+ more)/.test(line);
+      if (isContinuation && events.length) {
+        const prev = events[events.length - 1];
+        prev.message += '\n' + line.trimEnd();
+        prev.raw += '\n' + line;
+        continue;
+      }
       events.push(parseTextLine(line));
       continue;
     }

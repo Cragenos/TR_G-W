@@ -156,3 +156,12 @@ test('unclosed json garbage is cheap and lands whole in unparsed', () => {
   assertEqual(unparsed.length, 1);
   assertTrue(elapsed < 2000, `took ${elapsed}ms`);
 });
+
+test('indented stack trace lines join the previous event', () => {
+  const text = 'Exception in thread "main" java.lang.IllegalStateException: boom\n\tat com.example.Main.run(Main.java:42)\n\tat com.example.Main.main(Main.java:10)';
+  const { events } = parseLogText(text);
+  assertEqual(events.length, 1);
+  assertMatch(events[0].message, /IllegalStateException/);
+  assertMatch(events[0].message, /Main\.run/);
+  assertMatch(events[0].raw, /Main\.main/);
+});

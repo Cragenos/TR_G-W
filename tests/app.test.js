@@ -1,6 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
+const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -180,6 +181,31 @@ test('histogramByTime handles a single timestamp', () => {
 test('topHosts ranks hosts and drops unknown ones', () => {
   const evs = [makeEvent({ host: 'A' }), makeEvent({ host: 'B' }), makeEvent({ host: 'A' }), makeEvent({ host: null })];
   assertDeepEqual(topHosts(evs, 5), [{ host: 'A', count: 2 }, { host: 'B', count: 1 }]);
+});
+
+test('gunzipText decompresses gzip data', async () => {
+  const compressed = zlib.gzipSync(Buffer.from('Zażółć gęślą jaźń', 'utf8'));
+  assertEqual(await gunzipText(compressed), 'Zażółć gęślą jaźń');
+});
+
+const ZIP_FIXTURE_B64 = 'UEsDBBQAAAAIANS0kV2Wk9vsDwAAABEAAAAFAAAAYS5sb2fLycxLVXA05MoB00a8XABQSwMEFAAAAAgA1LSRXZqLjUULAAAACQAAAAUAAABiLmxvZ8vJzMtMVHDi5QIAUEsBAhQAFAAAAAgA1LSRXZaT2+wPAAAAEQAAAAUAAAAAAAAAAAAAAAAAAAAAAGEubG9nUEsBAhQAFAAAAAgA1LSRXZqLjUULAAAACQAAAAUAAAAAAAAAAAAAAAAAMgAAAGIubG9nUEsFBgAAAAACAAIAZgAAAGAAAAAAAA==';
+
+test('extractZipEntries reads text entries from a zip', async () => {
+  const entries = await extractZipEntries(Buffer.from(ZIP_FIXTURE_B64, 'base64'));
+  assertEqual(entries.length, 2);
+  const a = entries.find((e) => e.name === 'a.log');
+  assertTrue(a.text.includes('line A1'));
+});
+
+test('extractZipEntries rejects data that is not a zip', async () => {
+  let err = null;
+  try {
+    await extractZipEntries(Buffer.from('to nie zip'));
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /ZIP/);
 });
 
 test('markdown report contains severity sections, headlines and counts', () => {
