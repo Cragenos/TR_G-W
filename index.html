@@ -9,8 +9,25 @@
 <body>
   <header class="app-header">
     <h1>Translator logów Graylog / Wazuh</h1>
+    <p class="subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
   </header>
   <main>
+    <section class="input-section">
+      <textarea id="log-input" placeholder="Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj..."></textarea>
+      <div class="input-actions">
+        <button id="translate-btn" class="primary">Wyjaśnij</button>
+        <label class="file-button">Wczytaj plik<input type="file" id="file-input" accept=".log,.txt,.json,.jsonl" hidden></label>
+        <button id="clear-btn">Wyczyść</button>
+      </div>
+    </section>
+    <section id="summary" hidden>
+      <span id="summary-counts"></span>
+    </section>
+    <section id="results"></section>
   </main>
+  <script src="rules.js"></script>
+  <script src="parser.js"></script>
+  <script src="explain.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

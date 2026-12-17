@@ -1,0 +1,31 @@
+const { test, assertEqual } = require('./assert.js');
+const { makeEvent } = require('./fixtures.js');
+const { filterEvents, summarize, pluralPL } = require('../app.js');
+
+test('filter: only important keeps warning and critical', () => {
+  const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
+  assertEqual(filterEvents(evs, { onlyImportant: true, query: '' }).length, 2);
+});
+
+test('filter: query matches host, message and raw case-insensitively', () => {
+  const evs = [makeEvent({ host: 'WEB-01' }), makeEvent({ message: 'Failed password' }), makeEvent({ raw: 'DROP TABLE' })];
+  assertEqual(filterEvents(evs, { onlyImportant: false, query: 'web' }).length, 1);
+  assertEqual(filterEvents(evs, { onlyImportant: false, query: 'failed' }).length, 1);
+  assertEqual(filterEvents(evs, { onlyImportant: false, query: 'drop' }).length, 1);
+});
+
+test('summarize counts severities and important events', () => {
+  const s = summarize([makeEvent({ severity: 'info' }), makeEvent({ severity: 'critical' }), makeEvent({ severity: 'critical' })]);
+  assertEqual(s.total, 3);
+  assertEqual(s.important, 2);
+  assertEqual(s.bySeverity.critical, 2);
+  assertEqual(s.bySeverity.warning, 0);
+});
+
+test('polish plural forms for counts', () => {
+  assertEqual(pluralPL(1, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzenie');
+  assertEqual(pluralPL(3, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzenia');
+  assertEqual(pluralPL(5, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzeń');
+  assertEqual(pluralPL(12, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzeń');
+  assertEqual(pluralPL(22, 'zdarzenie', 'zdarzenia', 'zdarzeń'), 'zdarzenia');
+});

@@ -2,6 +2,7 @@ const { runTests } = require('./assert.js');
 require('./smoke.test.js');
 require('./parser.test.js');
 require('./explain.test.js');
+require('./app.test.js');
 
 runTests().then(({ failed }) => {
   process.exitCode = failed > 0 ? 1 : 0;
