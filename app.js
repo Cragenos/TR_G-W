@@ -174,6 +174,8 @@ function readFileIntoTextarea(file) {
 function init() {
   const textarea = document.getElementById('log-input');
   document.getElementById('translate-btn').addEventListener('click', translateInput);
+  document.getElementById('query').addEventListener('input', refresh);
+  document.getElementById('only-important').addEventListener('change', refresh);
   document.getElementById('file-input').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (file) readFileIntoTextarea(file);
