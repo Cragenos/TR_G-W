@@ -75,3 +75,17 @@ test('ai: file summary sends a grouped digest, not every raw line', async () => 
   assertTrue(user.includes('RAW-A'));
   assertTrue(!user.includes('RAW-B'));
 });
+
+test('ai: gemini provider builds the right request', async () => {
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = { url, body: JSON.parse(options.body) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Odpowiedź Gemini.' }] } }] }) };
+  };
+  const ev = makeEvent({ raw: 'LINE-G' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { provider: 'gemini', endpoint: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.0-flash', apiKey: 'key123' }, fakeFetch);
+  assertEqual(answer, 'Odpowiedź Gemini.');
+  assertEqual(captured.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=key123');
+  assertTrue(JSON.stringify(captured.body).includes('LINE-G'));
+  assertTrue(captured.body.systemInstruction.parts[0].text.length > 0);
+});

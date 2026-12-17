@@ -516,6 +516,7 @@ function renderGroupCard(group) {
 
 function aiConfigFromForm() {
   return {
+    provider: document.getElementById('ai-provider').value,
     endpoint: document.getElementById('ai-endpoint').value.trim() || AI_DEFAULTS.endpoint,
     model: document.getElementById('ai-model').value.trim() || AI_DEFAULTS.model,
     apiKey: document.getElementById('ai-key').value || undefined,
@@ -888,6 +889,18 @@ function init() {
   document.getElementById('sort-select').addEventListener('change', (e) => {
     filterState.sort = e.target.value;
     refresh();
+  });
+  const providerSelect = document.getElementById('ai-provider');
+  for (const [id, provider] of Object.entries(AI_PROVIDERS)) {
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = provider.label;
+    providerSelect.append(option);
+  }
+  providerSelect.addEventListener('change', () => {
+    const provider = AI_PROVIDERS[providerSelect.value];
+    document.getElementById('ai-endpoint').value = provider.defaultEndpoint;
+    document.getElementById('ai-model').value = provider.defaultModel;
   });
   document.getElementById('ai-endpoint').value = AI_DEFAULTS.endpoint;
   document.getElementById('ai-model').value = AI_DEFAULTS.model;

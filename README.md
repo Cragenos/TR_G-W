@@ -44,6 +44,8 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 ## AI (opcjonalnie)
 
 - Domyślnie **wyłączone**. Włączasz je w sekcji "Ustawienia AI (opcjonalne)".
+- Działa z lokalną Ollamą, dowolnym serwerem zgodnym z OpenAI oraz z
+  Google Gemini (wybór dostawcy w ustawieniach; dla Gemini podaj klucz API).
 - Do modelu trafia **tylko pojedyncza linia logu**, którą klikniesz - nigdy
   cały wklejony plik.
 - Klucz API trzymany jest wyłącznie w pamięci karty przeglądarki - nic nie

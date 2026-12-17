@@ -416,7 +416,8 @@ button.primary:hover {
 
 #ai-endpoint,
 #ai-model,
-#ai-key {
+#ai-key,
+#ai-provider {
   padding: 0.25rem 0.5rem;
   font: inherit;
   font-size: 0.85rem;
