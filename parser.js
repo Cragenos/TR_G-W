@@ -117,17 +117,17 @@ function parseGelfEvent(obj, raw) {
 }
 
 /**
- * RFC3164: "Dec  6 21:52:49 host tag[pid]: message"
+ * RFC3164: "Dec  6 21:52:49 host tag[pid]: message" (tag optional)
  * @param {string} line
  * @returns {LogEvent|null}
  */
 function parseRsyslogLine(line) {
-  const m = line.match(/^([A-Z][a-z]{2})\s+(\d{1,2}) (\d{2}:\d{2}:\d{2}) (\S+) ([^\[:\s]+)(?:\[(\d+)\])?: (.*)$/);
+  const m = line.match(/^([A-Z][a-z]{2})\s+(\d{1,2}) (\d{2}:\d{2}:\d{2}) (\S+) (?:([^\[:\s]+)(?:\[(\d+)\])?: )?(.*)$/);
   if (!m) return null;
   const event = emptyEvent();
   event.source = 'rsyslog';
   event.host = m[4];
-  event.process = m[5];
+  event.process = m[5] ?? null;
   event.message = m[7];
   event.extra.timestamp_raw = `${m[1]} ${m[2]} ${m[3]}`;
   if (m[6]) event.extra.pid = Number(m[6]);
@@ -143,7 +143,7 @@ const GRAYLOG_SERVER_LEVELS = { TRACE: 7, DEBUG: 7, INFO: 6, WARN: 4, ERROR: 3, 
  * @returns {LogEvent|null}
  */
 function parseGraylogServerLine(line) {
-  const m = line.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) (\w+)\s+: ([\w.$]+) - (.*)$/);
+  const m = line.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) (\w+)\s+: (\S+) - (.*)$/);
   if (!m) return null;
   const event = emptyEvent();
   event.source = 'graylog-server';
@@ -205,12 +205,53 @@ function eventFromJson(obj, raw) {
 
 function parseTextLine(line) {
   const format = detectFormat(line);
-  if (format === 'graylog-server') return parseGraylogServerLine(line);
-  if (format === 'rsyslog') return parseRsyslogLine(line);
+  if (format === 'graylog-server') return parseGraylogServerLine(line) || parsePlainLine(line);
+  if (format === 'rsyslog') return parseRsyslogLine(line) || parsePlainLine(line);
   return parsePlainLine(line);
 }
 
-const MAX_JSON_ACCUMULATION = 500;
+const MAX_JSON_ACCUMULATION = 5000;
+
+/**
+ * Net count of `{`, `[`, `}`, `]` outside JSON strings.
+ * @param {string} text
+ * @returns {number}
+ */
+function jsonBalanceDelta(text) {
+  let delta = 0;
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') delta++;
+    else if (ch === '}' || ch === ']') delta--;
+  }
+  return delta;
+}
+
+function pushJsonValue(events, unparsed, value, raw) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        events.push(eventFromJson(item, JSON.stringify(item)));
+      } else {
+        unparsed.push(JSON.stringify(item));
+      }
+    }
+    return;
+  }
+  if (value && typeof value === 'object') {
+    events.push(eventFromJson(value, raw));
+    return;
+  }
+  unparsed.push(raw);
+}
 
 /**
  * Parse a block of log text into normalized events.
@@ -228,34 +269,42 @@ function parseLogText(text) {
     const line = lines[i];
     if (!line.trim()) continue;
 
-    if (!line.trim().startsWith('{')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
       events.push(parseTextLine(line));
       continue;
     }
 
-    const single = tryParseJson(line);
+    const single = tryParseJson(trimmed);
     if (single) {
-      events.push(eventFromJson(single, line));
+      pushJsonValue(events, unparsed, single, line);
       continue;
     }
 
+    // Accumulate a multi-line JSON document. Only attempt JSON.parse when the
+    // brackets balance - that keeps garbage input linear instead of quadratic.
     let joined = line;
+    let balance = jsonBalanceDelta(line);
     let resolved = false;
+    let consumed = i;
     const limit = Math.min(lines.length, i + MAX_JSON_ACCUMULATION);
     for (let j = i + 1; j < limit; j++) {
       const next = lines[j];
-      const nextTrim = next.trim();
-      if (nextTrim.startsWith('{') && tryParseJson(nextTrim)) break; // a fresh record starts
+      // A fresh record starts at column 0 and parses on its own.
+      if (/^[{\[]/.test(next) && tryParseJson(next)) break;
       joined += '\n' + next;
-      const parsed = tryParseJson(joined);
-      if (parsed) {
-        events.push(eventFromJson(parsed, joined));
-        i = j;
+      consumed = j;
+      balance += jsonBalanceDelta(next);
+      if (balance <= 0) {
+        const parsed = tryParseJson(joined);
+        if (parsed) pushJsonValue(events, unparsed, parsed, joined);
+        else unparsed.push(joined);
         resolved = true;
         break;
       }
     }
-    if (!resolved) unparsed.push(line);
+    if (!resolved) unparsed.push(joined);
+    i = consumed;
   }
 
   return { events, unparsed };

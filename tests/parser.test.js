@@ -1,4 +1,4 @@
-const { test, assertEqual, assertDeepEqual, assertMatch } = require('./assert.js');
+const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const {
   parseWazuhEvent,
   severityFromWazuhLevel,
@@ -116,4 +116,43 @@ test('broken lines do not kill the rest', () => {
 test('polish characters survive parsing', () => {
   const { events } = parseLogText('2026-12-06 17:44:43,684 INFO : org.graylog2.X - Zażółć gęślą jaźń');
   assertEqual(events[0].message, 'Zażółć gęślą jaźń');
+});
+
+test('syslog-looking line without a tag still becomes an event', () => {
+  const { events } = parseLogText('Dec  6 21:52:49 web-01 kernel panic');
+  assertEqual(events.length, 1);
+  assertEqual(events[0].source, 'rsyslog');
+  assertEqual(events[0].message, 'kernel panic');
+});
+
+test('graylog line with polish logger name is parsed, not dropped', () => {
+  const { events } = parseLogText('2026-12-06 10:00:00,123 WARN : pl.app.Usługa - Wystąpił błąd');
+  assertEqual(events.length, 1);
+  assertEqual(events[0].source, 'graylog-server');
+  assertEqual(events[0].severity, 'warning');
+});
+
+test('pretty-printed JSON array of alerts joins into separate events', () => {
+  const text = '[\n  ' + JSON.stringify({ rule: { level: 3 }, agent: { name: 'A' } }) + ',\n  ' + JSON.stringify({ rule: { level: 5 }, agent: { name: 'B' } }) + '\n]';
+  const { events, unparsed } = parseLogText(text);
+  assertEqual(events.length, 2);
+  assertEqual(unparsed.length, 0);
+  assertEqual(events[1].host, 'B');
+});
+
+test('very long pretty-printed JSON object stays one event', () => {
+  const obj = { rule: { level: 3 }, agent: { name: 'A' }, big: Array.from({ length: 700 }, (_, i) => i) };
+  const { events, unparsed } = parseLogText(JSON.stringify(obj, null, 2));
+  assertEqual(events.length, 1);
+  assertEqual(unparsed.length, 0);
+});
+
+test('unclosed json garbage is cheap and lands whole in unparsed', () => {
+  const text = Array.from({ length: 3000 }, () => '{ broken').join('\n');
+  const t0 = Date.now();
+  const { events, unparsed } = parseLogText(text);
+  const elapsed = Date.now() - t0;
+  assertEqual(events.length, 0);
+  assertEqual(unparsed.length, 1);
+  assertTrue(elapsed < 2000, `took ${elapsed}ms`);
 });
