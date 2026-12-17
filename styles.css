@@ -409,6 +409,23 @@ button.primary:hover {
   justify-content: center;
 }
 
+.group-count {
+  padding: 0.05rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.group-more {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
 /* --- unparsed lines and custom rules ------------------------------------ */
 
 #unparsed-section {

@@ -1,6 +1,6 @@
 const { test, assertEqual } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -50,4 +50,24 @@ test('custom rules annotate existing events without mutating them', () => {
   const out = annotateWithCustomRules(evs, rules);
   assertEqual(out[0].extra.customExplanation, 'Dozwolony użytkownik');
   assertEqual(evs[0].extra.customExplanation, undefined);
+});
+
+test('groupEvents groups by headline, host and severity', () => {
+  const evs = [makeEvent({ host: 'A', severity: 'info' }), makeEvent({ host: 'A', severity: 'info' }), makeEvent({ host: 'B', severity: 'info' })];
+  const explain = () => ({ headline: 'To samo', detail: '', confidence: 'certain', severity: 'info', facts: [] });
+  const groups = groupEvents(evs, explain);
+  assertEqual(groups.length, 2);
+  assertEqual(groups[0].items.length, 2);
+  assertEqual(groups[1].items.length, 1);
+});
+
+test('groupEvents keeps first-seen order and different headlines apart', () => {
+  const evs = [makeEvent({ host: 'A' }), makeEvent({ host: 'A' })];
+  const headlines = ['Pierwsze', 'Drugie'];
+  let call = 0;
+  const explain = () => ({ headline: headlines[call++ % 2], detail: '', confidence: 'certain', severity: 'info', facts: [] });
+  const groups = groupEvents(evs, explain);
+  assertEqual(groups.length, 2);
+  assertEqual(groups[0].headline, 'Pierwsze');
+  assertEqual(groups[1].headline, 'Drugie');
 });

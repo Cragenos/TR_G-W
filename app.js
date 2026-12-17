@@ -64,6 +64,25 @@ function annotateWithCustomRules(events, rules) {
 }
 
 /**
+ * Group repeated events by explanation headline, host and severity.
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {(event: import('./parser.js').LogEvent) => {headline: string}} explain
+ * @returns {Array<{key: string, headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>}
+ */
+function groupEvents(events, explain) {
+  const groups = new Map();
+  for (const ev of events) {
+    const headline = explain(ev).headline;
+    const key = `${headline}|${ev.host ?? ''}|${ev.severity}`;
+    if (!groups.has(key)) {
+      groups.set(key, { key, headline, severity: ev.severity, host: ev.host, items: [] });
+    }
+    groups.get(key).items.push(ev);
+  }
+  return [...groups.values()];
+}
+
+/**
  * @param {import('./parser.js').LogEvent[]} events
  * @param {{onlyImportant?: boolean, query?: string}} [options]
  * @returns {import('./parser.js').LogEvent[]}
@@ -152,7 +171,7 @@ const CONFIDENCE_LABELS = { certain: 'pewne', likely: 'prawdopodobne', unknown: 
 let allEvents = [];
 let unparsedLines = [];
 let renderedCount = 0;
-let visibleEvents = [];
+let visibleGroups = [];
 
 function createElement(tag, className, text) {
   const node = document.createElement(tag);
@@ -161,15 +180,16 @@ function createElement(tag, className, text) {
   return node;
 }
 
-function renderEventCard(event) {
-  const explanation = explainEvent(event);
-  const card = createElement('article', `event-card severity--${event.severity}`);
+function renderGroupCard(group) {
+  const first = group.items[0];
+  const explanation = explainEvent(first);
+  const card = createElement('article', `event-card severity--${group.severity}`);
 
   const top = createElement('div', 'event-card__top');
-  const badge = createElement('span', `severity-badge severity-badge--${event.severity}`, SEVERITY_LABELS[event.severity]);
-  const headline = createElement('h3', 'event-headline', explanation.headline);
-  const confidence = createElement('span', `confidence confidence--${explanation.confidence}`, CONFIDENCE_LABELS[explanation.confidence]);
-  top.append(badge, headline, confidence);
+  top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, SEVERITY_LABELS[group.severity]));
+  top.append(createElement('h3', 'event-headline', group.headline));
+  if (group.items.length > 1) top.append(createElement('span', 'group-count', `×${group.items.length}`));
+  top.append(createElement('span', `confidence confidence--${explanation.confidence}`, CONFIDENCE_LABELS[explanation.confidence]));
   card.append(top);
 
   card.append(createElement('p', 'event-detail', explanation.detail));
@@ -185,13 +205,17 @@ function renderEventCard(event) {
   }
 
   const details = createElement('details', 'event-raw');
-  details.append(createElement('summary', null, 'Pokaż szczegóły'));
-  details.append(createElement('pre', null, event.raw));
-  const extraKeys = Object.keys(event.extra);
+  details.append(createElement('summary', null, group.items.length > 1 ? `Pokaż ${group.items.length} szczegółów` : 'Pokaż szczegóły'));
+  const shown = group.items.slice(0, 50);
+  for (const item of shown) details.append(createElement('pre', null, item.raw));
+  if (group.items.length > shown.length) {
+    details.append(createElement('p', 'group-more', `… i ${group.items.length - shown.length} więcej`));
+  }
+  const extraKeys = group.items.length === 1 ? Object.keys(first.extra) : [];
   if (extraKeys.length) {
     const list = createElement('ul', 'event-extra');
     for (const key of extraKeys) {
-      list.append(createElement('li', null, `${key}: ${event.extra[key]}`));
+      list.append(createElement('li', null, `${key}: ${first.extra[key]}`));
     }
     details.append(list);
   }
@@ -199,7 +223,7 @@ function renderEventCard(event) {
 
   const aiEnabled = document.getElementById('ai-enabled');
   if (aiEnabled && aiEnabled.checked) {
-    card.append(createAIButton(event, explanation, card));
+    card.append(createAIButton(first, explanation, card));
   }
 
   return card;
@@ -233,22 +257,22 @@ function createAIButton(event, explanation, card) {
 
 function renderMore() {
   const results = document.getElementById('results');
-  const slice = visibleEvents.slice(renderedCount, renderedCount + RENDER_BATCH);
-  for (const event of slice) results.append(renderEventCard(event));
+  const slice = visibleGroups.slice(renderedCount, renderedCount + RENDER_BATCH);
+  for (const group of slice) results.append(renderGroupCard(group));
   renderedCount += slice.length;
 
   const oldButton = document.getElementById('more-btn');
   if (oldButton) oldButton.remove();
-  if (renderedCount < visibleEvents.length) {
-    const button = createElement('button', 'more-btn', `Pokaż więcej (${visibleEvents.length - renderedCount})`);
+  if (renderedCount < visibleGroups.length) {
+    const button = createElement('button', 'more-btn', `Pokaż więcej (${visibleGroups.length - renderedCount})`);
     button.id = 'more-btn';
     button.addEventListener('click', renderMore);
     results.append(button);
   }
 }
 
-function renderResults(events) {
-  visibleEvents = events;
+function renderResults(groups) {
+  visibleGroups = groups;
   renderedCount = 0;
   document.getElementById('results').innerHTML = '';
   renderMore();
@@ -329,7 +353,7 @@ function refresh() {
     onlyImportant: onlyImportantEl ? onlyImportantEl.checked : false,
     query: queryEl ? queryEl.value : '',
   });
-  renderResults(filtered);
+  renderResults(groupEvents(filtered, explainEvent));
   renderUnparsedSection(view.remainingUnparsed, view.rules);
   updateSummary(view.events, view.remainingUnparsed.length);
 }
@@ -395,5 +419,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, RENDER_BATCH };
 }
