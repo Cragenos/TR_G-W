@@ -466,6 +466,44 @@ button.primary:hover {
   color: var(--text-soft);
 }
 
+/* --- export ------------------------------------------------------------ */
+
+#export-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.25rem 0 1rem;
+}
+
+#print-report {
+  display: none;
+}
+
+@media print {
+  .app-header,
+  .input-section,
+  #ai-settings,
+  #summary,
+  #results,
+  #unparsed-section,
+  #export-actions {
+    display: none !important;
+  }
+
+  #print-report {
+    display: block;
+  }
+
+  #print-report h3 {
+    margin: 1rem 0 0.25rem;
+  }
+
+  .print-facts {
+    margin: 0.25rem 0 0.75rem;
+    font-size: 0.85rem;
+    color: #4b5563;
+  }
+}
+
 /* --- unparsed lines and custom rules ------------------------------------ */
 
 #unparsed-section {

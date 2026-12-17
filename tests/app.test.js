@@ -1,6 +1,6 @@
-const { test, assertEqual, assertDeepEqual } = require('./assert.js');
+const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -104,4 +104,18 @@ test('sortEvents: newest by time, events without time go last', () => {
     makeEvent({ time: '2026-12-06T12:00:00+00:00', raw: 'new' }),
   ];
   assertDeepEqual(sortEvents(evs, 'newest').map((e) => e.raw), ['new', 'old', 'none']);
+});
+
+test('markdown report contains severity sections, headlines and counts', () => {  const groups = [
+    { key: 'k1', headline: 'Nieudana próba logowania', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' }), makeEvent({ raw: 'RAW-2' })] },
+    { key: 'k2', headline: 'Kontrola SCA', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-3' })] },
+  ];
+  const explain = () => ({ headline: 'x', detail: 'Szczegóły po ludzku.', confidence: 'certain', severity: 'info', facts: [] });
+  const md = buildMarkdownReport(groups, explain);
+  assertMatch(md, /# Raport z analizy logów/);
+  assertMatch(md, /## Krytyczne/);
+  assertMatch(md, /## Informacja/);
+  assertMatch(md, /### Nieudana próba logowania ×2/);
+  assertMatch(md, /RAW-1/);
+  assertTrue(!md.includes('RAW-3') || md.indexOf('RAW-3') > md.indexOf('RAW-1'));
 });

@@ -4,6 +4,10 @@ const parsePlainLineFn = (typeof module !== 'undefined' && module.exports)
   ? require('./parser.js').parsePlainLine
   : parsePlainLine;
 
+const severityLabels = (typeof module !== 'undefined' && module.exports)
+  ? require('./rules.js').SEVERITY_LABELS
+  : SEVERITY_LABELS;
+
 const CUSTOM_RULES_KEY = 'customRules';
 
 function loadCustomRules() {
@@ -105,6 +109,44 @@ function filterEvents(events, options = {}) {
       .toLowerCase();
     return haystack.includes(query);
   });
+}
+
+const SEVERITY_ORDER = ['critical', 'warning', 'notice', 'info'];
+
+/**
+ * Build a Markdown report from rendered groups.
+ * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
+ * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
+ * @returns {string}
+ */
+function buildMarkdownReport(groups, explain) {
+  const lines = [];
+  lines.push('# Raport z analizy logów');
+  lines.push('');
+  lines.push(`Wygenerowano: ${new Date().toLocaleString('pl-PL')}`);
+  const totalEvents = groups.reduce((sum, g) => sum + g.items.length, 0);
+  lines.push(`Zdarzeń: ${totalEvents}, pogrupowanych kart: ${groups.length}`);
+  lines.push('');
+  for (const sev of SEVERITY_ORDER) {
+    const inSeverity = groups.filter((g) => g.severity === sev);
+    if (!inSeverity.length) continue;
+    lines.push(`## ${severityLabels[sev]} (${inSeverity.length})`);
+    lines.push('');
+    for (const group of inSeverity) {
+      const explanation = explain(group.items[0]);
+      lines.push(`### ${group.headline}${group.items.length > 1 ? ` ×${group.items.length}` : ''}`);
+      lines.push(`- Host: ${group.host ?? '-'}`);
+      lines.push(`- Pewność: ${CONFIDENCE_LABELS[explanation.confidence] ?? explanation.confidence}`);
+      lines.push('');
+      lines.push(explanation.detail);
+      lines.push('');
+      lines.push('```');
+      lines.push(String(group.items[0].raw).split('\n')[0].slice(0, 500));
+      lines.push('```');
+      lines.push('');
+    }
+  }
+  return lines.join('\n');
 }
 
 const SEVERITY_RANK = { info: 0, notice: 1, warning: 2, critical: 3 };
@@ -213,7 +255,7 @@ function renderGroupCard(group) {
   const card = createElement('article', `event-card severity--${group.severity}`);
 
   const top = createElement('div', 'event-card__top');
-  top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, SEVERITY_LABELS[group.severity]));
+  top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, severityLabels[group.severity]));
   top.append(createElement('h3', 'event-headline', group.headline));
   if (group.items.length > 1) top.append(createElement('span', 'group-count', `×${group.items.length}`));
   top.append(createElement('span', `confidence confidence--${explanation.confidence}`, CONFIDENCE_LABELS[explanation.confidence]));
@@ -303,6 +345,40 @@ function renderResults(groups) {
   renderedCount = 0;
   document.getElementById('results').innerHTML = '';
   renderMore();
+  const exportActions = document.getElementById('export-actions');
+  if (exportActions) exportActions.hidden = groups.length === 0;
+}
+
+function exportMarkdown() {
+  if (!visibleGroups.length) return;
+  const md = buildMarkdownReport(visibleGroups, explainEvent);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'raport-logow.md';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function fillPrintReport() {
+  const container = document.getElementById('print-report');
+  container.innerHTML = '';
+  for (const group of visibleGroups) {
+    const explanation = explainEvent(group.items[0]);
+    container.append(createElement('h3', null, group.headline + (group.items.length > 1 ? ` ×${group.items.length}` : '')));
+    container.append(createElement('p', null, explanation.detail));
+    if (explanation.facts.length) {
+      container.append(createElement('p', 'print-facts', explanation.facts.map((f) => `${f.label}: ${f.value}`).join(' · ')));
+    }
+  }
+}
+
+function printReport() {
+  fillPrintReport();
+  window.print();
 }
 
 function currentView() {
@@ -332,7 +408,7 @@ function renderChips(events) {
     container.append(chip);
   };
   for (const sev of ['critical', 'warning', 'notice', 'info']) {
-    addChip(SEVERITY_LABELS[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
+    addChip(severityLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
   }
   const hosts = [...new Set(events.map((e) => e.host).filter(Boolean))].slice(0, 15);
   for (const host of hosts) {
@@ -457,6 +533,8 @@ function init() {
   document.getElementById('ai-endpoint').value = AI_DEFAULTS.endpoint;
   document.getElementById('ai-model').value = AI_DEFAULTS.model;
   document.getElementById('ai-enabled').addEventListener('change', refresh);
+  document.getElementById('export-md').addEventListener('click', exportMarkdown);
+  document.getElementById('export-pdf').addEventListener('click', printReport);
   document.getElementById('file-input').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (file) readFileIntoTextarea(file);
@@ -487,5 +565,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, RENDER_BATCH };
 }
