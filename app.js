@@ -1,5 +1,68 @@
 const RENDER_BATCH = 100;
 
+const parsePlainLineFn = (typeof module !== 'undefined' && module.exports)
+  ? require('./parser.js').parsePlainLine
+  : parsePlainLine;
+
+const CUSTOM_RULES_KEY = 'customRules';
+
+function loadCustomRules() {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM_RULES_KEY) || '[]');
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveCustomRules(rules) {
+  try {
+    localStorage.setItem(CUSTOM_RULES_KEY, JSON.stringify(rules));
+  } catch (e) { /* storage may be blocked */ }
+}
+
+function matchCustomRule(text, rules) {
+  const haystack = String(text).toLowerCase();
+  return rules.find((r) => r.match && haystack.includes(r.match.toLowerCase())) || null;
+}
+
+/**
+ * Turn unparsed lines that match a user rule into explained events.
+ * @param {string[]} unparsedLines
+ * @param {Array<{match: string, headline: string}>} rules
+ * @returns {{events: import('./parser.js').LogEvent[], remaining: string[]}}
+ */
+function applyCustomRules(unparsedLines, rules) {
+  const events = [];
+  const remaining = [];
+  for (const line of unparsedLines) {
+    const rule = matchCustomRule(line, rules);
+    if (!rule) {
+      remaining.push(line);
+      continue;
+    }
+    const event = parsePlainLineFn(line);
+    event.extra.customExplanation = rule.headline;
+    events.push(event);
+  }
+  return { events, remaining };
+}
+
+/**
+ * Attach user explanations to matching events (returns copies, never mutates).
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {Array<{match: string, headline: string}>} rules
+ * @returns {import('./parser.js').LogEvent[]}
+ */
+function annotateWithCustomRules(events, rules) {
+  return events.map((ev) => {
+    const rule = matchCustomRule(`${ev.raw}\n${ev.message}`, rules);
+    if (!rule) return ev;
+    return Object.assign({}, ev, {
+      extra: Object.assign({}, ev.extra, { customExplanation: rule.headline }),
+    });
+  });
+}
+
 /**
  * @param {import('./parser.js').LogEvent[]} events
  * @param {{onlyImportant?: boolean, query?: string}} [options]
@@ -87,7 +150,7 @@ function initTheme() {
 const CONFIDENCE_LABELS = { certain: 'pewne', likely: 'prawdopodobne', unknown: 'nierozpoznane' };
 
 let allEvents = [];
-let unparsedCount = 0;
+let unparsedLines = [];
 let renderedCount = 0;
 let visibleEvents = [];
 
@@ -191,36 +254,91 @@ function renderResults(events) {
   renderMore();
 }
 
-function updateSummary() {
+function currentView() {
+  const rules = loadCustomRules();
+  const converted = applyCustomRules(unparsedLines, rules);
+  const events = annotateWithCustomRules(allEvents.concat(converted.events), rules);
+  return { events, remainingUnparsed: converted.remaining, rules };
+}
+
+function updateSummary(events, unparsedRemaining) {
   const summary = document.getElementById('summary');
-  const counts = summarize(allEvents);
+  const counts = summarize(events);
   const parts = [
     `${counts.total} ${pluralPL(counts.total, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`,
     `${counts.important} ${pluralPL(counts.important, 'wymaga uwagi', 'wymagają uwagi', 'wymaga uwagi')}`,
   ];
-  if (unparsedCount) {
-    parts.push(`${unparsedCount} ${pluralPL(unparsedCount, 'linia nierozpoznana', 'linie nierozpoznane', 'linii nierozpoznanych')}`);
+  if (unparsedRemaining) {
+    parts.push(`${unparsedRemaining} ${pluralPL(unparsedRemaining, 'linia nierozpoznana', 'linie nierozpoznane', 'linii nierozpoznanych')}`);
   }
   document.getElementById('summary-counts').textContent = parts.join(' · ');
-  summary.hidden = allEvents.length === 0 && unparsedCount === 0;
+  summary.hidden = events.length === 0 && unparsedRemaining === 0;
+}
+
+function renderUnparsedSection(lines, rules) {
+  const section = document.getElementById('unparsed-section');
+  const list = document.getElementById('unparsed-list');
+  const rulesList = document.getElementById('custom-rules-list');
+  list.innerHTML = '';
+  rulesList.innerHTML = '';
+  if (!lines.length && !rules.length) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
+
+  for (const line of lines) {
+    const item = createElement('li', 'unparsed-item');
+    item.append(createElement('pre', 'unparsed-raw', line));
+    const form = createElement('div', 'unparsed-form');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Co ta linia znaczy po ludzku?';
+    const save = createElement('button', 'save-rule-btn', 'Zapisz regułę');
+    save.addEventListener('click', () => {
+      const headline = input.value.trim();
+      if (!headline) return;
+      saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
+      refresh();
+    });
+    form.append(input, save);
+    item.append(form);
+    list.append(item);
+  }
+
+  for (const rule of rules) {
+    const chip = createElement('span', 'custom-rule-chip');
+    chip.append(createElement('b', null, rule.headline));
+    chip.append(document.createTextNode(` ← "${rule.match}" `));
+    const remove = createElement('button', 'custom-rule-delete', '×');
+    remove.addEventListener('click', () => {
+      saveCustomRules(rules.filter((r) => r !== rule));
+      refresh();
+    });
+    chip.append(remove);
+    rulesList.append(chip);
+  }
 }
 
 function refresh() {
+  const view = currentView();
   const onlyImportantEl = document.getElementById('only-important');
   const queryEl = document.getElementById('query');
-  const filtered = filterEvents(allEvents, {
+  const filtered = filterEvents(view.events, {
     onlyImportant: onlyImportantEl ? onlyImportantEl.checked : false,
     query: queryEl ? queryEl.value : '',
   });
   renderResults(filtered);
-  updateSummary();
+  renderUnparsedSection(view.remainingUnparsed, view.rules);
+  updateSummary(view.events, view.remainingUnparsed.length);
 }
 
 function translateInput() {
   const text = document.getElementById('log-input').value;
   const { events, unparsed } = parseLogText(text);
   allEvents = events;
-  unparsedCount = unparsed.length;
+  unparsedLines = unparsed;
   refresh();
 }
 
@@ -255,7 +373,7 @@ function init() {
   document.getElementById('clear-btn').addEventListener('click', () => {
     textarea.value = '';
     allEvents = [];
-    unparsedCount = 0;
+    unparsedLines = [];
     document.getElementById('file-status').textContent = '';
     refresh();
   });
@@ -277,5 +395,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, RENDER_BATCH };
 }

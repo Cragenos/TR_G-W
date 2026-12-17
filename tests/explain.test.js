@@ -67,3 +67,10 @@ test('real wazuh sample: nearly all events are explained', () => {
   const explained = events.filter((ev) => explainEvent(ev).confidence !== 'unknown');
   assertTrue(explained.length / events.length >= 0.95, `explained ${explained.length}/${events.length}`);
 });
+
+test('custom explanation from the user wins over the dictionary', () => {
+  const ev = makeEvent({ extra: { customExplanation: 'Moje własne wyjaśnienie' }, rule: { groups: ['windows'] } });
+  const ex = explainEvent(ev);
+  assertEqual(ex.headline, 'Moje własne wyjaśnienie');
+  assertEqual(ex.confidence, 'certain');
+});

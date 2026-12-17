@@ -1,6 +1,6 @@
 const { test, assertEqual } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -33,4 +33,21 @@ test('polish plural forms for counts', () => {
 test('theme toggles between light and dark', () => {
   assertEqual(nextTheme('light'), 'dark');
   assertEqual(nextTheme('dark'), 'light');
+});
+
+test('custom rules turn matching unparsed lines into explained events', () => {
+  const unparsed = ['boom line one', 'other garbage'];
+  const rules = [{ match: 'boom', headline: 'Wybuch w aplikacji' }];
+  const { events, remaining } = applyCustomRules(unparsed, rules);
+  assertEqual(events.length, 1);
+  assertEqual(events[0].extra.customExplanation, 'Wybuch w aplikacji');
+  assertEqual(remaining.length, 1);
+});
+
+test('custom rules annotate existing events without mutating them', () => {
+  const evs = [makeEvent({ raw: 'ALLOW user alice', message: 'ok' })];
+  const rules = [{ match: 'allow user', headline: 'Dozwolony użytkownik' }];
+  const out = annotateWithCustomRules(evs, rules);
+  assertEqual(out[0].extra.customExplanation, 'Dozwolony użytkownik');
+  assertEqual(evs[0].extra.customExplanation, undefined);
 });

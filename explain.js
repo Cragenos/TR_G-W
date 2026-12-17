@@ -61,12 +61,19 @@ function explainEvent(event) {
   let detail = 'Nie umiem jednoznacznie wyjaśnić tego wpisu - poniżej fakty i surowa treść.';
   let confidence = 'unknown';
 
-  for (const rule of RULES) {
-    if (matchesRule(rule, event)) {
-      headline = rule.headline;
-      detail = rule.detail;
-      confidence = rule.confidence ?? 'likely';
-      break;
+  const custom = event.extra ? event.extra.customExplanation : null;
+  if (custom) {
+    headline = custom;
+    detail = 'To wyjaśnienie dodałeś sam - pochodzi z Twoich reguł.';
+    confidence = 'certain';
+  } else {
+    for (const rule of RULES) {
+      if (matchesRule(rule, event)) {
+        headline = rule.headline;
+        detail = rule.detail;
+        confidence = rule.confidence ?? 'likely';
+        break;
+      }
     }
   }
 
