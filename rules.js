@@ -158,6 +158,48 @@ const EXPLANATION_RULES = [
   },
 ];
 
+const SEVERITY_LABELS_EN = {
+  info: 'Info',
+  notice: 'Notice',
+  warning: 'Warning',
+  critical: 'Critical',
+};
+
+const RULE_TRANSLATIONS_EN = {
+  'Wiele nieudanych logowań': { headline: 'Many failed logins', detail: 'Repeated failed logins - a typical sign of a password guessing attack (brute force).' },
+  'Nieudana próba logowania': { headline: 'Failed login attempt', detail: 'Someone tried to log in but the attempt was rejected - e.g. a wrong password. If this repeats from one address, it may be a break-in attempt.' },
+  'Udane logowanie': { headline: 'Successful login', detail: 'Someone logged in successfully. If this was not you or you do not know the user, it is worth checking.' },
+  'Kontrola zgodności konfiguracji (SCA)': { headline: 'Configuration compliance check (SCA)', detail: 'An automatic scanner checked system settings against security best practices (e.g. the CIS benchmark). Results below.' },
+  'Podejrzana zmiana w systemie (rootcheck)': { headline: 'Suspicious system change (rootcheck)', detail: 'Wazuh checked the system for signs of compromise: hidden files, suspicious processes, changes to key files.' },
+  'Wykryto podatność w oprogramowaniu': { headline: 'Vulnerable software detected', detail: 'The scanner found vulnerable software on this machine - updating is recommended.' },
+  'Nieudane logowanie hasłem': { headline: 'Failed password login', detail: 'The server rejected a login - someone supplied a wrong password or an unknown user.' },
+  'Udane logowanie hasłem': { headline: 'Successful password login', detail: 'Someone logged in successfully with a password.' },
+  'Próba logowania nieznanym użytkownikiem': { headline: 'Login attempt with an unknown user', detail: 'Someone used a username that does not exist - a common part of scanning or attacks.' },
+  'Połączenie odrzucone': { headline: 'Connection refused', detail: 'A connection attempt was refused - the service is not listening on that port or blocks the source.' },
+  'Przekroczono czas operacji': { headline: 'Operation timed out', detail: 'The operation took too long and was aborted - usually a network or load problem.' },
+  'Odmowa dostępu': { headline: 'Access denied', detail: 'The system denied access to some resource.' },
+  'Udane logowanie do Windows': { headline: 'Successful Windows logon', detail: 'Someone logged on to a Windows computer.' },
+  'Zmieniono typ uruchamiania usługi': { headline: 'Service startup type was changed', detail: 'A Windows service configuration was changed - an administrator may do this, but so can malware.' },
+  'Zaplanowano zadanie ochrony oprogramowania': { headline: 'Software protection task scheduled', detail: 'The Windows software protection service performed a routine action.' },
+  'Wylogowanie użytkownika': { headline: 'User logged off', detail: 'A user account was logged off from Windows.' },
+  'Błąd systemu Windows': { headline: 'Windows system error', detail: 'Windows reported an error - details in the expanded entry.' },
+  'Nadano uprawnienia przy logowaniu': { headline: 'Privileges assigned at logon', detail: 'A process received special system privileges at logon - standard for services, suspicious in an unusual context.' },
+  'Utworzono nową usługę Windows': { headline: 'New Windows service created', detail: 'A new service appeared in the system - installers often do this, but it is also a way to persist malware.' },
+  'Zdarzenie bezpieczeństwa Windows': { headline: 'Windows security event', detail: 'Windows recorded a security-related event (logon, privileges, services).' },
+  'Zdarzenie aplikacji Windows': { headline: 'Windows application event', detail: 'Windows reported an event from the application log.' },
+  'Zdarzenie systemu Windows': { headline: 'Windows system event', detail: 'Windows reported an event from the system log (e.g. a service change).' },
+  'Zdarzenie z komputera Windows': { headline: 'Event from a Windows computer', detail: 'The event comes from Windows monitoring.' },
+  'Zdarzenie wewnętrzne Wazuh': { headline: 'Wazuh internal event', detail: 'An internal Wazuh event - usually about the monitoring itself.' },
+};
+
+for (const rule of EXPLANATION_RULES) {
+  const en = RULE_TRANSLATIONS_EN[rule.headline];
+  if (en) {
+    rule.headlineEn = en.headline;
+    rule.detailEn = en.detail;
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { SEVERITY_LABELS, EXPLANATION_RULES };
+  module.exports = { SEVERITY_LABELS, SEVERITY_LABELS_EN, EXPLANATION_RULES };
 }

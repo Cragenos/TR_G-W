@@ -8,6 +8,10 @@ const severityLabels = (typeof module !== 'undefined' && module.exports)
   ? require('./rules.js').SEVERITY_LABELS
   : SEVERITY_LABELS;
 
+const severityLabelsEn = (typeof module !== 'undefined' && module.exports)
+  ? require('./rules.js').SEVERITY_LABELS_EN
+  : SEVERITY_LABELS_EN;
+
 const CUSTOM_RULES_KEY = 'customRules';
 
 function loadCustomRules() {
@@ -432,6 +436,10 @@ function initTheme() {
       localStorage.setItem(THEME_KEY, theme);
     } catch (e) { /* ignore */ }
   });
+  document.getElementById('lang-select').addEventListener('change', (e) => {
+    uiLang = e.target.value;
+    refresh();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -439,6 +447,9 @@ function initTheme() {
 // ---------------------------------------------------------------------------
 
 const CONFIDENCE_LABELS = { certain: 'pewne', likely: 'prawdopodobne', unknown: 'nierozpoznane' };
+const CONFIDENCE_LABELS_EN = { certain: 'certain', likely: 'likely', unknown: 'unrecognized' };
+
+let uiLang = 'pl';
 
 let allEvents = [];
 let unparsedLines = [];
@@ -454,14 +465,16 @@ function createElement(tag, className, text) {
 
 function renderGroupCard(group) {
   const first = group.items[0];
-  const explanation = explainEvent(first);
+  const explanation = explainEvent(first, uiLang);
+  const labels = uiLang === 'en' ? severityLabelsEn : severityLabels;
+  const confidenceLabels = uiLang === 'en' ? CONFIDENCE_LABELS_EN : CONFIDENCE_LABELS;
   const card = createElement('article', `event-card severity--${group.severity}`);
 
   const top = createElement('div', 'event-card__top');
-  top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, severityLabels[group.severity]));
+  top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, labels[group.severity]));
   top.append(createElement('h3', 'event-headline', group.headline));
   if (group.items.length > 1) top.append(createElement('span', 'group-count', `×${group.items.length}`));
-  top.append(createElement('span', `confidence confidence--${explanation.confidence}`, CONFIDENCE_LABELS[explanation.confidence]));
+  top.append(createElement('span', `confidence confidence--${explanation.confidence}`, confidenceLabels[explanation.confidence]));
   card.append(top);
 
   card.append(createElement('p', 'event-detail', explanation.detail));
@@ -570,7 +583,7 @@ function fillPrintReport() {
   const container = document.getElementById('print-report');
   container.innerHTML = '';
   for (const group of visibleGroups) {
-    const explanation = explainEvent(group.items[0]);
+    const explanation = explainEvent(group.items[0], uiLang);
     container.append(createElement('h3', null, group.headline + (group.items.length > 1 ? ` ×${group.items.length}` : '')));
     container.append(createElement('p', null, explanation.detail));
     if (explanation.facts.length) {
@@ -755,7 +768,7 @@ function refresh() {
     sources: filterState.sources,
   });
   const sorted = sortEvents(filtered, filterState.sort);
-  renderResults(groupEvents(sorted, explainEvent));
+  renderResults(groupEvents(sorted, (ev) => explainEvent(ev, uiLang)));
   renderIncidents(detectIncidents(view.events));
   renderStats(view.events);
   renderChips(view.events);

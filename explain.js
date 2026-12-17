@@ -16,23 +16,30 @@ function formatTime(iso) {
   return iso.replace('T', ' ').replace(/\.\d+/, '');
 }
 
+const FACT_LABELS = {
+  pl: { host: 'Host', time: 'Czas', user: 'Użytkownik', ip: 'Adres IP', process: 'Proces', rule: 'Reguła', level: 'Poziom' },
+  en: { host: 'Host', time: 'Time', user: 'User', ip: 'IP address', process: 'Process', rule: 'Rule', level: 'Level' },
+};
+
 /**
  * @param {import('./parser.js').LogEvent} event
+ * @param {'pl'|'en'} [lang]
  * @returns {Array<{label: string, value: string}>}
  */
-function buildFacts(event) {
+function buildFacts(event, lang = 'pl') {
+  const labels = FACT_LABELS[lang] ?? FACT_LABELS.pl;
   const facts = [];
-  if (event.host) facts.push({ label: 'Host', value: event.host });
-  if (event.time) facts.push({ label: 'Czas', value: formatTime(event.time) });
-  if (event.user) facts.push({ label: 'Użytkownik', value: event.user });
-  if (event.ip) facts.push({ label: 'Adres IP', value: event.ip });
-  if (event.process) facts.push({ label: 'Proces', value: event.process });
+  if (event.host) facts.push({ label: labels.host, value: event.host });
+  if (event.time) facts.push({ label: labels.time, value: formatTime(event.time) });
+  if (event.user) facts.push({ label: labels.user, value: event.user });
+  if (event.ip) facts.push({ label: labels.ip, value: event.ip });
+  if (event.process) facts.push({ label: labels.process, value: event.process });
   if (event.rule.name && event.rule.id) {
-    facts.push({ label: 'Reguła', value: `${event.rule.name} (${event.rule.id})` });
+    facts.push({ label: labels.rule, value: `${event.rule.name} (${event.rule.id})` });
   } else if (event.rule.name) {
-    facts.push({ label: 'Reguła', value: event.rule.name });
+    facts.push({ label: labels.rule, value: event.rule.name });
   }
-  if (event.rule.level != null) facts.push({ label: 'Poziom', value: String(event.rule.level) });
+  if (event.rule.level != null) facts.push({ label: labels.level, value: String(event.rule.level) });
   return facts;
 }
 
@@ -51,26 +58,30 @@ function matchesRule(rule, event) {
 }
 
 /**
- * Explain a log event in plain Polish.
+ * Explain a log event in plain language.
  * @param {import('./parser.js').LogEvent} event
+ * @param {'pl'|'en'} [lang] - explanation language (UI chrome stays Polish)
  * @returns {Explanation}
  */
-function explainEvent(event) {
-  const facts = buildFacts(event);
-  let headline = 'Nierozpoznane zdarzenie';
-  let detail = 'Nie umiem jednoznacznie wyjaśnić tego wpisu - poniżej fakty i surowa treść.';
+function explainEvent(event, lang = 'pl') {
+  const isEn = lang === 'en';
+  const facts = buildFacts(event, lang);
+  let headline = isEn ? 'Unrecognized event' : 'Nierozpoznane zdarzenie';
+  let detail = isEn
+    ? 'I cannot explain this entry clearly - facts and raw content below.'
+    : 'Nie umiem jednoznacznie wyjaśnić tego wpisu - poniżej fakty i surowa treść.';
   let confidence = 'unknown';
 
   const custom = event.extra ? event.extra.customExplanation : null;
   if (custom) {
     headline = custom;
-    detail = 'To wyjaśnienie dodałeś sam - pochodzi z Twoich reguł.';
+    detail = isEn ? 'You added this explanation yourself - it comes from your rules.' : 'To wyjaśnienie dodałeś sam - pochodzi z Twoich reguł.';
     confidence = 'certain';
   } else {
     for (const rule of RULES) {
       if (matchesRule(rule, event)) {
-        headline = rule.headline;
-        detail = rule.detail;
+        headline = isEn ? (rule.headlineEn ?? rule.headline) : rule.headline;
+        detail = isEn ? (rule.detailEn ?? rule.detail) : rule.detail;
         confidence = rule.confidence ?? 'likely';
         break;
       }
@@ -78,13 +89,15 @@ function explainEvent(event) {
   }
 
   const context = [];
-  if (event.host) context.push(`Miejsce: ${event.host}.`);
-  if (event.user) context.push(`Użytkownik: ${event.user}.`);
-  if (event.ip) context.push(`Adres: ${event.ip}.`);
+  if (event.host) context.push(isEn ? `Host: ${event.host}.` : `Miejsce: ${event.host}.`);
+  if (event.user) context.push(isEn ? `User: ${event.user}.` : `Użytkownik: ${event.user}.`);
+  if (event.ip) context.push(isEn ? `Address: ${event.ip}.` : `Adres: ${event.ip}.`);
   if (context.length) detail += ' ' + context.join(' ');
 
   if (event.extra && typeof event.extra.firedtimes === 'number' && event.extra.firedtimes > 1) {
-    detail += ` To zdarzenie powtórzyło się ${event.extra.firedtimes} razy.`;
+    detail += isEn
+      ? ` This event repeated ${event.extra.firedtimes} times.`
+      : ` To zdarzenie powtórzyło się ${event.extra.firedtimes} razy.`;
   }
 
   return { headline, detail, confidence, severity: event.severity, facts };

@@ -74,3 +74,13 @@ test('custom explanation from the user wins over the dictionary', () => {
   assertEqual(ex.headline, 'Moje własne wyjaśnienie');
   assertEqual(ex.confidence, 'certain');
 });
+
+test('english explanations when lang is en', () => {
+  const ev = makeEvent({ rule: { groups: ['authentication_failed'] } });
+  const ex = explainEvent(ev, 'en');
+  assertEqual(ex.headline, 'Failed login attempt');
+  const unknown = explainEvent(makeEvent({}), 'en');
+  assertEqual(unknown.headline, 'Unrecognized event');
+  const pl = explainEvent(ev);
+  assertEqual(pl.headline, 'Nieudana próba logowania');
+});

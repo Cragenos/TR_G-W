@@ -10,7 +10,13 @@
   <header class="app-header">
     <div class="app-header__top">
       <h1>Translator logów Graylog / Wazuh</h1>
-      <button id="theme-toggle" class="theme-toggle" type="button">Ciemny motyw</button>
+      <div class="header-controls">
+        <select id="lang-select" title="Język wyjaśnień">
+          <option value="pl">Polski</option>
+          <option value="en">English</option>
+        </select>
+        <button id="theme-toggle" class="theme-toggle" type="button">Ciemny motyw</button>
+      </div>
     </div>
     <p class="subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
   </header>
