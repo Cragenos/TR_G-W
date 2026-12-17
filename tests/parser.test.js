@@ -1,5 +1,13 @@
-const { test, assertEqual, assertDeepEqual } = require('./assert.js');
-const { parseWazuhEvent, severityFromWazuhLevel } = require('../parser.js');
+const { test, assertEqual, assertDeepEqual, assertMatch } = require('./assert.js');
+const {
+  parseWazuhEvent,
+  severityFromWazuhLevel,
+  parseGelfEvent,
+  parseRsyslogLine,
+  parseGraylogServerLine,
+  detectFormat,
+  parseLogText,
+} = require('../parser.js');
 
 const WAZUH_ALERT = {
   timestamp: '2026-12-06T21:51:34.907+0000',
@@ -52,4 +60,60 @@ test('wazuh: tolerates missing fields', () => {
   assertEqual(ev.rule.level, null);
   assertEqual(ev.severity, 'info');
   assertEqual(ev.message, '');
+});
+
+test('gelf: parsed from a JSON line', () => {
+  const gelf = { version: '1.1', host: 'web-01', short_message: 'Backup failed', full_message: 'Backup failed with exit code 1', timestamp: 1765000000, level: 3, facility: 'cron' };
+  const { events } = parseLogText(JSON.stringify(gelf));
+  assertEqual(events.length, 1);
+  assertEqual(events[0].source, 'gelf');
+  assertEqual(events[0].host, 'web-01');
+  assertEqual(events[0].message, 'Backup failed with exit code 1');
+  assertEqual(events[0].severity, 'warning');
+  assertEqual(events[0].time, '2025-12-06T05:46:40.000Z');
+});
+
+test('rsyslog: RFC3164 line', () => {
+  const ev = parseRsyslogLine('Dec  6 21:52:49 web-01 sshd[1234]: Failed password for root from 10.0.0.5 port 4242 ssh2');
+  assertEqual(ev.source, 'rsyslog');
+  assertEqual(ev.host, 'web-01');
+  assertEqual(ev.process, 'sshd');
+  assertMatch(ev.message, /Failed password/);
+});
+
+test('graylog server log: parsed', () => {
+  const ev = parseGraylogServerLine('2026-12-06 17:44:43,684 INFO : org.graylog2.periodical.Periodicals - Starting [x] periodical');
+  assertEqual(ev.source, 'graylog-server');
+  assertEqual(ev.process, 'org.graylog2.periodical.Periodicals');
+  assertEqual(ev.severity, 'info');
+  assertEqual(ev.message, 'Starting [x] periodical');
+});
+
+test('detectFormat distinguishes inputs', () => {
+  assertEqual(detectFormat('{"rule":{"level":3},"agent":{"name":"x"}}'), 'wazuh');
+  assertEqual(detectFormat('{"version":"1.1","host":"a","short_message":"m"}'), 'gelf');
+  assertEqual(detectFormat('Dec  6 21:52:49 web-01 sshd[1234]: msg'), 'rsyslog');
+  assertEqual(detectFormat('2026-12-06 17:44:43,684 INFO : org.graylog2.X - msg'), 'graylog-server');
+  assertEqual(detectFormat('po prostu linia tekstu'), 'plaintext');
+});
+
+test('multi-line pretty-printed JSON is joined into one event', () => {
+  const text = '{\n  "rule": {"level": 12, "groups": ["x"]},\n  "agent": {"name": "A"}\n}';
+  const { events, unparsed } = parseLogText(text);
+  assertEqual(events.length, 1);
+  assertEqual(events[0].source, 'wazuh');
+  assertEqual(events[0].severity, 'critical');
+  assertEqual(unparsed.length, 0);
+});
+
+test('broken lines do not kill the rest', () => {
+  const text = '{"rule":{"level":3},"agent":{"name":"A"}}\n{ to nie json\n{"rule":{"level":5},"agent":{"name":"B"}}';
+  const { events, unparsed } = parseLogText(text);
+  assertEqual(events.length, 2);
+  assertEqual(unparsed.length, 1);
+});
+
+test('polish characters survive parsing', () => {
+  const { events } = parseLogText('2026-12-06 17:44:43,684 INFO : org.graylog2.X - Zażółć gęślą jaźń');
+  assertEqual(events[0].message, 'Zażółć gęślą jaźń');
 });

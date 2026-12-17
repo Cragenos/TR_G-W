@@ -29,6 +29,20 @@ function severityFromWazuhLevel(level) {
   return 'info';
 }
 
+/**
+ * Map a syslog/GELF level (0-7) to a normalized severity.
+ * 0-2 critical, 3-4 warning, 5 notice, 6-7 info.
+ * @param {number|null} level
+ * @returns {Severity}
+ */
+function severityFromSyslogLevel(level) {
+  if (typeof level !== 'number' || Number.isNaN(level)) return 'info';
+  if (level <= 2) return 'critical';
+  if (level <= 4) return 'warning';
+  if (level === 5) return 'notice';
+  return 'info';
+}
+
 function emptyEvent() {
   return {
     time: null,
@@ -79,6 +93,184 @@ function parseWazuhEvent(obj, raw) {
   return event;
 }
 
+/**
+ * @param {object} obj - parsed GELF JSON
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
+function parseGelfEvent(obj, raw) {
+  const event = emptyEvent();
+  event.source = 'gelf';
+  event.host = obj.host ?? null;
+  event.message = obj.full_message ?? obj.short_message ?? obj.message ?? '';
+  if (typeof obj.timestamp === 'number') {
+    event.time = new Date(obj.timestamp * 1000).toISOString();
+  } else if (typeof obj.timestamp === 'string') {
+    event.time = normalizeOffset(obj.timestamp);
+  }
+  const level = typeof obj.level === 'number' ? obj.level : null;
+  event.rule = { id: null, name: null, groups: [], level, scale: 'syslog' };
+  event.severity = severityFromSyslogLevel(level);
+  if (obj.facility) event.extra.facility = obj.facility;
+  event.raw = raw;
+  return event;
+}
+
+/**
+ * RFC3164: "Dec  6 21:52:49 host tag[pid]: message"
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseRsyslogLine(line) {
+  const m = line.match(/^([A-Z][a-z]{2})\s+(\d{1,2}) (\d{2}:\d{2}:\d{2}) (\S+) ([^\[:\s]+)(?:\[(\d+)\])?: (.*)$/);
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'rsyslog';
+  event.host = m[4];
+  event.process = m[5];
+  event.message = m[7];
+  event.extra.timestamp_raw = `${m[1]} ${m[2]} ${m[3]}`;
+  if (m[6]) event.extra.pid = Number(m[6]);
+  event.raw = line;
+  return event;
+}
+
+const GRAYLOG_SERVER_LEVELS = { TRACE: 7, DEBUG: 7, INFO: 6, WARN: 4, ERROR: 3, FATAL: 2 };
+
+/**
+ * "2026-12-06 17:44:43,684 INFO : org.graylog2.X - message"
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseGraylogServerLine(line) {
+  const m = line.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) (\w+)\s+: ([\w.$]+) - (.*)$/);
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'graylog-server';
+  event.time = m[1].replace(' ', 'T').replace(',', '.');
+  const level = GRAYLOG_SERVER_LEVELS[m[2]] ?? 6;
+  event.process = m[3];
+  event.message = m[4];
+  event.rule = { id: null, name: m[2], groups: [], level, scale: 'syslog' };
+  event.severity = severityFromSyslogLevel(level);
+  event.raw = line;
+  return event;
+}
+
+/**
+ * @param {string} line
+ * @returns {LogEvent}
+ */
+function parsePlainLine(line) {
+  const event = emptyEvent();
+  event.message = line;
+  event.raw = line;
+  return event;
+}
+
+/**
+ * @param {string} line
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'}
+ */
+function detectFormat(line) {
+  const trimmed = line.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const obj = JSON.parse(trimmed);
+      if (obj && typeof obj === 'object') {
+        if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return 'wazuh';
+        if (obj.version === '1.1' || (obj.host && (obj.short_message !== undefined || obj.message !== undefined))) return 'gelf';
+      }
+    } catch (e) { /* not JSON - fall through */ }
+  }
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} \w+\s+: /.test(line)) return 'graylog-server';
+  if (/^[A-Z][a-z]{2}\s+\d{1,2} \d{2}:\d{2}:\d{2} \S+ /.test(line)) return 'rsyslog';
+  return 'plaintext';
+}
+
+function tryParseJson(text) {
+  try {
+    const obj = JSON.parse(text);
+    return obj && typeof obj === 'object' ? obj : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function eventFromJson(obj, raw) {
+  if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
+  if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);
+  return parsePlainLine(raw);
+}
+
+function parseTextLine(line) {
+  const format = detectFormat(line);
+  if (format === 'graylog-server') return parseGraylogServerLine(line);
+  if (format === 'rsyslog') return parseRsyslogLine(line);
+  return parsePlainLine(line);
+}
+
+const MAX_JSON_ACCUMULATION = 500;
+
+/**
+ * Parse a block of log text into normalized events.
+ * Multi-line pretty-printed JSON is joined into one event; broken lines are
+ * collected in `unparsed` instead of failing the whole input.
+ * @param {string} text
+ * @returns {{events: LogEvent[], unparsed: string[]}}
+ */
+function parseLogText(text) {
+  const events = [];
+  const unparsed = [];
+  const lines = String(text ?? '').split(/\r\n|\r|\n/);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+
+    if (!line.trim().startsWith('{')) {
+      events.push(parseTextLine(line));
+      continue;
+    }
+
+    const single = tryParseJson(line);
+    if (single) {
+      events.push(eventFromJson(single, line));
+      continue;
+    }
+
+    let joined = line;
+    let resolved = false;
+    const limit = Math.min(lines.length, i + MAX_JSON_ACCUMULATION);
+    for (let j = i + 1; j < limit; j++) {
+      const next = lines[j];
+      const nextTrim = next.trim();
+      if (nextTrim.startsWith('{') && tryParseJson(nextTrim)) break; // a fresh record starts
+      joined += '\n' + next;
+      const parsed = tryParseJson(joined);
+      if (parsed) {
+        events.push(eventFromJson(parsed, joined));
+        i = j;
+        resolved = true;
+        break;
+      }
+    }
+    if (!resolved) unparsed.push(line);
+  }
+
+  return { events, unparsed };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseWazuhEvent, severityFromWazuhLevel };
+  module.exports = {
+    parseWazuhEvent,
+    severityFromWazuhLevel,
+    severityFromSyslogLevel,
+    parseGelfEvent,
+    parseRsyslogLine,
+    parseGraylogServerLine,
+    parsePlainLine,
+    detectFormat,
+    parseLogText,
+  };
 }
