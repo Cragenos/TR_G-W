@@ -488,6 +488,15 @@ button.primary:hover {
   background: var(--ai-err-bg);
 }
 
+#ai-summary-box {
+  margin: 1rem 0;
+}
+
+#ai-summary-result {
+  margin: 0.5rem 0 0;
+  white-space: pre-wrap;
+}
+
 /* --- export ------------------------------------------------------------ */
 
 #export-actions {

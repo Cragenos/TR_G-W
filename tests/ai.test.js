@@ -1,7 +1,7 @@
 const { test, assertEqual, assertTrue } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
 const { explainEvent } = require('../explain.js');
-const { explainWithAI, buildAIMessages } = require('../ai.js');
+const { explainWithAI, buildAIMessages, summarizeWithAI } = require('../ai.js');
 
 test('ai: posts single log line to OpenAI-compatible endpoint', async () => {
   let captured = null;
@@ -58,4 +58,20 @@ test('ai: network failure becomes a readable error', async () => {
   }
   assertTrue(err !== null);
   assertTrue(/połączyć|endpoint/i.test(err.message));
+});
+
+test('ai: file summary sends a grouped digest, not every raw line', async () => {
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Podsumowanie.' } }] }) };
+  };
+  const groups = [{ headline: 'H1', severity: 'critical', host: 'A', items: [makeEvent({ raw: 'RAW-A' }), makeEvent({ raw: 'RAW-B' })] }];
+  const answer = await summarizeWithAI(groups, { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
+  assertEqual(answer, 'Podsumowanie.');
+  const user = captured.messages.find((m) => m.role === 'user').content;
+  assertTrue(user.includes('H1'));
+  assertTrue(user.includes('2×'));
+  assertTrue(user.includes('RAW-A'));
+  assertTrue(!user.includes('RAW-B'));
 });

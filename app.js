@@ -547,6 +547,10 @@ function refresh() {
   const view = currentView();
   const onlyImportantEl = document.getElementById('only-important');
   const queryEl = document.getElementById('query');
+  const aiEnabledEl = document.getElementById('ai-enabled');
+  const aiOn = aiEnabledEl ? aiEnabledEl.checked : false;
+  document.getElementById('ai-summary-btn').hidden = !aiOn;
+  document.getElementById('ai-summary-box').hidden = !aiOn;
   const filtered = filterEvents(view.events, {
     onlyImportant: onlyImportantEl ? onlyImportantEl.checked : false,
     query: queryEl ? queryEl.value : '',
@@ -584,6 +588,27 @@ function readFileIntoTextarea(file) {
   reader.readAsText(file);
 }
 
+function initAISummary() {
+  const button = document.getElementById('ai-summary-btn');
+  button.addEventListener('click', async () => {
+    if (!visibleGroups.length) return;
+    const confirmed = window.confirm('To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. Kontynuować?');
+    if (!confirmed) return;
+    const result = document.getElementById('ai-summary-result');
+    button.disabled = true;
+    result.textContent = 'Liczę...';
+    result.classList.remove('ai-error');
+    try {
+      result.textContent = await summarizeWithAI(visibleGroups, aiConfigFromForm());
+    } catch (err) {
+      result.textContent = `AI nie odpowiedziało: ${err.message}`;
+      result.classList.add('ai-error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 function init() {
   const textarea = document.getElementById('log-input');
   initTheme();
@@ -597,6 +622,7 @@ function init() {
   document.getElementById('ai-endpoint').value = AI_DEFAULTS.endpoint;
   document.getElementById('ai-model').value = AI_DEFAULTS.model;
   document.getElementById('ai-enabled').addEventListener('change', refresh);
+  initAISummary();
   document.getElementById('export-md').addEventListener('click', exportMarkdown);
   document.getElementById('export-pdf').addEventListener('click', printReport);
   document.getElementById('file-input').addEventListener('change', (e) => {
