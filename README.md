@@ -26,9 +26,35 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 2. Kliknij **Wyjaśnij**.
 3. Każde zdarzenie dostaje kartę: nagłówek po ludzku, krótkie wyjaśnienie,
    waga (kolor), najważniejsze fakty i rozwijane szczegóły techniczne.
-4. Filtry nad wynikami: wyszukiwanie tekstowe i "tylko ważne".
+   Czasy pokazywane są w Twojej strefie czasowej (czas lokalny).
+4. Filtry nad wynikami: wyszukiwarka (słowa, frazy, wykluczanie, pola,
+   wyrażenia regularne - opis niżej), "tylko ważne" i chipy.
 5. Motyw jasny/ciemny przełączasz przyciskiem w nagłówku - wybór jest
    zapamiętywany.
+
+## Wyszukiwanie i filtrowanie
+
+W polu wyszukiwania możesz łączyć kilka sposobów szukania - wszystkie podane
+warunki muszą być spełnione:
+
+- `error root` - wiele słów: każde musi gdzieś pasować (bez względu na wielkość liter).
+- `"failed password"` - dokładna fraza w cudzysłowie.
+- `-root`, `-host:web-01`, `-"debug"` - wykluczenie (minus przed dowolnym warunkiem).
+- `host:web-01`, `user:root`, `ip:10.0.0.5`, `process:sshd`, `source:wazuh`,
+  `severity:critical`, `rule:5716`, `message:timeout`, `raw:port`,
+  `time:2026-12-06`, `level:10` - szukanie tylko w wybranym polu. `severity:`
+  rozumie też polskie nazwy (`krytyczne`, `ostrzeżenie` itd.).
+- `/wzorzec/`, `re:wzorzec` albo `host:/^web-\d+$/` - wyrażenie regularne
+  (domyślnie bez względu na wielkość liter; po ukośniku można podać flagi `i`, `m`, `s`).
+
+Ukośnik bez zamykającego ukośnika (np. `/var/log/syslog`) jest szukany dosłownie,
+więc ścieżki działają bez cudzysłowów. Błędny wzorzec lub niedomknięty cudzysłów
+pokazuje czytelny komunikat pod wyszukiwarką, a taki warunek jest wtedy pomijany.
+
+Czasy w kartach, podpowiedziach słupków i na osi "Zdarzenia w czasie" są
+pokazywane w **czasie lokalnym** komputera (np. wpis Wazucha z `+0000` jest
+przeliczany na Twoją strefę czasową). Surowa treść logu w szczegółach zostaje
+bez zmian.
 
 ## Obsługiwane formaty logów
 

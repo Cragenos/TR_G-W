@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -13,6 +13,116 @@ test('filter: query matches host, message and raw case-insensitively', () => {
   assertEqual(filterEvents(evs, { onlyImportant: false, query: 'web' }).length, 1);
   assertEqual(filterEvents(evs, { onlyImportant: false, query: 'failed' }).length, 1);
   assertEqual(filterEvents(evs, { onlyImportant: false, query: 'drop' }).length, 1);
+});
+
+const searchEvents = [
+  makeEvent({
+    host: 'WEB-01', message: 'Failed password for root from 10.0.0.5',
+    raw: 'Failed password for root from 10.0.0.5 port 4242 ssh2',
+    user: 'root', ip: '10.0.0.5', process: 'sshd', source: 'wazuh', severity: 'warning',
+    time: '2026-12-06T10:00:00+00:00',
+    rule: { id: '5716', name: 'sshd: authentication failed', groups: ['authentication_failed', 'syslog'], level: 10 },
+  }),
+  makeEvent({
+    host: 'DB-02', message: 'DROP TABLE users',
+    raw: '2026-12-06T11:00:00Z DB-02 postgres: DROP TABLE users',
+    user: 'alice', ip: '10.0.0.9', process: 'postgres', source: 'plaintext', severity: 'critical',
+    time: '2026-12-06T11:00:00+00:00',
+  }),
+  makeEvent({
+    host: 'WEB-01', message: 'Accepted password for root', raw: 'Accepted password for root',
+    user: 'root', ip: '10.0.0.5', process: 'sshd', source: 'plaintext', severity: 'info',
+    time: '2026-12-06T12:00:00+00:00',
+    rule: { name: 'Accepted password', groups: ['authentication_success'] },
+  }),
+];
+const search = (query) => filterEvents(searchEvents, { query }).map((ev) => ev.message);
+
+test('search: multiple words are ANDed, quotes match the exact phrase', () => {
+  assertEqual(search('failed root').length, 1);
+  assertEqual(search('failed alice').length, 0);
+  assertEqual(search('"failed password"').length, 1);
+  assertEqual(search('"password failed"').length, 0);
+  assertEqual(search('"drop table"').length, 1);
+  assertEqual(search('root accepted').length, 1);
+  assertEqual(search('').length, 3);
+  assertEqual(search('   ').length, 3);
+});
+
+test('search: negation excludes matching events', () => {
+  assertEqual(search('root -accepted').join('|'), 'Failed password for root from 10.0.0.5');
+  assertEqual(search('-root').join('|'), 'DROP TABLE users');
+  assertEqual(search('failed -host:WEB-01').length, 0);
+  assertEqual(search('failed -host:DB-02').length, 1);
+  assertEqual(search('-"accepted password"').length, 2);
+});
+
+test('search: field filters including localized severity', () => {
+  assertEqual(search('host:web').length, 2);
+  assertEqual(search('host:DB').length, 1);
+  assertEqual(search('host:"WEB-01"').length, 2);
+  assertEqual(search('user:alice').length, 1);
+  assertEqual(search('ip:10.0.0.5').length, 2);
+  assertEqual(search('ip:10.0.0.9').length, 1);
+  assertEqual(search('process:postgres').length, 1);
+  assertEqual(search('source:wazuh').length, 1);
+  assertEqual(search('severity:critical').length, 1);
+  assertEqual(search('severity:krytyczne').length, 1);
+  assertEqual(search('severity:ostrzeżenie').length, 1);
+  assertEqual(search('severity:critical -host:WEB-01').length, 1);
+  assertEqual(search('rule:5716').length, 1);
+  assertEqual(search('rule:authentication').length, 2);
+  assertEqual(search('message:"DROP TABLE"').length, 1);
+  assertEqual(search('raw:port').length, 1);
+  assertEqual(search('time:2026-12-06T11').length, 1);
+  assertEqual(search('level:10').length, 1);
+  assertEqual(search('level:7').length, 0);
+});
+
+test('search: regex tokens work standalone and inside fields', () => {
+  assertEqual(search('/(failed|accepted)\\s+password/').length, 2);
+  assertEqual(search('/DROP\\s+TABLE/i').length, 1);
+  assertEqual(search('/^WEB-01$/').length, 0);
+  assertEqual(search('re:10\\.0\\.0\\.\\d+').length, 3);
+  assertEqual(search('-/(accepted)/').length, 2);
+  assertEqual(search('host:/^web-\\d+$/').length, 2);
+  assertEqual(search('ip:re:^10\\.0\\.0\\.5$').length, 2);
+  assertEqual(search('user:/^ALICE$/').length, 1);
+  assertEqual(parseSearchQuery('/a\\/b/').tokens[0].regex.test('a/b'), true);
+});
+
+test('search: slash without closing slash and unknown fields stay literal', () => {
+  const evs = [
+    makeEvent({ raw: 'tail: /var/log/syslog rotated' }),
+    makeEvent({ raw: 'GET http://example.com/x 200' }),
+    makeEvent({ raw: 'open /etc/z failed' }),
+    makeEvent({ raw: 'other line' }),
+  ];
+  assertEqual(filterEvents(evs, { query: '/var/log/syslog' }).length, 1);
+  assertEqual(filterEvents(evs, { query: '/etc/z' }).length, 1);
+  assertEqual(filterEvents(evs, { query: 'http://example.com/x' }).length, 1);
+  assertEqual(filterEvents(evs, { query: '"http://example.com/x"' }).length, 1);
+  assertEqual(filterEvents(evs, { query: '/var/log/' }).length, 1);
+});
+
+test('search: invalid patterns are reported and ignored while filtering', () => {
+  const badRegex = parseSearchQuery('/[/');
+  assertEqual(badRegex.errors.length, 1);
+  assertEqual(badRegex.tokens.length, 0);
+  assertMatch(badRegex.errors[0].message, /wzorzec/);
+  const badRe = parseSearchQuery('re:(');
+  assertEqual(badRe.errors.length, 1);
+  const badQuote = parseSearchQuery('"failed');
+  assertEqual(badQuote.errors.length, 1);
+  assertMatch(badQuote.errors[0].message, /cudzysłow/);
+  const badPattern = parseSearchQuery('/abc(/');
+  assertEqual(badPattern.errors.length, 1);
+  assertEqual(filterEvents(searchEvents, { query: '/[/' }).length, 3);
+  assertEqual(filterEvents(searchEvents, { query: '"failed' }).length, 3);
+  const emptyField = parseSearchQuery('host:');
+  assertEqual(emptyField.tokens.length, 0);
+  assertEqual(emptyField.errors.length, 0);
+  assertEqual(parseSearchQuery('""').tokens.length, 0);
 });
 
 test('summarize counts severities and important events', () => {
@@ -176,6 +286,28 @@ test('histogramByTime buckets timed events and skips untimed ones', () => {
 test('histogramByTime handles a single timestamp', () => {
   const buckets = histogramByTime([makeEvent({ time: '2026-12-06T10:00:00+00:00' })], 4);
   assertEqual(buckets.reduce((sum, b) => sum + b, 0), 1);
+});
+
+test('computeHistogram returns buckets together with the time span', () => {
+  const evs = [
+    makeEvent({ time: '2026-12-06T10:00:00+00:00' }),
+    makeEvent({ time: '2026-12-06T10:05:00+00:00' }),
+    makeEvent({ time: '2026-12-06T12:00:00+00:00' }),
+    makeEvent({ time: null }),
+  ];
+  const h = computeHistogram(evs, 4);
+  assertEqual(h.min, Date.parse('2026-12-06T10:00:00+00:00'));
+  assertEqual(h.max, Date.parse('2026-12-06T12:00:00+00:00'));
+  assertEqual(h.bucketMs, (h.max - h.min) / 4);
+  assertDeepEqual(h.buckets, [2, 0, 0, 1]);
+});
+
+test('computeHistogram handles empty and single-timestamp input', () => {
+  assertDeepEqual(computeHistogram([makeEvent({ time: null })], 4), { buckets: [], min: null, max: null, bucketMs: 0 });
+  const h = computeHistogram([makeEvent({ time: '2026-12-06T10:00:00+00:00' })], 4);
+  assertEqual(h.min, h.max);
+  assertEqual(h.bucketMs, 0);
+  assertDeepEqual(h.buckets, [1, 0, 0, 0]);
 });
 
 test('resetFilterState clears chips and restores default sort', () => {

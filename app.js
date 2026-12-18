@@ -185,14 +185,194 @@ function groupEvents(events, explain) {
   return [...groups.values()];
 }
 
+const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'rule', 'message', 'raw', 'time', 'level'];
+
+function compileSearchRegex(pattern, flags = '') {
+  let clean = 'i';
+  for (const flag of flags) {
+    if (!'ims'.includes(flag)) throw new Error('nieznana flaga');
+    if (!clean.includes(flag)) clean += flag;
+  }
+  return new RegExp(pattern, clean);
+}
+
+/**
+ * Parse the search box query into tokens.
+ * Syntax: plain words (AND), "quoted phrases", field:value, /regex/ or re:pattern,
+ * and a leading minus to negate any token.
+ * Regex `/.../` (optional i/m/s flags) is only recognised when the closing slash ends
+ * the word; otherwise the token is a literal word, so paths like /var/log/syslog
+ * can be searched literally. Invalid regexes or unclosed quotes are reported in
+ * `errors` and ignored while filtering.
+ * @param {string} input
+ * @returns {{tokens: Array<{raw: string, negated: boolean, field: string|null, value: string, needle: string, regex: RegExp|null}>, errors: Array<{raw: string, message: string}>}}
+ */
+function parseSearchQuery(input) {
+  const text = String(input ?? '');
+  const tokens = [];
+  const errors = [];
+  const isSpace = (ch) => /\s/.test(ch);
+  let i = 0;
+
+  while (i < text.length) {
+    while (i < text.length && isSpace(text[i])) i++;
+    if (i >= text.length) break;
+    const tokenStart = i;
+    let negated = false;
+    if (text[i] === '-' && i + 1 < text.length && !isSpace(text[i + 1])) {
+      negated = true;
+      i++;
+    }
+    let field = null;
+    const fieldMatch = /^([a-zA-Z]+):/.exec(text.slice(i));
+    if (fieldMatch && SEARCH_FIELDS.includes(fieldMatch[1].toLowerCase())) {
+      field = fieldMatch[1].toLowerCase();
+      i += fieldMatch[0].length;
+    }
+
+    let value = '';
+    let regex = null;
+    let error = null;
+
+    if (i >= text.length || isSpace(text[i])) {
+      // A bare field with no value yet (e.g. "host:") - ignore while typing.
+      continue;
+    }
+
+    if (text[i] === '"') {
+      i++;
+      let buf = '';
+      let closed = false;
+      while (i < text.length) {
+        if (text[i] === '\\' && i + 1 < text.length) {
+          buf += text[i + 1];
+          i += 2;
+          continue;
+        }
+        if (text[i] === '"') {
+          closed = true;
+          i++;
+          break;
+        }
+        buf += text[i++];
+      }
+      if (!closed) error = 'brak zamykającego cudzysłowu';
+      else value = buf;
+    } else if (text.slice(i, i + 3) === 're:') {
+      i += 3;
+      const patternStart = i;
+      while (i < text.length && !isSpace(text[i])) i++;
+      const pattern = text.slice(patternStart, i);
+      if (pattern) {
+        try {
+          regex = compileSearchRegex(pattern);
+          value = pattern;
+        } catch (e) {
+          error = 'niepoprawny wzorzec wyrażenia regularnego';
+        }
+      }
+    } else if (text[i] === '/') {
+      let j = i + 1;
+      let buf = '';
+      let closed = false;
+      while (j < text.length) {
+        if (text[j] === '\\' && j + 1 < text.length) {
+          if (text[j + 1] === '/') {
+            buf += '/';
+            j += 2;
+            continue;
+          }
+          buf += text[j] + text[j + 1];
+          j += 2;
+          continue;
+        }
+        if (text[j] === '/') {
+          closed = true;
+          j++;
+          break;
+        }
+        buf += text[j++];
+      }
+      if (closed) {
+        let k = j;
+        while (k < text.length && !isSpace(text[k])) k++;
+        const trailing = text.slice(j, k);
+        if (trailing === '' || /^[ims]+$/.test(trailing)) {
+          i = k;
+          if (buf) {
+            try {
+              regex = compileSearchRegex(buf, trailing);
+              value = buf;
+            } catch (e) {
+              error = 'niepoprawny wzorzec wyrażenia regularnego';
+            }
+          }
+        } else {
+          // An inner slash followed by more text (e.g. /var/log/syslog) - literal word.
+          const wordStart = i;
+          i = k;
+          value = text.slice(wordStart, i);
+        }
+      } else {
+        // No closing slash - treat the whole word as literal text.
+        const wordStart = i;
+        while (i < text.length && !isSpace(text[i])) i++;
+        value = text.slice(wordStart, i);
+      }
+    } else {
+      const wordStart = i;
+      while (i < text.length && !isSpace(text[i])) i++;
+      value = text.slice(wordStart, i);
+    }
+
+    const raw = text.slice(tokenStart, i);
+    if (error) {
+      errors.push({ raw, message: error });
+    } else if (value) {
+      tokens.push({ raw, negated, field, value, needle: value.toLowerCase(), regex });
+    }
+  }
+
+  return { tokens, errors };
+}
+
+function searchHaystack(ev) {
+  const rule = ev.rule || {};
+  return [
+    ev.host, ev.message, ev.raw, ev.user, ev.ip, ev.process, ev.source,
+    rule.name, rule.id, ...(rule.groups || []),
+  ].filter(Boolean).join(' ');
+}
+
+function fieldTextForSearch(ev, field) {
+  switch (field) {
+    case 'host': return ev.host ?? '';
+    case 'user': return ev.user ?? '';
+    case 'ip': return ev.ip ?? '';
+    case 'process': return ev.process ?? '';
+    case 'source': return ev.source ?? '';
+    case 'severity':
+      return [ev.severity, severityLabels[ev.severity], severityLabelsEn[ev.severity]].filter(Boolean).join(' ');
+    case 'rule': {
+      const rule = ev.rule || {};
+      return [rule.name, rule.id, ...(rule.groups || [])].filter(Boolean).join(' ');
+    }
+    case 'message': return ev.message ?? '';
+    case 'raw': return ev.raw ?? '';
+    case 'time': return ev.time ?? '';
+    case 'level': return ev.rule && ev.rule.level != null ? String(ev.rule.level) : '';
+    default: return '';
+  }
+}
+
 /**
  * @param {import('./parser.js').LogEvent[]} events
- * @param {{onlyImportant?: boolean, query?: string}} [options]
+ * @param {{onlyImportant?: boolean, query?: string, severities?: string[], hosts?: string[], sources?: string[]}} [options]
  * @returns {import('./parser.js').LogEvent[]}
  */
 function filterEvents(events, options = {}) {
   const onlyImportant = options.onlyImportant ?? false;
-  const query = (options.query ?? '').trim().toLowerCase();
+  const { tokens } = parseSearchQuery(options.query ?? '');
   const severities = options.severities ?? [];
   const hosts = options.hosts ?? [];
   const sources = options.sources ?? [];
@@ -201,12 +381,20 @@ function filterEvents(events, options = {}) {
     if (severities.length && !severities.includes(ev.severity)) return false;
     if (hosts.length && !hosts.includes(ev.host)) return false;
     if (sources.length && !sources.includes(ev.source)) return false;
-    if (!query) return true;
-    const haystack = [ev.host, ev.message, ev.raw, ev.rule ? ev.rule.name : null]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(query);
+    if (!tokens.length) return true;
+    const haystack = searchHaystack(ev);
+    const lowerHaystack = haystack.toLowerCase();
+    for (const token of tokens) {
+      let matched;
+      if (token.field) {
+        const fieldText = fieldTextForSearch(ev, token.field);
+        matched = token.regex ? token.regex.test(fieldText) : fieldText.toLowerCase().includes(token.needle);
+      } else {
+        matched = token.regex ? token.regex.test(haystack) : lowerHaystack.includes(token.needle);
+      }
+      if (token.negated ? matched : !matched) return false;
+    }
+    return true;
   });
 }
 
@@ -298,26 +486,36 @@ function buildMarkdownReport(groups, explain) {
  * Bucket events with a parseable time into N equal time slots.
  * @param {import('./parser.js').LogEvent[]} events
  * @param {number} bucketCount
- * @returns {number[]}
+ * @returns {{buckets: number[], min: number|null, max: number|null, bucketMs: number}}
  */
-function histogramByTime(events, bucketCount = 24) {
+function computeHistogram(events, bucketCount = 24) {
   const times = events
     .map((ev) => (ev.time ? Date.parse(ev.time) : NaN))
     .filter((t) => !Number.isNaN(t));
-  if (!times.length) return [];
+  if (!times.length) return { buckets: [], min: null, max: null, bucketMs: 0 };
   const min = Math.min(...times);
   const max = Math.max(...times);
   const buckets = Array.from({ length: bucketCount }, () => 0);
   if (max === min) {
     buckets[0] = times.length;
-    return buckets;
+    return { buckets, min, max, bucketMs: 0 };
   }
   const span = max - min;
   for (const t of times) {
     const index = Math.min(bucketCount - 1, Math.floor(((t - min) / span) * bucketCount));
     buckets[index]++;
   }
-  return buckets;
+  return { buckets, min, max, bucketMs: span / bucketCount };
+}
+
+/**
+ * Bucket events with a parseable time into N equal time slots.
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {number} bucketCount
+ * @returns {number[]}
+ */
+function histogramByTime(events, bucketCount = 24) {
+  return computeHistogram(events, bucketCount).buckets;
 }
 
 /**
@@ -1166,7 +1364,7 @@ function renderStats(events) {
   timeChart.innerHTML = '';
   hostChart.innerHTML = '';
 
-  const buckets = histogramByTime(events, 24);
+  const { buckets, min, max, bucketMs } = computeHistogram(events, 24);
   const hosts = topHosts(events, 5);
   if (!buckets.length && !hosts.length) {
     section.hidden = true;
@@ -1175,15 +1373,27 @@ function renderStats(events) {
   section.hidden = false;
 
   if (buckets.length) {
-    const max = Math.max(...buckets);
+    const maxCount = Math.max(...buckets);
     const bars = createElement('div', 'bars');
-    for (const count of buckets) {
+    for (let i = 0; i < buckets.length; i++) {
+      const count = buckets[i];
       const bar = createElement('div', 'bar');
-      bar.style.height = `${max ? Math.round((count / max) * 100) : 0}%`;
-      bar.title = String(count);
+      bar.style.height = `${maxCount ? Math.round((count / maxCount) * 100) : 0}%`;
+      const label = `${count} ${pluralPL(count, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`;
+      if (min === max) {
+        bar.title = `${formatTime(min, uiLang)} · ${label}`;
+      } else {
+        const start = min + bucketMs * i;
+        const end = i === buckets.length - 1 ? max : min + bucketMs * (i + 1);
+        bar.title = `${formatTime(start, uiLang)} – ${formatTime(end, uiLang)} · ${label}`;
+      }
       bars.append(bar);
     }
     timeChart.append(bars);
+    const axis = createElement('div', 'time-axis');
+    axis.append(createElement('span', null, formatTimeShort(min, uiLang)));
+    axis.append(createElement('span', null, formatTimeShort(max, uiLang)));
+    timeChart.append(axis);
   }
 
   const maxHost = hosts.length ? hosts[0].count : 1;
@@ -1215,6 +1425,28 @@ function renderIncidents(incidents) {
   }
 }
 
+function updateQueryError(query) {
+  const errorEl = document.getElementById('query-error');
+  const input = document.getElementById('query');
+  if (!errorEl) return;
+  const { errors } = parseSearchQuery(query);
+  if (errors.length) {
+    errorEl.hidden = false;
+    errorEl.textContent = `Błąd w wyszukiwaniu: ${errors.map((e) => `${e.raw} (${e.message})`).join('; ')}`;
+    if (input) {
+      input.classList.add('query-input--error');
+      input.setAttribute('aria-invalid', 'true');
+    }
+  } else {
+    errorEl.hidden = true;
+    errorEl.textContent = '';
+    if (input) {
+      input.classList.remove('query-input--error');
+      input.removeAttribute('aria-invalid');
+    }
+  }
+}
+
 function refresh() {
   const view = currentView();
   const onlyImportantEl = document.getElementById('only-important');
@@ -1223,9 +1455,11 @@ function refresh() {
   const aiOn = aiEnabledEl ? aiEnabledEl.checked : false;
   document.getElementById('ai-summary-btn').hidden = !aiOn;
   document.getElementById('ai-summary-box').hidden = !aiOn;
+  const queryValue = queryEl ? queryEl.value : '';
+  updateQueryError(queryValue);
   const filtered = filterEvents(view.events, {
     onlyImportant: onlyImportantEl ? onlyImportantEl.checked : false,
-    query: queryEl ? queryEl.value : '',
+    query: queryValue,
     severities: filterState.severities,
     hosts: filterState.hosts,
     sources: filterState.sources,
@@ -1468,5 +1702,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH };
 }

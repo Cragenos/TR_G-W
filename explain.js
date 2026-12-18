@@ -11,9 +11,52 @@ const RULES = (typeof module !== 'undefined' && module.exports)
  * @property {Array<{label: string, value: string}>} facts
  */
 
-function formatTime(iso) {
-  if (!iso) return '';
-  return iso.replace('T', ' ').replace(/\.\d+/, '');
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function formatLocalTimeParts(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return {
+    day: pad2(date.getDate()),
+    month: pad2(date.getMonth() + 1),
+    year: String(date.getFullYear()),
+    hours: pad2(date.getHours()),
+    minutes: pad2(date.getMinutes()),
+    seconds: pad2(date.getSeconds()),
+  };
+}
+
+/**
+ * Format an ISO timestamp (or epoch milliseconds) in the viewer's local time.
+ * Falls back to the raw string when the value cannot be parsed as a date.
+ * @param {string|number|null|undefined} value
+ * @param {'pl'|'en'} [lang]
+ * @returns {string}
+ */
+function formatTime(value, lang = 'pl') {
+  if (value == null || value === '') return '';
+  const p = formatLocalTimeParts(value);
+  if (!p) return String(value).replace('T', ' ').replace(/\.\d+/, '');
+  return lang === 'en'
+    ? `${p.year}-${p.month}-${p.day} ${p.hours}:${p.minutes}:${p.seconds}`
+    : `${p.day}.${p.month}.${p.year}, ${p.hours}:${p.minutes}:${p.seconds}`;
+}
+
+/**
+ * Short local time for chart axes and tooltips: `DD.MM HH:MM` (pl) or `MM-DD HH:MM` (en).
+ * @param {string|number|null|undefined} value
+ * @param {'pl'|'en'} [lang]
+ * @returns {string}
+ */
+function formatTimeShort(value, lang = 'pl') {
+  if (value == null || value === '') return '';
+  const p = formatLocalTimeParts(value);
+  if (!p) return formatTime(value, lang);
+  return lang === 'en'
+    ? `${p.month}-${p.day} ${p.hours}:${p.minutes}`
+    : `${p.day}.${p.month} ${p.hours}:${p.minutes}`;
 }
 
 const FACT_LABELS = {
@@ -30,7 +73,7 @@ function buildFacts(event, lang = 'pl') {
   const labels = FACT_LABELS[lang] ?? FACT_LABELS.pl;
   const facts = [];
   if (event.host) facts.push({ label: labels.host, value: event.host });
-  if (event.time) facts.push({ label: labels.time, value: formatTime(event.time) });
+  if (event.time) facts.push({ label: labels.time, value: formatTime(event.time, lang) });
   if (event.user) facts.push({ label: labels.user, value: event.user });
   if (event.ip) facts.push({ label: labels.ip, value: event.ip });
   if (event.process) facts.push({ label: labels.process, value: event.process });
@@ -104,5 +147,5 @@ function explainEvent(event, lang = 'pl') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { explainEvent };
+  module.exports = { explainEvent, formatTime, formatTimeShort };
 }

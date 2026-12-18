@@ -79,7 +79,7 @@
     </details>
     <section id="summary" hidden>
       <span id="summary-counts"></span>
-      <input type="search" id="query" placeholder="Szukaj w logach...">
+      <input type="search" id="query" placeholder="Szukaj: słowa, &quot;fraza&quot;, -wyklucz, host:web-01" title='Wiele słów = wszystkie muszą pasować. &quot;fraza&quot; = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level). /wzorzec/ lub re:wzorzec = wyrażenie regularne.'>
       <label class="only-important"><input type="checkbox" id="only-important"> tylko ważne</label>
       <select id="sort-select" title="Sortowanie">
         <option value="original">Kolejność w logu</option>
@@ -87,10 +87,12 @@
         <option value="newest">Najnowsze najpierw</option>
       </select>
       <div id="chips" class="chips"></div>
+      <p id="query-error" class="query-error" role="alert" hidden></p>
+      <p class="query-hint">Wiele słów = wszystkie muszą pasować. <code>"fraza"</code> = dokładny fragment, <code>-słowo</code> = wyklucz, <code>pole:wartość</code> = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level), <code>/wzorzec/</code> lub <code>re:wzorzec</code> = wyrażenie regularne.</p>
     </section>
     <section id="stats" hidden>
       <div class="stats-block">
-        <h3>Zdarzenia w czasie</h3>
+        <h3>Zdarzenia w czasie (czas lokalny)</h3>
         <div id="chart-time" class="chart-time"></div>
       </div>
       <div class="stats-block">

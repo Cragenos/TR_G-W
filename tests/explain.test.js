@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { test, assertEqual, assertMatch, assertTrue } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { explainEvent } = require('../explain.js');
+const { explainEvent, formatTime, formatTimeShort } = require('../explain.js');
 const { SEVERITY_LABELS } = require('../rules.js');
 const { parseLogText } = require('../parser.js');
 
@@ -73,6 +73,37 @@ test('custom explanation from the user wins over the dictionary', () => {
   const ex = explainEvent(ev);
   assertEqual(ex.headline, 'Moje własne wyjaśnienie');
   assertEqual(ex.confidence, 'certain');
+});
+
+test('formatTime shows timestamps in local time with a raw fallback', () => {
+  const iso = '2026-12-06T21:51:34.907+00:00';
+  const d = new Date(Date.parse(iso));
+  const pad = (n) => String(n).padStart(2, '0');
+  const expectedPl = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const expectedEn = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  assertEqual(formatTime(iso, 'pl'), expectedPl);
+  assertEqual(formatTime(iso, 'en'), expectedEn);
+  // ISO without a zone is already local wall-clock time
+  assertEqual(formatTime('2026-12-06T10:00:05'), '06.12.2026, 10:00:05');
+  assertEqual(formatTime('2026-12-06T10:00:05', 'en'), '2026-12-06 10:00:05');
+  assertEqual(formatTime('not-a-date'), 'not-a-date');
+  assertEqual(formatTime(null), '');
+  assertEqual(formatTime(''), '');
+});
+
+test('formatTimeShort formats local ms for chart labels', () => {
+  const local = new Date(2026, 11, 6, 10, 5, 0).getTime();
+  assertEqual(formatTimeShort(local, 'pl'), '06.12 10:05');
+  assertEqual(formatTimeShort(local, 'en'), '12-06 10:05');
+  assertEqual(formatTimeShort(null), '');
+});
+
+test('explanation facts show local time in the chosen language', () => {
+  const ev = makeEvent({ time: '2026-12-06T10:00:05' });
+  const pl = explainEvent(ev, 'pl').facts.find((f) => f.label === 'Czas');
+  assertEqual(pl.value, '06.12.2026, 10:00:05');
+  const en = explainEvent(ev, 'en').facts.find((f) => f.label === 'Time');
+  assertEqual(en.value, '2026-12-06 10:00:05');
 });
 
 test('english explanations when lang is en', () => {

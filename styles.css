@@ -221,6 +221,32 @@ button.primary:hover {
   min-width: 220px;
 }
 
+#query.query-input--error {
+  border-color: var(--sev-critical);
+}
+
+.query-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ai-err-text);
+}
+
+.query-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.query-hint code {
+  padding: 0.02rem 0.25rem;
+  font-size: 0.72rem;
+  background: var(--surface);
+  border: 1px solid var(--summary-border);
+  border-radius: 0.25rem;
+}
+
 .only-important {
   display: flex;
   align-items: center;
@@ -516,14 +542,23 @@ button.primary:hover {
 }
 
 .chart-time {
-  height: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
 .bars {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 100%;
+  height: 68px;
+}
+
+.time-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--text-soft);
 }
 
 .bar {
