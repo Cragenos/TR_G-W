@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -176,6 +176,13 @@ test('histogramByTime buckets timed events and skips untimed ones', () => {
 test('histogramByTime handles a single timestamp', () => {
   const buckets = histogramByTime([makeEvent({ time: '2026-12-06T10:00:00+00:00' })], 4);
   assertEqual(buckets.reduce((sum, b) => sum + b, 0), 1);
+});
+
+test('resetFilterState clears chips and restores default sort', () => {
+  const state = { severities: ['critical'], hosts: ['A'], sources: ['gelf'], sort: 'severity' };
+  const returned = resetFilterState(state);
+  assertTrue(returned === state);
+  assertDeepEqual(state, { severities: [], hosts: [], sources: [], sort: 'original' });
 });
 
 test('topHosts ranks hosts and drops unknown ones', () => {

@@ -455,6 +455,9 @@ let allEvents = [];
 let unparsedLines = [];
 let renderedCount = 0;
 let visibleGroups = [];
+let lastTranslatedText = null;
+const aiAnswers = new Map();
+let summaryRequestId = 0;
 
 function createElement(tag, className, text) {
   const node = document.createElement(tag);
@@ -508,34 +511,86 @@ function renderGroupCard(group) {
 
   const aiEnabled = document.getElementById('ai-enabled');
   if (aiEnabled && aiEnabled.checked) {
-    card.append(createAIButton(first, explanation, card));
+    const answerKey = aiAnswerKey(first);
+    const stored = aiAnswers.get(answerKey);
+    if (stored) {
+      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${stored}`));
+    } else {
+      card.append(createAIButton(first, explanation, card, answerKey));
+    }
   }
 
   return card;
 }
 
+function aiAnswerKey(event) {
+  return `${uiLang}\n${event.raw}`;
+}
+
+function invalidateAIResults() {
+  aiAnswers.clear();
+  resetAISummary();
+}
+
+function resetAISummary() {
+  summaryRequestId++;
+  const result = document.getElementById('ai-summary-result');
+  if (!result) return;
+  result.textContent = '';
+  result.classList.remove('ai-error');
+}
+
+function applyAIProviderDefaults(providerId, overwrite = false) {
+  const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS[AI_DEFAULTS.provider];
+  const endpointEl = document.getElementById('ai-endpoint');
+  const modelEl = document.getElementById('ai-model');
+  endpointEl.placeholder = `domyślnie: ${provider.defaultEndpoint}`;
+  modelEl.placeholder = `domyślnie: ${provider.defaultModel}`;
+  if (overwrite || !endpointEl.value.trim()) endpointEl.value = provider.defaultEndpoint;
+  if (overwrite || !modelEl.value.trim()) modelEl.value = provider.defaultModel;
+}
+
 function aiConfigFromForm() {
+  const providerId = document.getElementById('ai-provider').value || AI_DEFAULTS.provider;
+  applyAIProviderDefaults(providerId, false);
   return {
-    provider: document.getElementById('ai-provider').value,
-    endpoint: document.getElementById('ai-endpoint').value.trim() || AI_DEFAULTS.endpoint,
-    model: document.getElementById('ai-model').value.trim() || AI_DEFAULTS.model,
+    provider: providerId,
+    endpoint: document.getElementById('ai-endpoint').value.trim(),
+    model: document.getElementById('ai-model').value.trim(),
     apiKey: document.getElementById('ai-key').value || undefined,
+    lang: uiLang,
   };
 }
 
-function createAIButton(event, explanation, card) {
+function createAIButton(event, explanation, card, answerKey) {
   const button = createElement('button', 'ai-button', 'Wyjaśnij przez AI');
+  let controller = null;
   button.addEventListener('click', async () => {
-    button.disabled = true;
-    button.textContent = 'Liczę...';
+    if (controller) {
+      controller.abort();
+      return;
+    }
+    controller = new AbortController();
+    button.textContent = 'Anuluj';
+    button.classList.add('ai-button--cancel');
     try {
-      const answer = await explainWithAI(event, explanation, aiConfigFromForm());
+      const answer = await explainWithAI(event, explanation, {
+        ...aiConfigFromForm(),
+        signal: controller.signal,
+      });
+      aiAnswers.set(answerKey, answer);
+      const oldError = card.querySelector('.ai-error');
+      if (oldError) oldError.remove();
       card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${answer}`));
       button.remove();
     } catch (err) {
+      const oldError = card.querySelector('.ai-error');
+      if (oldError) oldError.remove();
       card.append(createElement('p', 'ai-error', `AI nie odpowiedziało: ${err.message}`));
-      button.disabled = false;
       button.textContent = 'Wyjaśnij przez AI';
+      button.classList.remove('ai-button--cancel');
+    } finally {
+      controller = null;
     }
   });
   return button;
@@ -607,6 +662,24 @@ function currentView() {
 
 const filterState = { severities: [], hosts: [], sources: [], sort: 'original' };
 
+function resetFilterState(state) {
+  state.severities.length = 0;
+  state.hosts.length = 0;
+  state.sources.length = 0;
+  state.sort = 'original';
+  return state;
+}
+
+function resetFilters() {
+  resetFilterState(filterState);
+  const queryEl = document.getElementById('query');
+  if (queryEl) queryEl.value = '';
+  const onlyImportantEl = document.getElementById('only-important');
+  if (onlyImportantEl) onlyImportantEl.checked = false;
+  const sortEl = document.getElementById('sort-select');
+  if (sortEl) sortEl.value = 'original';
+}
+
 function toggleIn(list, value) {
   const index = list.indexOf(value);
   if (index >= 0) list.splice(index, 1);
@@ -676,6 +749,7 @@ function renderUnparsedSection(lines, rules) {
       const headline = input.value.trim();
       if (!headline) return;
       saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
+      invalidateAIResults();
       refresh();
     });
     form.append(input, save);
@@ -690,6 +764,7 @@ function renderUnparsedSection(lines, rules) {
     const remove = createElement('button', 'custom-rule-delete', '×');
     remove.addEventListener('click', () => {
       saveCustomRules(rules.filter((r) => r !== rule));
+      invalidateAIResults();
       refresh();
     });
     chip.append(remove);
@@ -782,6 +857,10 @@ function translateInput() {
   const { events, unparsed } = parseLogText(text);
   allEvents = events;
   unparsedLines = unparsed;
+  if (text !== lastTranslatedText) {
+    lastTranslatedText = text;
+    invalidateAIResults();
+  }
   refresh();
 }
 
@@ -834,14 +913,18 @@ function initAISummary() {
     const confirmed = window.confirm('To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. Kontynuować?');
     if (!confirmed) return;
     const result = document.getElementById('ai-summary-result');
+    const requestId = ++summaryRequestId;
     button.disabled = true;
     result.textContent = 'Liczę...';
     result.classList.remove('ai-error');
     try {
-      result.textContent = await summarizeWithAI(visibleGroups, aiConfigFromForm());
+      const answer = await summarizeWithAI(visibleGroups, aiConfigFromForm());
+      if (requestId === summaryRequestId) result.textContent = answer;
     } catch (err) {
-      result.textContent = `AI nie odpowiedziało: ${err.message}`;
-      result.classList.add('ai-error');
+      if (requestId === summaryRequestId) {
+        result.textContent = `AI nie odpowiedziało: ${err.message}`;
+        result.classList.add('ai-error');
+      }
     } finally {
       button.disabled = false;
     }
@@ -898,12 +981,9 @@ function init() {
     providerSelect.append(option);
   }
   providerSelect.addEventListener('change', () => {
-    const provider = AI_PROVIDERS[providerSelect.value];
-    document.getElementById('ai-endpoint').value = provider.defaultEndpoint;
-    document.getElementById('ai-model').value = provider.defaultModel;
+    applyAIProviderDefaults(providerSelect.value, true);
   });
-  document.getElementById('ai-endpoint').value = AI_DEFAULTS.endpoint;
-  document.getElementById('ai-model').value = AI_DEFAULTS.model;
+  applyAIProviderDefaults(providerSelect.value, true);
   document.getElementById('ai-enabled').addEventListener('change', refresh);
   initAISummary();
   document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
@@ -918,6 +998,9 @@ function init() {
     textarea.value = '';
     allEvents = [];
     unparsedLines = [];
+    lastTranslatedText = '';
+    invalidateAIResults();
+    resetFilters();
     document.getElementById('file-status').textContent = '';
     refresh();
   });
@@ -939,5 +1022,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, RENDER_BATCH };
 }

@@ -443,6 +443,11 @@ button.primary:hover {
   font-size: 0.85rem;
 }
 
+.ai-button--cancel {
+  color: var(--ai-err-text);
+  border-color: var(--sev-critical);
+}
+
 .ai-explanation {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;

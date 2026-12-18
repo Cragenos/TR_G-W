@@ -1,7 +1,7 @@
-const { test, assertEqual, assertTrue } = require('./assert.js');
+const { test, assertEqual, assertTrue, assertMatch } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
 const { explainEvent } = require('../explain.js');
-const { explainWithAI, buildAIMessages, summarizeWithAI } = require('../ai.js');
+const { explainWithAI, buildAIMessages, summarizeWithAI, buildSummaryMessages, buildProviderRequest } = require('../ai.js');
 
 test('ai: posts single log line to OpenAI-compatible endpoint', async () => {
   let captured = null;
@@ -88,4 +88,76 @@ test('ai: gemini provider builds the right request', async () => {
   assertEqual(captured.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=key123');
   assertTrue(JSON.stringify(captured.body).includes('LINE-G'));
   assertTrue(captured.body.systemInstruction.parts[0].text.length > 0);
+});
+
+function abortableFetch(url, options) {
+  return new Promise((resolve, reject) => {
+    const fail = () => {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      reject(err);
+    };
+    if (options.signal.aborted) fail();
+    else options.signal.addEventListener('abort', fail, { once: true });
+  });
+}
+
+test('ai: silent model times out with a readable error', async () => {
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', timeoutMs: 5 }, abortableFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /na czas/);
+});
+
+test('ai: user abort is reported as cancelled', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', signal: controller.signal }, abortableFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /Anulowano/);
+});
+
+test('ai: non-json response becomes a readable error', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => { throw new SyntaxError('Unexpected token <'); },
+  });
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /nie JSON|nie umiem odczytać/i);
+});
+
+test('ai: empty model falls back to the provider default, not the OpenAI one', () => {
+  const request = buildProviderRequest([{ role: 'user', content: 'x' }], { provider: 'gemini', endpoint: 'https://generativelanguage.googleapis.com/v1beta', model: '' });
+  assertTrue(request.url.includes('/models/gemini-2.0-flash:generateContent'));
+});
+
+test('ai: english language switches the prompt and summary language', async () => {
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+  };
+  const ev = makeEvent({ raw: 'LINE-EN' });
+  await explainWithAI(ev, explainEvent(ev, 'en'), { endpoint: 'http://x/v1', model: 'm', lang: 'en' }, fakeFetch);
+  assertMatch(captured.messages[0].content, /Answer in English/);
+  assertMatch(captured.messages[1].content, /Raw log:/);
+  const summary = buildSummaryMessages([{ headline: 'H1', host: 'A', items: [ev] }], 'en');
+  assertMatch(summary[0].content, /Answer in English/);
+  assertMatch(summary[1].content, /Grouped events/);
 });

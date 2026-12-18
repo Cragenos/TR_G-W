@@ -48,10 +48,15 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   Google Gemini (wybór dostawcy w ustawieniach; dla Gemini podaj klucz API).
 - Do modelu trafia **tylko pojedyncza linia logu**, którą klikniesz - nigdy
   cały wklejony plik.
+- Zapytanie ma limit 60 s i można je w trakcie przerwać przyciskiem "Anuluj".
+  Odpowiedzi AI są pamiętane do zmiany wczytanych logów (przetrwają zmianę
+  filtra, sortowania i języka).
+- Wybrany język wyjaśnień (PL/EN) decyduje też o języku odpowiedzi modelu.
 - Klucz API trzymany jest wyłącznie w pamięci karty przeglądarki - nic nie
   jest zapisywane na dysku i po odświeżeniu strony wszystko znika.
-- Jedyny zapis w przeglądarce to wybrany motyw (jasny/ciemny) - ani logi,
-  ani klucz API nie są nigdzie zapisywane.- Jeśli nie ufasz endpointowi, nie wysyłaj do niego logów z danymi
+- W przeglądarce zapisywany jest tylko wybrany motyw (jasny/ciemny) oraz Twoje
+  własne reguły wyjaśnień - ani logi, ani klucz API nie są nigdzie zapisywane.
+- Jeśli nie ufasz endpointowi, nie wysyłaj do niego logów z danymi
   wrażliwymi (adresy IP, nazwy użytkowników, hasła w treści).
 
 ## Testy
