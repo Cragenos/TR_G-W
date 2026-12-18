@@ -179,7 +179,7 @@ function detectFormat(line) {
       const obj = JSON.parse(trimmed);
       if (obj && typeof obj === 'object') {
         if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return 'wazuh';
-        if (obj.version === '1.1' || (obj.host && (obj.short_message !== undefined || obj.message !== undefined))) return 'gelf';
+        if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return 'gelf';
       }
     } catch (e) { /* not JSON - fall through */ }
   }

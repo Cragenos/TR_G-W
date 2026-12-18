@@ -97,6 +97,14 @@ test('detectFormat distinguishes inputs', () => {
   assertEqual(detectFormat('po prostu linia tekstu'), 'plaintext');
 });
 
+test('detectFormat treats gelf with an empty host like eventFromJson does', () => {
+  const line = JSON.stringify({ host: '', short_message: 'm', timestamp: 1765000000, level: 6 });
+  assertEqual(detectFormat(line), 'gelf');
+  const { events } = parseLogText(line);
+  assertEqual(events.length, 1);
+  assertEqual(events[0].source, 'gelf');
+});
+
 test('multi-line pretty-printed JSON is joined into one event', () => {
   const text = '{\n  "rule": {"level": 12, "groups": ["x"]},\n  "agent": {"name": "A"}\n}';
   const { events, unparsed } = parseLogText(text);
