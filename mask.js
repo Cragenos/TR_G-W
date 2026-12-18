@@ -18,8 +18,18 @@ const MASK_LABELS = {
 };
 
 const PLACEHOLDER_RE = /^\[[^\]\n]+-\d+\]$/;
+const PLACEHOLDER_GLOBAL_RE = /\[[^\]\n]+-\d+\]/g;
+const PLACEHOLDER_ATOM_SRC = String.raw`\[[^\]\n]+-\d+\]`;
 
-const TOKEN_KV_RE = /(["']?\b(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|api[_-]?key|apikey|authorization|token)\b["']?\s*[:=]\s*)((?:Bearer|Basic)\s+)?(?:\[[^\]\n]+-\d+\]|"([^"\n]*)"|'([^'\n]*)'|([^\s,;&}\]]+))/gi;
+const DELIMITERLESS_CHAR_SRC = String.raw`[^\s,;&}\]]`;
+const BARE_VALUE_SRC = `(?:${PLACEHOLDER_ATOM_SRC}|${DELIMITERLESS_CHAR_SRC}|\\](?=${DELIMITERLESS_CHAR_SRC})|\\}(?=${DELIMITERLESS_CHAR_SRC}))`;
+const DOUBLE_QUOTED_VALUE_SRC = String.raw`"((?:\\.|""|[^"\\\n])*)"`;
+const SINGLE_QUOTED_VALUE_SRC = String.raw`'((?:\\.|''|[^'\\\n])*)'`;
+const BARE_VALUE_CAPTURE_SRC = `(${BARE_VALUE_SRC}+)`;
+const VALUE_ALTERNATIVES_SRC = `(?:${DOUBLE_QUOTED_VALUE_SRC}|${SINGLE_QUOTED_VALUE_SRC}|${BARE_VALUE_CAPTURE_SRC})`;
+
+const TOKEN_KEY_SRC = String.raw`["']?\b(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|api[_-]?key|apikey|authorization|token)\b["']?\s*[:=]\s*`;
+const TOKEN_KV_RE = new RegExp(`(${TOKEN_KEY_SRC})((?:Bearer|Basic)\\s+)?${VALUE_ALTERNATIVES_SRC}`, 'gi');
 const BEARER_RE = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
 const BASIC_RE = /(\bBasic\s+)([A-Za-z0-9+/=]{8,})/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g;
@@ -36,9 +46,16 @@ const KNOWN_TOKEN_RES = [
 
 const SECRET_PEM_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
 const SECRET_COOKIE_RE = /(["']?\b(?:set-cookie|cookie)\b["']?\s*[:=]\s*)([^\n]+)/gi;
-const SECRET_KV_RE = /(["']?\b(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*)(?:\[[^\]\n]+-\d+\]|"([^"\n]*)"|'([^'\n]*)'|([^\s,;&}\]]+))/gi;
+const SECRET_KEY_SRC = String.raw`["']?\b(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*`;
+const SECRET_KV_RE = new RegExp(`(${SECRET_KEY_SRC})${VALUE_ALTERNATIVES_SRC}`, 'gi');
 
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const EMAIL_LOCAL_SRC = `(?:[A-Za-z0-9_%+-]|${PLACEHOLDER_ATOM_SRC})+`;
+const EMAIL_LABEL_SRC = `(?:[A-Za-z0-9-]|${PLACEHOLDER_ATOM_SRC})+`;
+const EMAIL_TLD_SRC = `(?:[A-Za-z]{2,}|${PLACEHOLDER_ATOM_SRC})`;
+const EMAIL_RE = new RegExp(
+  `(?<![A-Za-z0-9._%+-])${EMAIL_LOCAL_SRC}@${EMAIL_LABEL_SRC}(?:\\.${EMAIL_LABEL_SRC})*\\.${EMAIL_TLD_SRC}(?![A-Za-z0-9-])`,
+  'g',
+);
 const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g;
 const IPV6_CANDIDATE_RE = /[0-9A-Fa-f:]{2,}/g;
 const IPV6_GROUP_RE = /^[0-9A-Fa-f]{1,4}$/;
@@ -216,9 +233,135 @@ function createMasker(settings, lang = 'pl') {
     ? KNOWN_TOKEN_RES.concat([JWT_RE])
     : [];
 
-  function maskQuotedKeyValues(text, regex, kind) {
+  function placeholderSpans(text) {
+    const spans = [];
+    PLACEHOLDER_GLOBAL_RE.lastIndex = 0;
+    let found;
+    while ((found = PLACEHOLDER_GLOBAL_RE.exec(text))) {
+      spans.push([found.index, found.index + found[0].length]);
+    }
+    PLACEHOLDER_GLOBAL_RE.lastIndex = 0;
+    return spans;
+  }
+
+  /**
+   * Find ranges that built-in categories will mask wholly. A custom pattern may replace a
+   * region only when it covers the whole sensitive value; partial matches are left for the
+   * built-in stage so they cannot split a secret, token, e-mail or IP and leak its suffix.
+   */
+  function protectedRegions(text) {
+    const regions = [];
+    const add = (outerStart, outerEnd, innerStart = outerStart, innerEnd = outerEnd) => {
+      if (outerEnd > outerStart) regions.push({ outerStart, outerEnd, innerStart, innerEnd });
+    };
+    const scanWhole = (regex) => {
+      regex.lastIndex = 0;
+      let m;
+      while ((m = regex.exec(text))) {
+        add(m.index, m.index + m[0].length);
+        if (m[0] === '') regex.lastIndex += 1;
+      }
+      regex.lastIndex = 0;
+    };
+    const scanKeyValues = (regex, groupOffset) => {
+      regex.lastIndex = 0;
+      let m;
+      while ((m = regex.exec(text))) {
+        if (m[0] === '') {
+          regex.lastIndex += 1;
+          continue;
+        }
+        let pos = m.index + m[1].length;
+        if (groupOffset === 3 && m[2] !== undefined) pos += m[2].length;
+        const doubleQuoted = m[groupOffset];
+        const singleQuoted = m[groupOffset + 1];
+        const bare = m[groupOffset + 2];
+        const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
+        const quoted = doubleQuoted !== undefined || singleQuoted !== undefined;
+        const innerStart = pos + (quoted ? 1 : 0);
+        add(m.index, m.index + m[0].length, innerStart, innerStart + (value !== undefined ? value.length : 0));
+      }
+      regex.lastIndex = 0;
+    };
+    if (normalized.tokens) {
+      scanKeyValues(TOKEN_KV_RE, 3);
+      for (const regex of [BEARER_RE, BASIC_RE]) {
+        regex.lastIndex = 0;
+        let m;
+        while ((m = regex.exec(text))) {
+          const innerStart = m.index + m[1].length;
+          add(m.index, m.index + m[0].length, innerStart, innerStart + m[2].length);
+        }
+        regex.lastIndex = 0;
+      }
+      scanWhole(JWT_RE);
+      for (const regex of KNOWN_TOKEN_RES) scanWhole(regex);
+    }
+    if (normalized.secrets) {
+      scanWhole(SECRET_PEM_RE);
+      SECRET_COOKIE_RE.lastIndex = 0;
+      let m;
+      while ((m = SECRET_COOKIE_RE.exec(text))) {
+        const innerStart = m.index + m[1].length;
+        add(m.index, m.index + m[0].length, innerStart, innerStart + m[2].length);
+      }
+      SECRET_COOKIE_RE.lastIndex = 0;
+      scanKeyValues(SECRET_KV_RE, 2);
+    }
+    if (normalized.emails) scanWhole(EMAIL_RE);
+    if (normalized.ips) {
+      scanWhole(IPV4_RE);
+      IPV6_CANDIDATE_RE.lastIndex = 0;
+      let m;
+      while ((m = IPV6_CANDIDATE_RE.exec(text))) {
+        if (isValidIPv6(m[0])) add(m.index, m.index + m[0].length);
+      }
+      IPV6_CANDIDATE_RE.lastIndex = 0;
+    }
+    return regions;
+  }
+
+  function applyCustomPattern(text, regex, label) {
+    const spans = placeholderSpans(text);
+    const regions = protectedRegions(text);
     regex.lastIndex = 0;
-    return text.replace(regex, (match, prefix, doubleQuoted, singleQuoted, bare) => {
+    return text.replace(regex, (...args) => {
+      const match = args[0];
+      if (!match) return match;
+      const hasGroups = typeof args[args.length - 1] !== 'string';
+      const tail = hasGroups ? 3 : 2;
+      const offset = args[args.length - tail];
+      const end = offset + match.length;
+      if (spans.some(([start, stop]) => offset < stop && end > start)) return match;
+      const overlapping = regions.filter((region) => offset < region.outerEnd && end > region.outerStart);
+      if (overlapping.some((region) => offset > region.innerStart || end < region.innerEnd)) return match;
+      return customTokenFor(label, match);
+    });
+  }
+
+  function replaceOutsideSpans(text, regex, replacer, skip) {
+    const spans = placeholderSpans(text);
+    regex.lastIndex = 0;
+    return text.replace(regex, (...args) => {
+      const match = args[0];
+      const hasGroups = typeof args[args.length - 1] !== 'string';
+      const tail = hasGroups ? 3 : 2;
+      const offset = args[args.length - tail];
+      if (spans.some(([start, stop]) => skip(offset, offset + match.length, start, stop))) return match;
+      return replacer(...args.slice(0, args.length - tail));
+    });
+  }
+
+  function replaceOverlappingSpans(text, regex, replacer) {
+    return replaceOutsideSpans(text, regex, replacer, (start, end, s, e) => start < e && end > s);
+  }
+
+  function replaceStartingInsideSpans(text, regex, replacer) {
+    return replaceOutsideSpans(text, regex, replacer, (start, end, s, e) => start > s && start < e);
+  }
+
+  function maskQuotedKeyValues(text, regex, kind) {
+    return replaceStartingInsideSpans(text, regex, (match, prefix, doubleQuoted, singleQuoted, bare) => {
       const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
       if (value === undefined || value === '') return match;
       if (PLACEHOLDER_RE.test(value.trim())) return match;
@@ -228,8 +371,7 @@ function createMasker(settings, lang = 'pl') {
   }
 
   function maskTokenKeyValues(text) {
-    TOKEN_KV_RE.lastIndex = 0;
-    return text.replace(TOKEN_KV_RE, (match, prefix, scheme, doubleQuoted, singleQuoted, bare) => {
+    return replaceStartingInsideSpans(text, TOKEN_KV_RE, (match, prefix, scheme, doubleQuoted, singleQuoted, bare) => {
       const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
       if (value === undefined || value === '') return match;
       if (PLACEHOLDER_RE.test(value.trim())) return match;
@@ -239,16 +381,14 @@ function createMasker(settings, lang = 'pl') {
   }
 
   function maskSchemeValues(text, regex) {
-    regex.lastIndex = 0;
-    return text.replace(regex, (match, prefix, value) => {
+    return replaceOverlappingSpans(text, regex, (match, prefix, value) => {
       if (!value || PLACEHOLDER_RE.test(value)) return match;
       return `${prefix}${tokenFor('tokens', value)}`;
     });
   }
 
   function maskCookies(text) {
-    SECRET_COOKIE_RE.lastIndex = 0;
-    return text.replace(SECRET_COOKIE_RE, (match, prefix, value) => {
+    return replaceStartingInsideSpans(text, SECRET_COOKIE_RE, (match, prefix, value) => {
       if (!value || !value.trim() || PLACEHOLDER_RE.test(value.trim())) return match;
       return `${prefix}${tokenFor('secrets', value)}`;
     });
@@ -259,27 +399,25 @@ function createMasker(settings, lang = 'pl') {
     out = maskSchemeValues(out, BEARER_RE);
     out = maskSchemeValues(out, BASIC_RE);
     for (const regex of tokenPatterns) {
-      regex.lastIndex = 0;
-      out = out.replace(regex, (match) => (match ? tokenFor('tokens', match) : match));
+      out = replaceOverlappingSpans(out, regex, (match) => (match ? tokenFor('tokens', match) : match));
     }
     return out;
   }
 
   function maskSecrets(text) {
-    let out = text;
-    SECRET_PEM_RE.lastIndex = 0;
-    out = out.replace(SECRET_PEM_RE, (match) => tokenFor('secrets', match));
+    let out = replaceStartingInsideSpans(text, SECRET_PEM_RE, (match) => tokenFor('secrets', match));
     out = maskCookies(out);
     out = maskQuotedKeyValues(out, SECRET_KV_RE, 'secrets');
     return out;
   }
 
   function maskIps(text) {
-    let out = text;
-    IPV4_RE.lastIndex = 0;
-    out = out.replace(IPV4_RE, (match) => tokenFor('ips', match));
-    IPV6_CANDIDATE_RE.lastIndex = 0;
-    out = out.replace(IPV6_CANDIDATE_RE, (match) => (isValidIPv6(match) ? tokenFor('ips', match) : match));
+    let out = replaceOverlappingSpans(text, IPV4_RE, (match) => tokenFor('ips', match));
+    out = replaceOverlappingSpans(
+      out,
+      IPV6_CANDIDATE_RE,
+      (match) => (isValidIPv6(match) ? tokenFor('ips', match) : match),
+    );
     return out;
   }
 
@@ -288,14 +426,12 @@ function createMasker(settings, lang = 'pl') {
     if (!enabled || !input) return input;
     let out = input;
     for (const { regex, label } of customPatterns) {
-      regex.lastIndex = 0;
-      out = out.replace(regex, (match) => (match ? customTokenFor(label, match) : match));
+      out = applyCustomPattern(out, regex, label);
     }
     if (normalized.tokens) out = maskTokens(out);
     if (normalized.secrets) out = maskSecrets(out);
     if (normalized.emails) {
-      EMAIL_RE.lastIndex = 0;
-      out = out.replace(EMAIL_RE, (match) => (match ? tokenFor('emails', match) : match));
+      out = replaceStartingInsideSpans(out, EMAIL_RE, (match) => (match ? tokenFor('emails', match) : match));
     }
     if (normalized.ips) out = maskIps(out);
     return out;

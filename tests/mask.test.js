@@ -129,3 +129,66 @@ test('mask: default categories hide secrets and emails but leave IPs visible', (
     'password=[HASŁO-1] for [E-MAIL-1] from 10.0.0.5',
   );
 });
+
+test('mask: KV values stay wholly masked when inner patterns match', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('password=sk-12345678.abc'), 'password=[HASŁO-1]');
+  assertEqual(masker.mask('password=Secr3t]Pass'), 'password=[HASŁO-2]');
+  assertEqual(masker.mask('password=P@ss}word'), 'password=[HASŁO-3]');
+  assertEqual(masker.mask('password=abc}'), 'password=' + '[HASŁO-4]' + '}');
+  const custom = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: '\\d{4}', label: 'NUMER' }],
+  });
+  assertEqual(custom.mask('password=abc1234def'), 'password=[HASŁO-1]');
+  const exact = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: 'K-\\d+', label: 'KARTA' }],
+  });
+  assertEqual(exact.mask('password=K-1234'), 'password=[KARTA-1]');
+});
+
+test('mask: custom pattern inside an email does not expose the rest of the address', () => {
+  const masker = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: '\\bexample\\b', label: 'DOM' }],
+  });
+  assertEqual(masker.mask('Kontakt anna@example.com'), 'Kontakt [E-MAIL-1]');
+});
+
+test('mask: custom patterns do not split standalone tokens, PEM blocks or IPs', () => {
+  const custom = createMasker({
+    ...MASKING_DEFAULTS,
+    ips: true,
+    customPatterns: [{ pattern: '\\d+', label: 'NUM' }],
+  });
+  assertEqual(custom.mask('klucz sk-12345678abcd'), 'klucz [TOKEN-1]');
+  assertEqual(custom.mask('from 10.0.0.5'), 'from [IP-1]');
+  const pem = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: 'abc', label: 'X' }],
+  });
+  assertEqual(
+    pem.mask('-----BEGIN RSA PRIVATE KEY-----\nabc123\n-----END RSA PRIVATE KEY-----'),
+    '[HASŁO-1]',
+  );
+});
+
+test('mask: escaped quotes inside quoted secrets do not leak the suffix', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(
+    masker.mask('{"password":"pa\\"ss","user":"root"}'),
+    '{"password":"[HASŁO-1]","user":"root"}',
+  );
+  assertEqual(masker.mask("password='it''s'"), "password='[HASŁO-2]'");
+  assertEqual(masker.mask("password='a\\'b'"), "password='[HASŁO-3]'");
+  assertEqual(masker.mask('{"api_key":"ab\\"cd"}'), '{"api_key":"[TOKEN-1]"}');
+});
+
+test('mask: existing placeholders are not remasked by custom patterns', () => {
+  const masker = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: '\\d+', label: 'NUM' }],
+  });
+  assertEqual(masker.mask('password=[HASŁO-1] i [E-MAIL-2]'), 'password=[HASŁO-1] i [E-MAIL-2]');
+});
