@@ -148,6 +148,34 @@ test('pretty-printed JSON array of alerts joins into separate events', () => {
   assertEqual(events[1].host, 'B');
 });
 
+test('multi-line JSON with brackets and escaped quotes inside strings still balances', () => {
+  const obj = {
+    rule: { level: 3, description: 'quote " and } brace' },
+    agent: { name: 'A' },
+    full_log: 'text with \\ and "quoted } { stuff"',
+  };
+  const { events, unparsed } = parseLogText(JSON.stringify(obj, null, 2));
+  assertEqual(events.length, 1);
+  assertEqual(unparsed.length, 0);
+  assertEqual(events[0].host, 'A');
+});
+
+test('Caused by and ... N more lines join the previous event', () => {
+  const text = 'java.lang.RuntimeException: boom\nCaused by: java.io.IOException: disk\n... 3 more';
+  const { events } = parseLogText(text);
+  assertEqual(events.length, 1);
+  assertMatch(events[0].message, /Caused by: java\.io\.IOException/);
+  assertMatch(events[0].message, /\.\.\. 3 more/);
+});
+
+test('lines starting with digits or capitals but not syslog stay plaintext', () => {
+  const { events } = parseLogText('2026 was a good year\nSomething happened at startup');
+  assertEqual(events.length, 2);
+  assertEqual(events[0].source, 'plaintext');
+  assertEqual(events[1].source, 'plaintext');
+  assertEqual(events[1].message, 'Something happened at startup');
+});
+
 test('very long pretty-printed JSON object stays one event', () => {
   const obj = { rule: { level: 3 }, agent: { name: 'A' }, big: Array.from({ length: 700 }, (_, i) => i) };
   const { events, unparsed } = parseLogText(JSON.stringify(obj, null, 2));
@@ -172,4 +200,30 @@ test('indented stack trace lines join the previous event', () => {
   assertMatch(events[0].message, /IllegalStateException/);
   assertMatch(events[0].message, /Main\.run/);
   assertMatch(events[0].raw, /Main\.main/);
+});
+
+test('parseLogText handles 100k mixed lines without losing any', () => {
+  const lines = [];
+  for (let i = 0; i < 100000; i++) {
+    const mod = i % 5;
+    if (mod === 0) {
+      lines.push(JSON.stringify({
+        ...WAZUH_ALERT,
+        timestamp: `2026-12-06T21:${String(Math.floor(i / 60) % 60).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000+0000`,
+      }));
+    } else if (mod === 1) {
+      lines.push(`2026-12-06 17:${String(i % 60).padStart(2, '0')}:43,684 INFO : org.graylog2.X - message ${i}`);
+    } else {
+      lines.push(`Dec  6 21:52:${String(i % 60).padStart(2, '0')} host-${i % 10} sshd[${i}]: Failed password for root from 10.0.0.${i % 255} port 4242 ssh2`);
+    }
+  }
+  const t0 = Date.now();
+  const { events, unparsed } = parseLogText(lines.join('\n'));
+  const elapsed = Date.now() - t0;
+  assertEqual(events.length, 100000);
+  assertEqual(unparsed.length, 0);
+  assertEqual(events.filter((e) => e.source === 'wazuh').length, 20000);
+  assertEqual(events.filter((e) => e.source === 'graylog-server').length, 20000);
+  assertEqual(events.filter((e) => e.source === 'rsyslog').length, 60000);
+  assertTrue(elapsed < 5000, `took ${elapsed}ms`);
 });

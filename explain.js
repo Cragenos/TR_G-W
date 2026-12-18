@@ -100,6 +100,29 @@ function matchesRule(rule, event) {
   return matched;
 }
 
+function resolveExplanation(event) {
+  const custom = event.extra ? event.extra.customExplanation : null;
+  if (custom) return { custom, rule: null };
+  for (const rule of RULES) {
+    if (matchesRule(rule, event)) return { custom: null, rule };
+  }
+  return { custom: null, rule: null };
+}
+
+/**
+ * Cheap headline-only lookup used for grouping large logs - skips facts and detail.
+ * @param {import('./parser.js').LogEvent} event
+ * @param {'pl'|'en'} [lang]
+ * @returns {string}
+ */
+function explainHeadline(event, lang = 'pl') {
+  const isEn = lang === 'en';
+  const found = resolveExplanation(event);
+  if (found.custom) return found.custom;
+  if (found.rule) return isEn ? (found.rule.headlineEn ?? found.rule.headline) : found.rule.headline;
+  return isEn ? 'Unrecognized event' : 'Nierozpoznane zdarzenie';
+}
+
 /**
  * Explain a log event in plain language.
  * @param {import('./parser.js').LogEvent} event
@@ -115,20 +138,16 @@ function explainEvent(event, lang = 'pl') {
     : 'Nie umiem jednoznacznie wyjaśnić tego wpisu - poniżej fakty i surowa treść.';
   let confidence = 'unknown';
 
-  const custom = event.extra ? event.extra.customExplanation : null;
-  if (custom) {
-    headline = custom;
+  const found = resolveExplanation(event);
+  if (found.custom) {
+    headline = found.custom;
     detail = isEn ? 'You added this explanation yourself - it comes from your rules.' : 'To wyjaśnienie dodałeś sam - pochodzi z Twoich reguł.';
     confidence = 'certain';
-  } else {
-    for (const rule of RULES) {
-      if (matchesRule(rule, event)) {
-        headline = isEn ? (rule.headlineEn ?? rule.headline) : rule.headline;
-        detail = isEn ? (rule.detailEn ?? rule.detail) : rule.detail;
-        confidence = rule.confidence ?? 'likely';
-        break;
-      }
-    }
+  } else if (found.rule) {
+    const rule = found.rule;
+    headline = isEn ? (rule.headlineEn ?? rule.headline) : rule.headline;
+    detail = isEn ? (rule.detailEn ?? rule.detail) : rule.detail;
+    confidence = rule.confidence ?? 'likely';
   }
 
   const context = [];
@@ -147,5 +166,5 @@ function explainEvent(event, lang = 'pl') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { explainEvent, formatTime, formatTimeShort };
+  module.exports = { explainEvent, explainHeadline, formatTime, formatTimeShort };
 }

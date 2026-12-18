@@ -204,9 +204,11 @@ function eventFromJson(obj, raw) {
 }
 
 function parseTextLine(line) {
-  const format = detectFormat(line);
-  if (format === 'graylog-server') return parseGraylogServerLine(line) || parsePlainLine(line);
-  if (format === 'rsyslog') return parseRsyslogLine(line) || parsePlainLine(line);
+  const first = line.charCodeAt(0);
+  // Graylog server lines start with a year, RFC3164 syslog lines with a month name.
+  // Checking the first character avoids running both regexes on plain text lines.
+  if (first >= 48 && first <= 57) return parseGraylogServerLine(line) || parsePlainLine(line);
+  if (first >= 65 && first <= 90) return parseRsyslogLine(line) || parsePlainLine(line);
   return parsePlainLine(line);
 }
 
@@ -221,18 +223,33 @@ function jsonBalanceDelta(text) {
   let delta = 0;
   let inString = false;
   let escaped = false;
-  for (const ch of text) {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
     if (inString) {
       if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === '"') inString = false;
+      else if (code === 92) escaped = true; // backslash
+      else if (code === 34) inString = false; // quote
       continue;
     }
-    if (ch === '"') inString = true;
-    else if (ch === '{' || ch === '[') delta++;
-    else if (ch === '}' || ch === ']') delta--;
+    if (code === 34) inString = true;
+    else if (code === 123 || code === 91) delta++; // { [
+    else if (code === 125 || code === 93) delta--; // } ]
   }
   return delta;
+}
+
+/**
+ * True for indented continuation lines and stack trace trailers ("Caused by:", "... N more").
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isContinuationLine(line) {
+  const first = line.charCodeAt(0);
+  if (first === 32 || first === 9) return true;
+  if (first === 67) return line.startsWith('Caused by:');
+  if (first === 46) return /^\.\.\. \d+ more/.test(line);
+  if (first > 32 && first !== 160) return false;
+  return /^\s/.test(line);
 }
 
 function pushJsonValue(events, unparsed, value, raw) {
@@ -267,12 +284,13 @@ function parseLogText(text) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!line.trim()) continue;
-
+    if (!line) continue;
     const trimmed = line.trim();
-    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
-      const isContinuation = /^\s/.test(line) || /^(Caused by:|\s*\.\.\. \d+ more)/.test(line);
-      if (isContinuation && events.length) {
+    if (!trimmed) continue;
+
+    const firstCode = trimmed.charCodeAt(0);
+    if (firstCode !== 123 && firstCode !== 91) {
+      if (isContinuationLine(line) && events.length) {
         const prev = events[events.length - 1];
         prev.message += '\n' + line.trimEnd();
         prev.raw += '\n' + line;

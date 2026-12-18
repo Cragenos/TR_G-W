@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -55,6 +55,21 @@ test('search: negation excludes matching events', () => {
   assertEqual(search('failed -host:WEB-01').length, 0);
   assertEqual(search('failed -host:DB-02').length, 1);
   assertEqual(search('-"accepted password"').length, 2);
+});
+
+test('search: cached haystack stays correct across queries and never mutates events', () => {
+  const evs = [
+    makeEvent({ raw: 'ALPHA Beta', message: 'Alpha beta', host: 'web-01' }),
+    makeEvent({ raw: 'gamma delta', message: 'Gamma', host: 'db-01' }),
+  ];
+  assertEqual(filterEvents(evs, { query: 'alpha' }).length, 1);
+  assertEqual(filterEvents(evs, { query: 'gamma' }).length, 1);
+  assertEqual(filterEvents(evs, { query: 'alpha gamma' }).length, 0);
+  assertEqual(filterEvents(evs, { query: '/ALPHA/' }).length, 1);
+  assertEqual(filterEvents(evs, { query: '-alpha' }).length, 1);
+  assertEqual(filterEvents(evs, { query: 'host:db' }).length, 1);
+  assertEqual(filterEvents(evs, { query: 'alpha' }).length, 1);
+  assertEqual(evs[0].raw, 'ALPHA Beta');
 });
 
 test('search: field filters including localized severity', () => {
@@ -163,6 +178,25 @@ test('custom rules annotate existing events without mutating them', () => {
   assertEqual(evs[0].extra.customExplanation, undefined);
 });
 
+test('custom rules match literally (regex characters) and ignore Polish case', () => {
+  const evs = [
+    makeEvent({ raw: 'BŁĄD: usługa [x] (timeout) .*', message: '' }),
+    makeEvent({ raw: 'BŁĄD: usługa x timeout', message: '' }),
+  ];
+  const rules = [{ match: 'błąd: usługa [x] (timeout) .*', headline: 'Znaleziony błąd' }];
+  const out = annotateWithCustomRules(evs, rules);
+  assertEqual(out[0].extra.customExplanation, 'Znaleziony błąd');
+  assertEqual(out[1].extra.customExplanation, undefined);
+});
+
+test('custom rules skip annotation work when no rules are set', () => {
+  const evs = [makeEvent({ raw: 'ALLOW user alice' }), makeEvent({ raw: 'other' })];
+  const same = annotateWithCustomRules(evs, []);
+  assertTrue(same === evs);
+  assertTrue(annotateWithCustomRules(evs, null) === evs);
+  assertTrue(applyCustomRules(['a', 'b'], []).remaining.length === 2);
+});
+
 test('groupEvents groups by headline, host and severity', () => {
   const evs = [makeEvent({ host: 'A', severity: 'info' }), makeEvent({ host: 'A', severity: 'info' }), makeEvent({ host: 'B', severity: 'info' })];
   const explain = () => ({ headline: 'To samo', detail: '', confidence: 'certain', severity: 'info', facts: [] });
@@ -215,6 +249,17 @@ test('sortEvents: newest by time, events without time go last', () => {
     makeEvent({ time: '2026-12-06T12:00:00+00:00', raw: 'new' }),
   ];
   assertDeepEqual(sortEvents(evs, 'newest').map((e) => e.raw), ['new', 'old', 'none']);
+});
+
+test('sortEvents newest is stable for equal timestamps and invalid dates go last', () => {
+  const evs = [
+    makeEvent({ time: '2026-12-06T10:00:00+00:00', raw: 'a' }),
+    makeEvent({ time: 'not-a-date', raw: 'bad' }),
+    makeEvent({ time: '2026-12-06T10:00:00+00:00', raw: 'b' }),
+    makeEvent({ time: '2026-12-06T11:00:00+00:00', raw: 'c' }),
+    makeEvent({ time: null, raw: 'none' }),
+  ];
+  assertDeepEqual(sortEvents(evs, 'newest').map((e) => e.raw), ['c', 'a', 'b', 'bad', 'none']);
 });
 
 test('detectIncidents finds brute force and success after failures', () => {
@@ -308,6 +353,50 @@ test('computeHistogram handles empty and single-timestamp input', () => {
   assertEqual(h.min, h.max);
   assertEqual(h.bucketMs, 0);
   assertDeepEqual(h.buckets, [1, 0, 0, 0]);
+});
+
+test('computeHistogram handles 150k events without argument spread limits', () => {
+  const evs = Array.from({ length: 150000 }, () => ({ time: '2026-12-06T10:00:00+00:00' }));
+  const h = computeHistogram(evs, 24);
+  assertEqual(h.buckets[0], 150000);
+  assertEqual(h.min, h.max);
+  assertEqual(h.buckets.reduce((sum, b) => sum + b, 0), 150000);
+});
+
+test('formatBytes and checkLogSize guard huge files', () => {
+  assertEqual(formatBytes(0), '0 B');
+  assertEqual(formatBytes(512), '512 B');
+  assertEqual(formatBytes(1536), '1.5 KB');
+  assertEqual(formatBytes(50 * 1024), '50 KB');
+  assertEqual(formatBytes(5.5 * 1024 * 1024), '5.5 MB');
+  assertEqual(formatBytes(12.3 * 1024 * 1024), '12 MB');
+  assertEqual(formatBytes(150 * 1024 * 1024), '150 MB');
+  assertEqual(MAX_LOG_FILE_BYTES, 50 * 1024 * 1024);
+  assertEqual(checkLogSize(1024), null);
+  assertEqual(checkLogSize(MAX_LOG_FILE_BYTES), null);
+  const message = checkLogSize(MAX_LOG_FILE_BYTES + 1);
+  assertMatch(message, /za duży/);
+  assertMatch(message, /50 MB/);
+  const small = checkLogSize(2048, 1024);
+  assertMatch(small, /2 KB/);
+  assertMatch(small, /1 KB/);
+});
+
+test('countLines and largeInputNote describe huge logs for the hidden-textarea notice', () => {
+  assertEqual(LARGE_TEXT_CHARS, 1000000);
+  assertEqual(countLines(''), 0);
+  assertEqual(countLines('  \n\t\n'), 0);
+  assertEqual(countLines('one'), 1);
+  assertEqual(countLines('a\nb\nc\n'), 3);
+  assertEqual(countLines('a\r\nb\r\n'), 2);
+  const note = largeInputNote('a\nb\nc');
+  assertMatch(note, /^Duży log \(5 B, 3 linie\)/);
+  assertMatch(note, /Wyczyść/);
+  const one = largeInputNote('x'.repeat(2000));
+  assertMatch(one, /1 linia\)/);
+  assertMatch(one, /2 KB/);
+  const many = largeInputNote(Array.from({ length: 12000 }, () => 'line').join('\n'));
+  assertMatch(many, /12 000 linii\)/);
 });
 
 test('resetFilterState clears chips and restores default sort', () => {

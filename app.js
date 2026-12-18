@@ -17,6 +17,63 @@ const RULES_EXPORT_FORMAT = 'log-translator-rules';
 const RULES_EXPORT_VERSION = 1;
 const MAX_RULE_MATCH_LENGTH = 200;
 const MAX_RULE_HEADLINE_LENGTH = 200;
+const MAX_LOG_FILE_BYTES = 50 * 1024 * 1024;
+
+/**
+ * @param {number} value
+ * @returns {string} rounded size with at most one decimal, e.g. "12.3"
+ */
+function formatSizeUnit(value) {
+  const rounded = value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/**
+ * @param {number} bytes
+ * @returns {string} human readable size, e.g. "12.3 MB"
+ */
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${formatSizeUnit(kb)} KB`;
+  return `${formatSizeUnit(kb / 1024)} MB`;
+}
+
+/**
+ * Guard against loading files that would freeze the browser tab.
+ * @param {number} bytes
+ * @param {number} [limit]
+ * @returns {string|null} readable message or null when the size fits
+ */
+function checkLogSize(bytes, limit = MAX_LOG_FILE_BYTES) {
+  if (!Number.isFinite(bytes) || bytes <= limit) return null;
+  return `Plik jest za duży (${formatBytes(bytes)}). Limit to ${formatBytes(limit)} - podziel log na mniejsze części albo użyj importu z API z limitem linii.`;
+}
+
+/**
+ * Count lines in a log text, ignoring trailing line breaks.
+ * @param {string} text
+ * @returns {number}
+ */
+function countLines(text) {
+  const body = String(text ?? '').trimEnd();
+  if (!body) return 0;
+  let count = 1;
+  for (let i = body.indexOf('\n'); i !== -1; i = body.indexOf('\n', i + 1)) count++;
+  return count;
+}
+
+/**
+ * Note shown in place of a huge log - keeping it out of the textarea avoids slow browser layout.
+ * @param {string} text
+ * @returns {string}
+ */
+function largeInputNote(text) {
+  const lines = countLines(text);
+  const formattedLines = String(lines).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `Duży log (${formatBytes(String(text ?? '').length)}, ${formattedLines} ${pluralPL(lines, 'linia', 'linie', 'linii')}) - treść ukryta w polu tekstowym, żeby przeglądarka nie zwalniała. Kliknij „Wyczyść”, żeby wczytać inny log.`;
+}
 
 function loadCustomRules() {
   try {
@@ -123,9 +180,23 @@ function mergeCustomRules(existing, imported) {
   return { rules, added, updated };
 }
 
-function matchCustomRule(text, rules) {
-  const haystack = String(text).toLowerCase();
-  return rules.find((r) => r.match && haystack.includes(r.match.toLowerCase())) || null;
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function prepareCustomRules(rules) {
+  const prepared = [];
+  for (const rule of rules || []) {
+    if (rule && rule.match) {
+      const match = String(rule.match);
+      prepared.push({
+        match: match.toLowerCase(),
+        pattern: new RegExp(escapeRegExp(match), 'i'),
+        headline: rule.headline,
+      });
+    }
+  }
+  return prepared;
 }
 
 /**
@@ -135,10 +206,13 @@ function matchCustomRule(text, rules) {
  * @returns {{events: import('./parser.js').LogEvent[], remaining: string[]}}
  */
 function applyCustomRules(unparsedLines, rules) {
+  const prepared = prepareCustomRules(rules);
+  if (!prepared.length) return { events: [], remaining: unparsedLines.slice() };
   const events = [];
   const remaining = [];
   for (const line of unparsedLines) {
-    const rule = matchCustomRule(line, rules);
+    const haystack = String(line).toLowerCase();
+    const rule = prepared.find((r) => haystack.includes(r.match));
     if (!rule) {
       remaining.push(line);
       continue;
@@ -152,13 +226,18 @@ function applyCustomRules(unparsedLines, rules) {
 
 /**
  * Attach user explanations to matching events (returns copies, never mutates).
+ * Without rules the input array is returned as-is to keep large logs fast.
  * @param {import('./parser.js').LogEvent[]} events
  * @param {Array<{match: string, headline: string}>} rules
  * @returns {import('./parser.js').LogEvent[]}
  */
 function annotateWithCustomRules(events, rules) {
+  const prepared = prepareCustomRules(rules);
+  if (!prepared.length) return events;
   return events.map((ev) => {
-    const rule = matchCustomRule(`${ev.raw}\n${ev.message}`, rules);
+    // Case-insensitive literal match without copying huge raw lines just to lowercase them.
+    const haystack = `${ev.raw ?? ''}\n${ev.message ?? ''}`;
+    const rule = prepared.find((r) => r.pattern.test(haystack));
     if (!rule) return ev;
     return Object.assign({}, ev, {
       extra: Object.assign({}, ev.extra, { customExplanation: rule.headline }),
@@ -344,6 +423,17 @@ function searchHaystack(ev) {
   ].filter(Boolean).join(' ');
 }
 
+const lowerHaystackCache = new WeakMap();
+
+function lowerSearchHaystack(ev) {
+  let cached = lowerHaystackCache.get(ev);
+  if (cached === undefined) {
+    cached = searchHaystack(ev).toLowerCase();
+    lowerHaystackCache.set(ev, cached);
+  }
+  return cached;
+}
+
 function fieldTextForSearch(ev, field) {
   switch (field) {
     case 'host': return ev.host ?? '';
@@ -382,15 +472,19 @@ function filterEvents(events, options = {}) {
     if (hosts.length && !hosts.includes(ev.host)) return false;
     if (sources.length && !sources.includes(ev.source)) return false;
     if (!tokens.length) return true;
-    const haystack = searchHaystack(ev);
-    const lowerHaystack = haystack.toLowerCase();
+    let lowerHaystack = null;
+    let rawHaystack = null;
     for (const token of tokens) {
       let matched;
       if (token.field) {
         const fieldText = fieldTextForSearch(ev, token.field);
         matched = token.regex ? token.regex.test(fieldText) : fieldText.toLowerCase().includes(token.needle);
+      } else if (token.regex) {
+        if (rawHaystack === null) rawHaystack = searchHaystack(ev);
+        matched = token.regex.test(rawHaystack);
       } else {
-        matched = token.regex ? token.regex.test(haystack) : lowerHaystack.includes(token.needle);
+        if (lowerHaystack === null) lowerHaystack = lowerSearchHaystack(ev);
+        matched = lowerHaystack.includes(token.needle);
       }
       if (token.negated ? matched : !matched) return false;
     }
@@ -489,12 +583,18 @@ function buildMarkdownReport(groups, explain) {
  * @returns {{buckets: number[], min: number|null, max: number|null, bucketMs: number}}
  */
 function computeHistogram(events, bucketCount = 24) {
-  const times = events
-    .map((ev) => (ev.time ? Date.parse(ev.time) : NaN))
-    .filter((t) => !Number.isNaN(t));
+  const times = [];
+  let min = Infinity;
+  let max = -Infinity;
+  for (const ev of events) {
+    if (!ev.time) continue;
+    const t = Date.parse(ev.time);
+    if (Number.isNaN(t)) continue;
+    times.push(t);
+    if (t < min) min = t;
+    if (t > max) max = t;
+  }
   if (!times.length) return { buckets: [], min: null, max: null, bucketMs: 0 };
-  const min = Math.min(...times);
-  const max = Math.max(...times);
   const buckets = Array.from({ length: bucketCount }, () => 0);
   if (max === min) {
     buckets[0] = times.length;
@@ -826,11 +926,13 @@ function sortEvents(events, mode) {
     return [...events].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
   }
   if (mode === 'newest') {
-    const ts = (ev) => {
-      const t = ev.time ? Date.parse(ev.time) : NaN;
-      return Number.isNaN(t) ? -Infinity : t;
-    };
-    return [...events].sort((a, b) => ts(b) - ts(a));
+    return events
+      .map((ev, index) => {
+        const parsed = ev.time ? Date.parse(ev.time) : NaN;
+        return { ev, index, t: Number.isNaN(parsed) ? -Infinity : parsed };
+      })
+      .sort((a, b) => (b.t !== a.t ? b.t - a.t : a.index - b.index))
+      .map((entry) => entry.ev);
   }
   return events;
 }
@@ -918,11 +1020,51 @@ const aiAnswers = new Map();
 let summaryRequestId = 0;
 let editingRuleIndex = -1;
 
+const SEARCH_DEBOUNCE_MS = 150;
+const UNPARSED_BATCH = 50;
+const LARGE_TEXT_CHARS = 1000000;
+let searchDebounceTimer = null;
+let viewCache = null;
+let analysisCache = null;
+let lastRenderedAnalysis = null;
+let lastStatsLang = null;
+let unparsedState = { lines: null, rules: null, rendered: 0 };
+let rulesPanelKey = null;
+let chipsKey = null;
+let hiddenLargeText = null;
+let defaultInputPlaceholder = '';
+const headlineCache = new WeakMap();
+
 function createElement(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/**
+ * Put text into the input field. Logs above LARGE_TEXT_CHARS stay in memory and only a short
+ * note is shown, because laying out megabytes of text in a textarea stalls the browser for seconds.
+ * @param {string} text
+ */
+function showInputText(text) {
+  const textarea = document.getElementById('log-input');
+  if (text.length > LARGE_TEXT_CHARS) {
+    hiddenLargeText = text;
+    textarea.value = '';
+    textarea.placeholder = largeInputNote(text);
+  } else {
+    hiddenLargeText = null;
+    textarea.placeholder = defaultInputPlaceholder;
+    textarea.value = text;
+  }
+}
+
+function resetInputField() {
+  const textarea = document.getElementById('log-input');
+  hiddenLargeText = null;
+  textarea.value = '';
+  textarea.placeholder = defaultInputPlaceholder;
 }
 
 function renderGroupCard(group) {
@@ -1114,9 +1256,63 @@ function printReport() {
 
 function currentView() {
   const rules = loadCustomRules();
+  const rulesKey = JSON.stringify(rules);
+  if (viewCache && viewCache.eventsRef === allEvents && viewCache.unparsedRef === unparsedLines && viewCache.rulesKey === rulesKey) {
+    return viewCache.view;
+  }
   const converted = applyCustomRules(unparsedLines, rules);
-  const events = annotateWithCustomRules(allEvents.concat(converted.events), rules);
-  return { events, remainingUnparsed: converted.remaining, rules };
+  const combined = converted.events.length ? allEvents.concat(converted.events) : allEvents;
+  const events = annotateWithCustomRules(combined, rules);
+  const view = { events, remainingUnparsed: converted.remaining, rules, rulesKey };
+  viewCache = { eventsRef: allEvents, unparsedRef: unparsedLines, rulesKey, view };
+  return view;
+}
+
+function getAnalysis(view) {
+  if (analysisCache && analysisCache.view === view) return analysisCache;
+  const events = view.events;
+  const chipHosts = [];
+  const seenHosts = new Set();
+  const chipSources = [];
+  const seenSources = new Set();
+  for (const ev of events) {
+    if (chipHosts.length < 15 && ev.host && !seenHosts.has(ev.host)) {
+      seenHosts.add(ev.host);
+      chipHosts.push(ev.host);
+    }
+    if (ev.source && !seenSources.has(ev.source)) {
+      seenSources.add(ev.source);
+      chipSources.push(ev.source);
+    }
+  }
+  analysisCache = {
+    view,
+    counts: summarize(events),
+    incidents: detectIncidents(events),
+    histogram: computeHistogram(events, 24),
+    hosts: topHosts(events, 5),
+    chipHosts,
+    chipSources,
+  };
+  return analysisCache;
+}
+
+function headlineFor(event) {
+  let entry = headlineCache.get(event);
+  if (!entry) {
+    entry = {};
+    headlineCache.set(event, entry);
+  }
+  if (entry[uiLang] === undefined) entry[uiLang] = explainHeadline(event, uiLang);
+  return entry[uiLang];
+}
+
+function scheduleQueryRefresh() {
+  if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null;
+    refresh();
+  }, SEARCH_DEBOUNCE_MS);
 }
 
 const filterState = { severities: [], hosts: [], sources: [], sort: 'original' };
@@ -1146,9 +1342,26 @@ function toggleIn(list, value) {
   refresh();
 }
 
-function renderChips(events) {
+function renderChips(analysis) {
   const container = document.getElementById('chips');
   if (!container) return;
+  const key = `${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
+  if (chipsKey === key && container.children.length) {
+    // Same set of chips - only refresh the active highlight instead of rebuilding the DOM.
+    const children = container.children;
+    let i = 0;
+    for (const sev of ['critical', 'warning', 'notice', 'info']) {
+      children[i++].classList.toggle('chip--active', filterState.severities.includes(sev));
+    }
+    for (const host of analysis.chipHosts) {
+      children[i++].classList.toggle('chip--active', filterState.hosts.includes(host));
+    }
+    for (const src of analysis.chipSources) {
+      children[i++].classList.toggle('chip--active', filterState.sources.includes(src));
+    }
+    return;
+  }
+  chipsKey = key;
   container.innerHTML = '';
   const addChip = (label, active, onToggle) => {
     const chip = createElement('button', `chip${active ? ' chip--active' : ''}`, label);
@@ -1159,19 +1372,16 @@ function renderChips(events) {
   for (const sev of ['critical', 'warning', 'notice', 'info']) {
     addChip(severityLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
   }
-  const hosts = [...new Set(events.map((e) => e.host).filter(Boolean))].slice(0, 15);
-  for (const host of hosts) {
+  for (const host of analysis.chipHosts) {
     addChip(host, filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
   }
-  const sources = [...new Set(events.map((e) => e.source))];
-  for (const src of sources) {
+  for (const src of analysis.chipSources) {
     addChip(src, filterState.sources.includes(src), () => toggleIn(filterState.sources, src));
   }
 }
 
-function updateSummary(events, unparsedRemaining) {
+function updateSummary(events, unparsedRemaining, counts = summarize(events)) {
   const summary = document.getElementById('summary');
-  const counts = summarize(events);
   const parts = [
     `${counts.total} ${pluralPL(counts.total, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`,
     `${counts.important} ${pluralPL(counts.important, 'wymaga uwagi', 'wymagają uwagi', 'wymaga uwagi')}`,
@@ -1183,35 +1393,56 @@ function updateSummary(events, unparsedRemaining) {
   summary.hidden = events.length === 0 && unparsedRemaining === 0;
 }
 
+function appendUnparsedBatch(lines, rules) {
+  const list = document.getElementById('unparsed-list');
+  const oldMore = document.getElementById('unparsed-more-btn');
+  if (oldMore) oldMore.remove();
+  const end = Math.min(lines.length, unparsedState.rendered + UNPARSED_BATCH);
+  for (let idx = unparsedState.rendered; idx < end; idx++) {
+    const line = lines[idx];
+    const item = createElement('li', 'unparsed-item');
+    item.append(createElement('pre', 'unparsed-raw', line));
+    const form = createElement('div', 'unparsed-form');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Co ta linia znaczy po ludzku?';
+    const save = createElement('button', 'save-rule-btn', 'Zapisz regułę');
+    save.addEventListener('click', () => {
+      const headline = input.value.trim();
+      if (!headline) return;
+      saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
+      setRulesStatus('Dodano regułę.');
+      invalidateAIResults();
+      refresh();
+    });
+    form.append(input, save);
+    item.append(form);
+    list.append(item);
+  }
+  unparsedState.rendered = end;
+  if (end < lines.length) {
+    const more = createElement('button', 'more-btn', `Pokaż więcej nierozpoznanych (${lines.length - end})`);
+    more.id = 'unparsed-more-btn';
+    more.type = 'button';
+    more.addEventListener('click', () => appendUnparsedBatch(lines, rules));
+    list.after(more);
+  }
+}
+
 function renderUnparsedSection(lines, rules) {
   const section = document.getElementById('unparsed-section');
   const list = document.getElementById('unparsed-list');
-  list.innerHTML = '';
   section.hidden = lines.length === 0;
-  if (lines.length) {
-    document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
-    for (const line of lines) {
-      const item = createElement('li', 'unparsed-item');
-      item.append(createElement('pre', 'unparsed-raw', line));
-      const form = createElement('div', 'unparsed-form');
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.placeholder = 'Co ta linia znaczy po ludzku?';
-      const save = createElement('button', 'save-rule-btn', 'Zapisz regułę');
-      save.addEventListener('click', () => {
-        const headline = input.value.trim();
-        if (!headline) return;
-        saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
-        setRulesStatus('Dodano regułę.');
-        invalidateAIResults();
-        refresh();
-      });
-      form.append(input, save);
-      item.append(form);
-      list.append(item);
+  if (unparsedState.lines !== lines || unparsedState.rules !== rules) {
+    const oldMore = document.getElementById('unparsed-more-btn');
+    if (oldMore) oldMore.remove();
+    list.innerHTML = '';
+    unparsedState = { lines, rules, rendered: 0 };
+    if (lines.length) {
+      document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
+      appendUnparsedBatch(lines, rules);
     }
   }
-  renderRulesPanel(rules);
 }
 
 function setRulesStatus(message, isError = false) {
@@ -1357,15 +1588,15 @@ function importCustomRulesFile(file) {
   reader.readAsText(file);
 }
 
-function renderStats(events) {
+function renderStats(analysis) {
   const section = document.getElementById('stats');
   const timeChart = document.getElementById('chart-time');
   const hostChart = document.getElementById('chart-hosts');
   timeChart.innerHTML = '';
   hostChart.innerHTML = '';
 
-  const { buckets, min, max, bucketMs } = computeHistogram(events, 24);
-  const hosts = topHosts(events, 5);
+  const { buckets, min, max, bucketMs } = analysis.histogram;
+  const hosts = analysis.hosts;
   if (!buckets.length && !hosts.length) {
     section.hidden = true;
     return;
@@ -1448,7 +1679,12 @@ function updateQueryError(query) {
 }
 
 function refresh() {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
   const view = currentView();
+  const analysis = getAnalysis(view);
   const onlyImportantEl = document.getElementById('only-important');
   const queryEl = document.getElementById('query');
   const aiEnabledEl = document.getElementById('ai-enabled');
@@ -1465,16 +1701,39 @@ function refresh() {
     sources: filterState.sources,
   });
   const sorted = sortEvents(filtered, filterState.sort);
-  renderResults(groupEvents(sorted, (ev) => explainEvent(ev, uiLang)));
-  renderIncidents(detectIncidents(view.events));
-  renderStats(view.events);
-  renderChips(view.events);
-  renderUnparsedSection(view.remainingUnparsed, view.rules);
-  updateSummary(view.events, view.remainingUnparsed.length);
+  renderResults(groupEvents(sorted, (ev) => ({ headline: headlineFor(ev) })));
+  // Whole-file analysis only changes when the loaded log or rules change - skip DOM work on filter edits.
+  if (analysis !== lastRenderedAnalysis) {
+    renderIncidents(analysis.incidents);
+    renderUnparsedSection(view.remainingUnparsed, view.rules);
+    lastRenderedAnalysis = analysis;
+    lastStatsLang = null;
+  }
+  if (uiLang !== lastStatsLang) {
+    renderStats(analysis);
+    lastStatsLang = uiLang;
+  }
+  // The rules panel depends only on saved rules and the inline editor state - keep typed edits
+  // in the editor intact when the search box triggers a refresh.
+  const rulesPanelViewKey = `${view.rulesKey}|${editingRuleIndex}`;
+  if (rulesPanelKey !== rulesPanelViewKey) {
+    renderRulesPanel(view.rules);
+    rulesPanelKey = rulesPanelViewKey;
+  }
+  renderChips(analysis);
+  updateSummary(view.events, view.remainingUnparsed.length, analysis.counts);
 }
 
 function translateInput() {
-  const text = document.getElementById('log-input').value;
+  const textarea = document.getElementById('log-input');
+  let text = textarea.value;
+  if (hiddenLargeText !== null && text === '') {
+    text = hiddenLargeText;
+  } else if (text.length > LARGE_TEXT_CHARS) {
+    // A huge pasted log is moved out of the textarea so later renders do not relayout it.
+    showInputText(text);
+    text = hiddenLargeText;
+  }
   const { events, unparsed } = parseLogText(text);
   allEvents = events;
   unparsedLines = unparsed;
@@ -1488,6 +1747,11 @@ function translateInput() {
 function readFileIntoTextarea(file) {
   const status = document.getElementById('file-status');
   const lower = file.name.toLowerCase();
+  const tooBig = checkLogSize(file.size);
+  if (tooBig) {
+    if (status) status.textContent = tooBig;
+    return;
+  }
 
   if (lower.endsWith('.gz') || lower.endsWith('.zip')) {
     const reader = new FileReader();
@@ -1501,7 +1765,12 @@ function readFileIntoTextarea(file) {
           if (!entries.length) throw new Error('brak plików tekstowych w archiwum');
           text = entries.map((entry) => entry.text).join('\n');
         }
-        document.getElementById('log-input').value = text;
+        const tooBigAfter = checkLogSize(text.length);
+        if (tooBigAfter) {
+          status.textContent = `Nie udało się wczytać archiwum: ${tooBigAfter}`;
+          return;
+        }
+        showInputText(text);
         translateInput();
         status.textContent = `Wczytano archiwum: ${file.name}`;
       } catch (err) {
@@ -1517,7 +1786,7 @@ function readFileIntoTextarea(file) {
 
   const reader = new FileReader();
   reader.onload = () => {
-    document.getElementById('log-input').value = reader.result;
+    showInputText(reader.result);
     translateInput();
     if (status) status.textContent = `Wczytano: ${file.name}`;
   };
@@ -1604,7 +1873,7 @@ async function fetchFromApi() {
       status.textContent = 'Serwer nie zwrócił żadnych logów w wybranym zakresie.';
       return;
     }
-    document.getElementById('log-input').value = result.lines.join('\n');
+    showInputText(result.lines.join('\n'));
     translateInput();
     const pageInfo = result.pages > 1 ? ` (${result.pages} ${pluralPL(result.pages, 'strona', 'strony', 'stron')})` : '';
     const serverHasMore = result.total === null || result.total > result.lines.length;
@@ -1622,9 +1891,23 @@ async function fetchFromApi() {
 
 function init() {
   const textarea = document.getElementById('log-input');
+  defaultInputPlaceholder = textarea.placeholder;
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
-  document.getElementById('query').addEventListener('input', refresh);
+  textarea.addEventListener('input', () => {
+    if (hiddenLargeText !== null && textarea.value !== '') {
+      hiddenLargeText = null;
+      textarea.placeholder = defaultInputPlaceholder;
+    }
+  });
+  document.getElementById('query').addEventListener('input', scheduleQueryRefresh);
+  document.getElementById('query').addEventListener('search', () => {
+    if (searchDebounceTimer !== null) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+    refresh();
+  });
   document.getElementById('only-important').addEventListener('change', refresh);
   document.getElementById('sort-select').addEventListener('change', (e) => {
     filterState.sort = e.target.value;
@@ -1674,13 +1957,14 @@ function init() {
     e.target.value = '';
   });
   document.getElementById('clear-btn').addEventListener('click', () => {
-    textarea.value = '';
+    resetInputField();
     allEvents = [];
     unparsedLines = [];
     lastTranslatedText = '';
     invalidateAIResults();
     resetFilters();
     document.getElementById('file-status').textContent = '';
+    document.getElementById('api-status').textContent = '';
     refresh();
   });
   textarea.addEventListener('dragover', (e) => {
@@ -1702,5 +1986,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS };
 }

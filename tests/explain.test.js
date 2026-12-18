@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { test, assertEqual, assertMatch, assertTrue } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
-const { explainEvent, formatTime, formatTimeShort } = require('../explain.js');
+const { explainEvent, explainHeadline, formatTime, formatTimeShort } = require('../explain.js');
 const { SEVERITY_LABELS } = require('../rules.js');
 const { parseLogText } = require('../parser.js');
 
@@ -104,6 +104,22 @@ test('explanation facts show local time in the chosen language', () => {
   assertEqual(pl.value, '06.12.2026, 10:00:05');
   const en = explainEvent(ev, 'en').facts.find((f) => f.label === 'Time');
   assertEqual(en.value, '2026-12-06 10:00:05');
+});
+
+test('explainHeadline matches the full explanation headline without building facts', () => {
+  const evs = [
+    makeEvent({ extra: { customExplanation: 'Moja reguła' } }),
+    makeEvent({ rule: { groups: ['authentication_failed'] } }),
+    makeEvent({ message: 'Failed password for root' }),
+    makeEvent({}),
+  ];
+  for (const ev of evs) {
+    for (const lang of ['pl', 'en']) {
+      assertEqual(explainHeadline(ev, lang), explainEvent(ev, lang).headline);
+    }
+  }
+  assertEqual(explainHeadline(evs[3], 'pl'), 'Nierozpoznane zdarzenie');
+  assertEqual(explainHeadline(evs[3], 'en'), 'Unrecognized event');
 });
 
 test('english explanations when lang is en', () => {

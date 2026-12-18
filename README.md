@@ -22,7 +22,7 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 ## Jak używać
 
 1. Wklej surowe logi do pola tekstowego (albo przeciągnij plik, albo użyj
-   "Wczytaj plik" - `.log`, `.txt`, `.json`, `.jsonl`).
+   "Wczytaj plik" - `.log`, `.txt`, `.json`, `.jsonl`, `.gz`, `.zip`).
 2. Kliknij **Wyjaśnij**.
 3. Każde zdarzenie dostaje kartę: nagłówek po ludzku, krótkie wyjaśnienie,
    waga (kolor), najważniejsze fakty i rozwijane szczegóły techniczne.
@@ -66,6 +66,29 @@ bez zmian.
 
 Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 (np. `firedtimes` w Wazuh), wyjaśnienie go wspomina.
+
+## Duże pliki i wydajność
+
+- Pliki wczytywane przyciskiem "Wczytaj plik" i przez przeciągnięcie mogą mieć
+  maksymalnie **50 MB** (dotyczy też archiwów `.gz`/`.zip` po rozpakowaniu).
+  Większy plik nie zawiesza karty - pokazuje się czytelny komunikat z limitem
+  i sugestią podzielenia logu albo pobrania mniejszej liczby linii z API.
+- Logi większe niż ok. **1 MB** (1 mln znaków) nie są wyświetlane w polu
+  tekstowym - w polu pojawia się krótka informacja z rozmiarem i liczbą linii,
+  a treść jest trzymana w pamięci. Dzięki temu przeglądarka nie traci sekund
+  na przemalowywanie pola przy każdym filtrze. Wpisanie własnego tekstu w pole
+  albo "Wyczyść" wraca do zwykłego trybu.
+- Parsowanie 100 tys. linii trwa zwykle 0,05-0,4 s (zależy od formatu i
+  długości linii), a grupowanie i pierwsze karty pojawiają się od razu.
+- Wyniki pokazują się partiami: najpierw 100 grup (przycisk "Pokaż więcej"),
+  a lista nierozpoznanych linii po 50 pozycji.
+- Wyszukiwarka filtruje 150 ms po ostatnim wpisanym znaku (Enter działa od
+  razu). Analiza całego pliku (podsumowanie, incydenty, wykresy, chipy)
+  liczy się raz i jest pamiętana do zmiany wczytanych logów lub reguł -
+  kolejne filtry i sortowania przeliczają tylko widok. Nagłówki wyjaśnień
+  i tekst do wyszukiwania też są pamiętane per zdarzenie.
+- Przy setkach tysięcy linii najlepiej podzielić log na części albo użyć
+  importu z API z limitem linii (maks. 10000).
 
 ## AI (opcjonalnie)
 
