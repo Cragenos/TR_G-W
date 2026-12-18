@@ -28,7 +28,7 @@ const SINGLE_QUOTED_VALUE_SRC = String.raw`'((?:\\.|''|[^'\\\n])*)'`;
 const BARE_VALUE_CAPTURE_SRC = `(${BARE_VALUE_SRC}+)`;
 const VALUE_ALTERNATIVES_SRC = `(?:${DOUBLE_QUOTED_VALUE_SRC}|${SINGLE_QUOTED_VALUE_SRC}|${BARE_VALUE_CAPTURE_SRC})`;
 
-const TOKEN_KEY_SRC = String.raw`["']?\b(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|api[_-]?key|apikey|authorization|token)\b["']?\s*[:=]\s*`;
+const TOKEN_KEY_SRC = String.raw`["']?(?<![A-Za-z0-9])(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|api[_-]?key|apikey|authorization|token)\b["']?\s*[:=]\s*`;
 const TOKEN_KV_RE = new RegExp(`(${TOKEN_KEY_SRC})((?:Bearer|Basic)\\s+)?${VALUE_ALTERNATIVES_SRC}`, 'gi');
 const BEARER_RE = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
 const BASIC_RE = /(\bBasic\s+)([A-Za-z0-9+/=]{8,})/gi;
@@ -46,7 +46,7 @@ const KNOWN_TOKEN_RES = [
 
 const SECRET_PEM_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
 const SECRET_COOKIE_RE = /(["']?\b(?:set-cookie|cookie)\b["']?\s*[:=]\s*)([^\n]+)/gi;
-const SECRET_KEY_SRC = String.raw`["']?\b(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*`;
+const SECRET_KEY_SRC = String.raw`["']?(?<![A-Za-z0-9])(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret(?:[_-]?key)?|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*`;
 const SECRET_KV_RE = new RegExp(`(${SECRET_KEY_SRC})${VALUE_ALTERNATIVES_SRC}`, 'gi');
 
 const EMAIL_LOCAL_SRC = `(?:[A-Za-z0-9_%+-]|${PLACEHOLDER_ATOM_SRC})+`;
@@ -56,22 +56,34 @@ const EMAIL_RE = new RegExp(
   `(?<![A-Za-z0-9._%+-])${EMAIL_LOCAL_SRC}@${EMAIL_LABEL_SRC}(?:\\.${EMAIL_LABEL_SRC})*\\.${EMAIL_TLD_SRC}(?![A-Za-z0-9-])`,
   'g',
 );
-const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g;
-const IPV6_CANDIDATE_RE = /[0-9A-Fa-f:]{2,}/g;
+const IPV4_OCTET_SRC = String.raw`(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`;
+const IPV4_RE = new RegExp(`\\b(?:${IPV4_OCTET_SRC}\\.){3}${IPV4_OCTET_SRC}\\b`, 'g');
+const IPV4_EXACT_RE = new RegExp(`^(?:${IPV4_OCTET_SRC}\\.){3}${IPV4_OCTET_SRC}$`);
+const IPV6_CANDIDATE_RE = /[0-9A-Fa-f:]+(?:\.[0-9]{1,3})*/g;
 const IPV6_GROUP_RE = /^[0-9A-Fa-f]{1,4}$/;
+const IPV6_ZONE_RE = /^%[A-Za-z0-9_.~%-]+/;
 
 /**
  * Validate an IPv6 candidate found by IPV6_CANDIDATE_RE.
- * Accepts full 8-group addresses and shortened forms with a single "::".
- * Rejects times (12:34:56), short hex words and malformed candidates.
+ * Accepts full 8-group addresses, shortened forms with a single "::" and an embedded
+ * IPv4 tail (e.g. ::ffff:192.168.1.1). Rejects times (12:34:56), short hex words and
+ * malformed candidates.
  * @param {string} candidate
  * @returns {boolean}
  */
 function isValidIPv6(candidate) {
   if (typeof candidate !== 'string') return false;
-  const colonCount = (candidate.match(/:/g) || []).length;
+  let address = candidate;
+  const lastColon = address.lastIndexOf(':');
+  if (lastColon === -1) return false;
+  const tail = address.slice(lastColon + 1);
+  if (tail.includes('.')) {
+    if (!IPV4_EXACT_RE.test(tail)) return false;
+    address = `${address.slice(0, lastColon + 1)}0:0`;
+  }
+  const colonCount = (address.match(/:/g) || []).length;
   if (colonCount < 2) return false;
-  const compressedParts = candidate.split('::');
+  const compressedParts = address.split('::');
   if (compressedParts.length > 2) return false;
   if (compressedParts.length === 2) {
     const left = compressedParts[0] === '' ? [] : compressedParts[0].split(':');
@@ -81,9 +93,19 @@ function isValidIPv6(candidate) {
     const total = left.length + right.length;
     return total >= 1 && total <= 7;
   }
-  const groups = candidate.split(':');
+  const groups = address.split(':');
   if (groups.length !== 8) return false;
   return groups.every((group) => IPV6_GROUP_RE.test(group));
+}
+
+/**
+ * @param {string} text
+ * @param {number} end index right after an IPv6 candidate
+ * @returns {number} end index including an optional "%zone" suffix
+ */
+function ipv6ZoneEnd(text, end) {
+  const zone = IPV6_ZONE_RE.exec(text.slice(end));
+  return zone ? end + zone[0].length : end;
 }
 
 /**
@@ -314,7 +336,11 @@ function createMasker(settings, lang = 'pl') {
       IPV6_CANDIDATE_RE.lastIndex = 0;
       let m;
       while ((m = IPV6_CANDIDATE_RE.exec(text))) {
-        if (isValidIPv6(m[0])) add(m.index, m.index + m[0].length);
+        if (m[0] === '') {
+          IPV6_CANDIDATE_RE.lastIndex += 1;
+          continue;
+        }
+        if (isValidIPv6(m[0])) add(m.index, ipv6ZoneEnd(text, m.index + m[0].length));
       }
       IPV6_CANDIDATE_RE.lastIndex = 0;
     }
@@ -411,14 +437,60 @@ function createMasker(settings, lang = 'pl') {
     return out;
   }
 
+  function maskIpv6Text(text) {
+    const spans = placeholderSpans(text);
+    let out = '';
+    let last = 0;
+    IPV6_CANDIDATE_RE.lastIndex = 0;
+    let m;
+    while ((m = IPV6_CANDIDATE_RE.exec(text))) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (m[0] === '') {
+        IPV6_CANDIDATE_RE.lastIndex += 1;
+        continue;
+      }
+      if (spans.some(([s, e]) => start < e && end > s)) continue;
+      if (!isValidIPv6(m[0])) continue;
+      const zoneEnd = ipv6ZoneEnd(text, end);
+      let spanStart = start;
+      let spanEnd = zoneEnd;
+      if (text[spanStart - 1] === '[' && text[spanEnd] === ']') {
+        spanStart -= 1;
+        spanEnd += 1;
+      }
+      out += text.slice(last, spanStart) + tokenFor('ips', text.slice(start, zoneEnd));
+      last = spanEnd;
+      IPV6_CANDIDATE_RE.lastIndex = spanEnd;
+    }
+    return out + text.slice(last);
+  }
+
+  function maskIpv4Text(text) {
+    const spans = placeholderSpans(text);
+    let out = '';
+    let last = 0;
+    IPV4_RE.lastIndex = 0;
+    let m;
+    while ((m = IPV4_RE.exec(text))) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (spans.some(([s, e]) => start < e && end > s)) continue;
+      let spanStart = start;
+      let spanEnd = end;
+      if (text[spanStart - 1] === '[' && text[spanEnd] === ']') {
+        spanStart -= 1;
+        spanEnd += 1;
+      }
+      out += text.slice(last, spanStart) + tokenFor('ips', text.slice(start, end));
+      last = spanEnd;
+      IPV4_RE.lastIndex = spanEnd;
+    }
+    return out + text.slice(last);
+  }
+
   function maskIps(text) {
-    let out = replaceOverlappingSpans(text, IPV4_RE, (match) => tokenFor('ips', match));
-    out = replaceOverlappingSpans(
-      out,
-      IPV6_CANDIDATE_RE,
-      (match) => (isValidIPv6(match) ? tokenFor('ips', match) : match),
-    );
-    return out;
+    return maskIpv4Text(maskIpv6Text(text));
   }
 
   function mask(text) {

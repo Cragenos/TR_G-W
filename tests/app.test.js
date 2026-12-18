@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: only important keeps warning and critical', () => {
@@ -550,6 +550,25 @@ test('masking panel summary describes active categories', () => {
     }),
     'Maskowanie danych wrażliwych (włączone: hasła, tokeny, e-maile, adresy IP, 1 wzorzec)',
   );
+});
+
+test('masked headline count stays outside masking in reports', () => {
+  const masker = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: '\\d+', label: 'NUM' }],
+  });
+  assertEqual(maskedHeadlineWithCount('Błąd 42', 2, masker.mask), 'Błąd [NUM-1] ×2');
+  assertEqual(maskedHeadlineWithCount('Błąd 42', 1, masker.mask), 'Błąd [NUM-1]');
+  const groups = [{
+    key: 'k1',
+    headline: 'Błąd 42',
+    severity: 'critical',
+    host: null,
+    items: [makeEvent({ raw: 'RAW-1' }), makeEvent({ raw: 'RAW-2' })],
+  }];
+  const explain = () => ({ headline: 'x', detail: 'Szczegóły.', confidence: 'certain', severity: 'critical', facts: [] });
+  const md = buildMarkdownReport(groups, explain, { maskText: masker.mask, masked: true });
+  assertMatch(md, /### Błąd \[NUM-1\] ×2/);
 });
 
 test('isInsecureApiUrl warns only for plain http to non-local hosts', () => {

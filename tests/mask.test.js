@@ -156,6 +156,26 @@ test('mask: custom pattern inside an email does not expose the rest of the addre
   assertEqual(masker.mask('Kontakt anna@example.com'), 'Kontakt [E-MAIL-1]');
 });
 
+test('mask: compound key names ending with sensitive words are masked', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('db_password=abc123'), 'db_password=[HASŁO-1]');
+  assertEqual(masker.mask('openai_api_key=key456'), 'openai_api_key=[TOKEN-1]');
+  assertEqual(masker.mask('secret_key=sec789'), 'secret_key=[HASŁO-2]');
+  assertEqual(masker.mask('my_token=tok000'), 'my_token=[TOKEN-2]');
+  assertEqual(masker.mask('x-api-key: xyz111'), 'x-api-key: [TOKEN-3]');
+});
+
+test('mask: IPv6 handles embedded IPv4, brackets and zones', () => {
+  const masker = createMasker({ ...MASKING_DEFAULTS, ips: true });
+  assertEqual(
+    masker.mask('::ffff:192.168.1.1 [2001:db8::1]:443 fe80::1%eth0'),
+    '[IP-1] [IP-2]:443 [IP-3]',
+  );
+  assertEqual(masker.mask('http://[2001:db8::1]:8080/'), 'http://[IP-2]:8080/');
+  assertEqual(masker.mask('from [10.0.0.5]:80'), 'from [IP-4]:80');
+  assertEqual(masker.mask('time 12:34:56 version 999.1.2.3'), 'time 12:34:56 version 999.1.2.3');
+});
+
 test('mask: custom patterns do not split standalone tokens, PEM blocks or IPs', () => {
   const custom = createMasker({
     ...MASKING_DEFAULTS,

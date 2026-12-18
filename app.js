@@ -553,6 +553,19 @@ function detectIncidents(events) {
 }
 
 /**
+ * Mask the headline only; the "×N" item count is appended afterwards so numeric custom
+ * patterns cannot swallow it or consume numbering.
+ * @param {string} headline
+ * @param {number} count
+ * @param {(text: string) => string} [maskText]
+ * @returns {string}
+ */
+function maskedHeadlineWithCount(headline, count, maskText) {
+  const mask = typeof maskText === 'function' ? maskText : (text) => text;
+  return `${mask(String(headline ?? ''))}${count > 1 ? ` ×${count}` : ''}`;
+}
+
+/**
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
  * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
@@ -577,7 +590,7 @@ function buildMarkdownReport(groups, explain, options = {}) {
     lines.push('');
     for (const group of inSeverity) {
       const explanation = explain(group.items[0]);
-      lines.push(`### ${mask(group.headline)}${group.items.length > 1 ? ` ×${group.items.length}` : ''}`);
+      lines.push(`### ${maskedHeadlineWithCount(group.headline, group.items.length, maskText)}`);
       const host = group.host === null || group.host === undefined ? '-' : mask(group.host);
       lines.push(`- Host: ${host}`);
       lines.push(`- Pewność: ${CONFIDENCE_LABELS[explanation.confidence] ?? explanation.confidence}`);
@@ -1034,6 +1047,8 @@ let renderedCount = 0;
 let visibleGroups = [];
 let lastTranslatedText = null;
 const aiAnswers = new Map();
+const activeAIControllers = new Set();
+let aiAnswersGeneration = 0;
 let summaryRequestId = 0;
 let editingRuleIndex = -1;
 
@@ -1151,7 +1166,10 @@ function aiAnswerKey(event) {
 }
 
 function invalidateAIResults() {
+  aiAnswersGeneration++;
   aiAnswers.clear();
+  for (const controller of activeAIControllers) controller.abort();
+  activeAIControllers.clear();
   resetAISummary();
 }
 
@@ -1195,6 +1213,8 @@ function createAIButton(event, explanation, card, answerKey) {
       return;
     }
     controller = new AbortController();
+    activeAIControllers.add(controller);
+    const generation = aiAnswersGeneration;
     button.textContent = 'Anuluj';
     button.classList.add('ai-button--cancel');
     try {
@@ -1202,18 +1222,21 @@ function createAIButton(event, explanation, card, answerKey) {
         ...aiConfigFromForm(),
         signal: controller.signal,
       });
+      if (generation !== aiAnswersGeneration) return;
       aiAnswers.set(answerKey, answer);
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
       card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${currentMasker().mask(answer)}`));
       button.remove();
     } catch (err) {
+      if (generation !== aiAnswersGeneration) return;
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
       card.append(createElement('p', 'ai-error', `AI nie odpowiedziało: ${err.message}`));
       button.textContent = 'Wyjaśnij przez AI';
       button.classList.remove('ai-button--cancel');
     } finally {
+      activeAIControllers.delete(controller);
       controller = null;
     }
   });
@@ -1266,8 +1289,7 @@ function fillPrintReport() {
   const masker = currentMasker();
   for (const group of visibleGroups) {
     const explanation = explainEvent(group.items[0], uiLang);
-    const count = group.items.length > 1 ? ` ×${group.items.length}` : '';
-    container.append(createElement('h3', null, masker.mask(group.headline + count)));
+    container.append(createElement('h3', null, maskedHeadlineWithCount(group.headline, group.items.length, masker.mask)));
     container.append(createElement('p', null, masker.mask(explanation.detail)));
     if (explanation.facts.length) {
       container.append(createElement('p', 'print-facts', explanation.facts.map((f) => `${f.label}: ${masker.mask(f.value)}`).join(' · ')));
@@ -2209,5 +2231,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount };
 }
