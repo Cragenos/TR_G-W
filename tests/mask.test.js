@@ -94,3 +94,38 @@ test('mask: tokens, authorization headers and known key prefixes are hidden', ()
   assertEqual(masker.mask('Authorization: Basic dXNlcjpwYXNz'), 'Authorization: Basic [TOKEN-6]');
   assertEqual(createMasker({ ...MASKING_DEFAULTS, tokens: false }).mask('api_key=sk-test12345678'), 'api_key=sk-test12345678');
 });
+
+test('mask: emails are numbered consistently and case-insensitively', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('Kontakt anna@example.com'), 'Kontakt [E-MAIL-1]');
+  assertEqual(masker.mask('anna@example.com i bob@example.com'), '[E-MAIL-1] i [E-MAIL-2]');
+  assertEqual(masker.mask('ANNA@EXAMPLE.COM'), '[E-MAIL-1]');
+  assertEqual(createMasker({ ...MASKING_DEFAULTS, emails: false }).mask('anna@example.com'), 'anna@example.com');
+});
+
+test('mask: IPs are off by default and validate IPv4/IPv6 when enabled', () => {
+  assertEqual(createMasker(MASKING_DEFAULTS).mask('from 10.0.0.5'), 'from 10.0.0.5');
+  const masker = createMasker({ ...MASKING_DEFAULTS, ips: true });
+  assertEqual(masker.mask('from 10.0.0.5'), 'from [IP-1]');
+  assertEqual(masker.mask('from 10.0.0.5 and 10.0.0.6'), 'from [IP-1] and [IP-2]');
+  assertEqual(masker.mask('version 999.1.2.3 date 2026.12.06 time 12:34:56'), 'version 999.1.2.3 date 2026.12.06 time 12:34:56');
+  const ipv6 = createMasker({ ...MASKING_DEFAULTS, ips: true });
+  assertEqual(ipv6.mask('host fe80::1 and 2001:db8::1'), 'host [IP-1] and [IP-2]');
+  assertEqual(ipv6.mask('full 2001:0db8:0000:0000:0000:0000:0000:0001'), 'full [IP-3]');
+});
+
+test('mask: custom patterns take precedence over built-in categories', () => {
+  const masker = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: 'anna@example\\.com', label: 'KONTAKT' }],
+  });
+  assertEqual(masker.mask('anna@example.com'), '[KONTAKT-1]');
+});
+
+test('mask: default categories hide secrets and emails but leave IPs visible', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(
+    masker.mask('password=hunter2 for anna@example.com from 10.0.0.5'),
+    'password=[HASŁO-1] for [E-MAIL-1] from 10.0.0.5',
+  );
+});

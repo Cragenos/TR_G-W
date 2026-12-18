@@ -38,6 +38,37 @@ const SECRET_PEM_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]
 const SECRET_COOKIE_RE = /(["']?\b(?:set-cookie|cookie)\b["']?\s*[:=]\s*)([^\n]+)/gi;
 const SECRET_KV_RE = /(["']?\b(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*)(?:\[[^\]\n]+-\d+\]|"([^"\n]*)"|'([^'\n]*)'|([^\s,;&}\]]+))/gi;
 
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g;
+const IPV6_CANDIDATE_RE = /[0-9A-Fa-f:]{2,}/g;
+const IPV6_GROUP_RE = /^[0-9A-Fa-f]{1,4}$/;
+
+/**
+ * Validate an IPv6 candidate found by IPV6_CANDIDATE_RE.
+ * Accepts full 8-group addresses and shortened forms with a single "::".
+ * Rejects times (12:34:56), short hex words and malformed candidates.
+ * @param {string} candidate
+ * @returns {boolean}
+ */
+function isValidIPv6(candidate) {
+  if (typeof candidate !== 'string') return false;
+  const colonCount = (candidate.match(/:/g) || []).length;
+  if (colonCount < 2) return false;
+  const compressedParts = candidate.split('::');
+  if (compressedParts.length > 2) return false;
+  if (compressedParts.length === 2) {
+    const left = compressedParts[0] === '' ? [] : compressedParts[0].split(':');
+    const right = compressedParts[1] === '' ? [] : compressedParts[1].split(':');
+    if (!left.every((group) => IPV6_GROUP_RE.test(group))) return false;
+    if (!right.every((group) => IPV6_GROUP_RE.test(group))) return false;
+    const total = left.length + right.length;
+    return total >= 1 && total <= 7;
+  }
+  const groups = candidate.split(':');
+  if (groups.length !== 8) return false;
+  return groups.every((group) => IPV6_GROUP_RE.test(group));
+}
+
 /**
  * Normalize a custom pattern label: uppercase, no brackets, spaces to dashes, max 24 chars.
  * @param {*} label
@@ -243,6 +274,15 @@ function createMasker(settings, lang = 'pl') {
     return out;
   }
 
+  function maskIps(text) {
+    let out = text;
+    IPV4_RE.lastIndex = 0;
+    out = out.replace(IPV4_RE, (match) => tokenFor('ips', match));
+    IPV6_CANDIDATE_RE.lastIndex = 0;
+    out = out.replace(IPV6_CANDIDATE_RE, (match) => (isValidIPv6(match) ? tokenFor('ips', match) : match));
+    return out;
+  }
+
   function mask(text) {
     const input = text === null || text === undefined ? '' : String(text);
     if (!enabled || !input) return input;
@@ -253,6 +293,11 @@ function createMasker(settings, lang = 'pl') {
     }
     if (normalized.tokens) out = maskTokens(out);
     if (normalized.secrets) out = maskSecrets(out);
+    if (normalized.emails) {
+      EMAIL_RE.lastIndex = 0;
+      out = out.replace(EMAIL_RE, (match) => (match ? tokenFor('emails', match) : match));
+    }
+    if (normalized.ips) out = maskIps(out);
     return out;
   }
 
@@ -269,6 +314,7 @@ if (typeof module !== 'undefined' && module.exports) {
     MAX_MASK_LABEL_LENGTH,
     normalizeMaskLabel,
     isValidMaskingPattern,
+    isValidIPv6,
     sanitizeMaskingSettings,
     maskingSettingsKey,
     createMasker,
