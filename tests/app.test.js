@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: only important keeps warning and critical', () => {
@@ -531,6 +531,25 @@ test('markdown report masks headline, host, detail and raw line on request', () 
   assertMatch(md, /\[HASŁO-1\]/);
   assertMatch(md, /\[E-MAIL-1\]/);
   assertMatch(md, /Dane wrażliwe: zamaskowane/);
+});
+
+test('masking panel summary describes active categories', () => {
+  assertEqual(
+    maskingSummaryText({ ...MASKING_DEFAULTS }),
+    'Maskowanie danych wrażliwych (włączone: hasła, tokeny, e-maile)',
+  );
+  assertEqual(
+    maskingSummaryText({ ...MASKING_DEFAULTS, enabled: false }),
+    'Maskowanie danych wrażliwych (wyłączone)',
+  );
+  assertEqual(
+    maskingSummaryText({
+      ...MASKING_DEFAULTS,
+      ips: true,
+      customPatterns: [{ pattern: 'x', label: 'X' }],
+    }),
+    'Maskowanie danych wrażliwych (włączone: hasła, tokeny, e-maile, adresy IP, 1 wzorzec)',
+  );
 });
 
 test('isInsecureApiUrl warns only for plain http to non-local hosts', () => {

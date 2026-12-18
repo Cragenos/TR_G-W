@@ -412,7 +412,8 @@ button.primary:hover {
 
 /* --- ai ---------------------------------------------------------------- */
 
-#ai-settings {
+#ai-settings,
+#masking-settings {
   margin-top: 0.75rem;
   padding: 0.5rem 0.75rem;
   font-size: 0.9rem;
@@ -421,12 +422,14 @@ button.primary:hover {
   border-radius: 0.5rem;
 }
 
-#ai-settings summary {
+#ai-settings summary,
+#masking-settings summary {
   cursor: pointer;
   color: var(--text-muted);
 }
 
-.ai-settings-grid {
+.ai-settings-grid,
+.masking-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
@@ -434,10 +437,51 @@ button.primary:hover {
   align-items: center;
 }
 
-.ai-settings-grid label {
+.ai-settings-grid label,
+.masking-grid label {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+}
+
+.masking-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
+.masking-patterns h4 {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+}
+
+.masking-pattern-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+#masking-pattern,
+#masking-label {
+  min-width: 180px;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--input-text);
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.375rem;
+}
+
+#masking-pattern {
+  min-width: 260px;
+}
+
+#masking-add-pattern {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.85rem;
 }
 
 #ai-endpoint,
@@ -723,6 +767,7 @@ button.primary:hover {
 @media print {
   .app-header,
   .input-section,
+  #masking-settings,
   #ai-settings,
   #summary,
   #results,

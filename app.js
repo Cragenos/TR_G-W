@@ -12,6 +12,18 @@ const severityLabelsEn = (typeof module !== 'undefined' && module.exports)
   ? require('./rules.js').SEVERITY_LABELS_EN
   : SEVERITY_LABELS_EN;
 
+const maskApi = (typeof module !== 'undefined' && module.exports)
+  ? require('./mask.js')
+  : {
+      MASKING_DEFAULTS,
+      MASKING_SETTINGS_KEY,
+      MAX_CUSTOM_PATTERNS,
+      sanitizeMaskingSettings,
+      maskingSettingsKey,
+      isValidMaskingPattern,
+      createMasker,
+    };
+
 const CUSTOM_RULES_KEY = 'customRules';
 const RULES_EXPORT_FORMAT = 'log-translator-rules';
 const RULES_EXPORT_VERSION = 1;
@@ -1036,6 +1048,8 @@ let lastStatsLang = null;
 let unparsedState = { lines: null, rules: null, rendered: 0 };
 let rulesPanelKey = null;
 let chipsKey = null;
+let maskingSettings = null;
+let masker = null;
 let hiddenLargeText = null;
 let defaultInputPlaceholder = '';
 const headlineCache = new WeakMap();
@@ -1894,6 +1908,191 @@ async function fetchFromApi() {
   }
 }
 
+function loadMaskingSettings() {
+  try {
+    const raw = localStorage.getItem(maskApi.MASKING_SETTINGS_KEY);
+    return maskApi.sanitizeMaskingSettings(raw ? JSON.parse(raw) : null);
+  } catch (e) {
+    return maskApi.sanitizeMaskingSettings(null);
+  }
+}
+
+function saveMaskingSettings(settings) {
+  try {
+    localStorage.setItem(maskApi.MASKING_SETTINGS_KEY, JSON.stringify(maskApi.sanitizeMaskingSettings(settings)));
+  } catch (e) { /* storage may be blocked */ }
+}
+
+/**
+ * @param {*} settings
+ * @returns {string} summary shown in the masking panel header
+ */
+function maskingSummaryText(settings) {
+  const s = maskApi.sanitizeMaskingSettings(settings);
+  if (!s.enabled) return 'Maskowanie danych wrażliwych (wyłączone)';
+  const parts = [];
+  if (s.secrets) parts.push('hasła');
+  if (s.tokens) parts.push('tokeny');
+  if (s.emails) parts.push('e-maile');
+  if (s.ips) parts.push('adresy IP');
+  if (s.customPatterns.length) {
+    parts.push(`${s.customPatterns.length} ${pluralPL(s.customPatterns.length, 'wzorzec', 'wzorce', 'wzorców')}`);
+  }
+  if (!parts.length) return 'Maskowanie danych wrażliwych (włączone, brak kategorii)';
+  return `Maskowanie danych wrażliwych (włączone: ${parts.join(', ')})`;
+}
+
+function currentMasker() {
+  if (!maskingSettings) maskingSettings = loadMaskingSettings();
+  const key = `${maskApi.maskingSettingsKey(maskingSettings)}|${uiLang}`;
+  if (!masker || masker.key !== key) masker = maskApi.createMasker(maskingSettings, uiLang);
+  return masker;
+}
+
+function resetMasker() {
+  masker = null;
+}
+
+function setMaskingStatus(message, isError = false) {
+  const status = document.getElementById('masking-status');
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle('rules-status--error', isError);
+}
+
+const MASKING_CATEGORY_INPUTS = [
+  ['secrets', 'masking-secrets'],
+  ['tokens', 'masking-tokens'],
+  ['emails', 'masking-emails'],
+  ['ips', 'masking-ips'],
+];
+
+function renderMaskingPanel() {
+  if (!maskingSettings) maskingSettings = loadMaskingSettings();
+  const s = maskingSettings;
+  const enabledEl = document.getElementById('masking-enabled');
+  if (!enabledEl) return;
+  enabledEl.checked = s.enabled;
+  for (const [key, id] of MASKING_CATEGORY_INPUTS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.checked = s[key];
+    el.disabled = !s.enabled;
+  }
+  const summary = document.getElementById('masking-summary');
+  if (summary) summary.textContent = maskingSummaryText(s);
+
+  const list = document.getElementById('masking-patterns-list');
+  if (list) {
+    list.innerHTML = '';
+    if (!s.customPatterns.length) {
+      list.append(createElement('p', 'rules-empty', 'Brak własnych wzorców.'));
+    } else {
+      s.customPatterns.forEach((entry, index) => {
+        const chip = createElement('span', 'custom-rule-chip');
+        chip.append(createElement('b', null, entry.label || 'WŁASNE'));
+        chip.append(document.createTextNode(`: ${entry.pattern} `));
+        const remove = createElement('button', 'custom-rule-delete', '×');
+        remove.type = 'button';
+        remove.title = 'Usuń wzorzec';
+        remove.setAttribute('aria-label', 'Usuń wzorzec');
+        remove.disabled = !s.enabled;
+        remove.addEventListener('click', () => {
+          const next = {
+            ...maskingSettings,
+            customPatterns: maskingSettings.customPatterns.filter((_, i) => i !== index),
+          };
+          commitMaskingSettings(next, 'Usunięto wzorzec.');
+        });
+        chip.append(remove);
+        list.append(chip);
+      });
+    }
+  }
+
+  const patternInput = document.getElementById('masking-pattern');
+  const labelInput = document.getElementById('masking-label');
+  const addButton = document.getElementById('masking-add-pattern');
+  if (patternInput) patternInput.disabled = !s.enabled;
+  if (labelInput) labelInput.disabled = !s.enabled;
+  if (addButton) addButton.disabled = !s.enabled;
+
+  const note = document.getElementById('rules-mask-note');
+  if (note) note.hidden = !s.enabled;
+}
+
+function commitMaskingSettings(next, message) {
+  maskingSettings = maskApi.sanitizeMaskingSettings(next);
+  saveMaskingSettings(maskingSettings);
+  resetMasker();
+  invalidateAIResults();
+  renderMaskingPanel();
+  refresh();
+  setMaskingStatus(message || '');
+}
+
+function initMaskingPanel() {
+  maskingSettings = loadMaskingSettings();
+  const enabledEl = document.getElementById('masking-enabled');
+  if (!enabledEl) return;
+  enabledEl.addEventListener('change', () => {
+    commitMaskingSettings(
+      { ...maskingSettings, enabled: enabledEl.checked },
+      enabledEl.checked ? 'Włączono maskowanie.' : 'Wyłączono maskowanie.',
+    );
+  });
+  for (const [key, id] of MASKING_CATEGORY_INPUTS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener('change', () => {
+      commitMaskingSettings({ ...maskingSettings, [key]: el.checked }, 'Zapisano ustawienia.');
+    });
+  }
+
+  const patternInput = document.getElementById('masking-pattern');
+  const labelInput = document.getElementById('masking-label');
+  const addButton = document.getElementById('masking-add-pattern');
+  const addPattern = () => {
+    if (!maskingSettings.enabled) return;
+    const pattern = patternInput.value.trim();
+    const label = labelInput.value;
+    if (!pattern) {
+      setMaskingStatus('Podaj wzorzec (regex).', true);
+      return;
+    }
+    if (!maskApi.isValidMaskingPattern(pattern)) {
+      setMaskingStatus('Niepoprawny wzorzec - sprawdź wyrażenie regularne (maks. 200 znaków).', true);
+      return;
+    }
+    if (maskingSettings.customPatterns.some((p) => p.pattern.toLowerCase() === pattern.toLowerCase())) {
+      setMaskingStatus('Taki wzorzec już jest na liście.', true);
+      return;
+    }
+    if (maskingSettings.customPatterns.length >= maskApi.MAX_CUSTOM_PATTERNS) {
+      setMaskingStatus(`Limit to ${maskApi.MAX_CUSTOM_PATTERNS} własnych wzorców.`, true);
+      return;
+    }
+    const next = {
+      ...maskingSettings,
+      customPatterns: maskingSettings.customPatterns.concat([{ pattern, label }]),
+    };
+    patternInput.value = '';
+    labelInput.value = '';
+    commitMaskingSettings(next, 'Dodano wzorzec.');
+  };
+  if (addButton) addButton.addEventListener('click', addPattern);
+  for (const input of [patternInput, labelInput]) {
+    if (!input) continue;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addPattern();
+      }
+    });
+  }
+  renderMaskingPanel();
+}
+
 function init() {
   const textarea = document.getElementById('log-input');
   defaultInputPlaceholder = textarea.placeholder;
@@ -1983,6 +2182,7 @@ function init() {
     const file = e.dataTransfer.files[0];
     if (file) readFileIntoTextarea(file);
   });
+  initMaskingPanel();
   refresh();
 }
 
@@ -1991,5 +2191,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText };
 }
