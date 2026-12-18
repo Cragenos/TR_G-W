@@ -17,6 +17,27 @@ const MASK_LABELS = {
   en: { secrets: 'PASSWORD', tokens: 'TOKEN', emails: 'EMAIL', ips: 'IP', custom: 'CUSTOM' },
 };
 
+const PLACEHOLDER_RE = /^\[[^\]\n]+-\d+\]$/;
+
+const TOKEN_KV_RE = /(["']?\b(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|api[_-]?key|apikey|authorization|token)\b["']?\s*[:=]\s*)((?:Bearer|Basic)\s+)?(?:\[[^\]\n]+-\d+\]|"([^"\n]*)"|'([^'\n]*)'|([^\s,;&}\]]+))/gi;
+const BEARER_RE = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
+const BASIC_RE = /(\bBasic\s+)([A-Za-z0-9+/=]{8,})/gi;
+const JWT_RE = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g;
+const KNOWN_TOKEN_RES = [
+  /\bsk-[A-Za-z0-9_-]{8,}\b/g,
+  /\bghp_[A-Za-z0-9]{20,}\b/g,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bAIza[0-9A-Za-z_-]{35}\b/g,
+  /\bglpat-[A-Za-z0-9_-]{20,}\b/g,
+  /\bnpm_[A-Za-z0-9]{36}\b/g,
+];
+
+const SECRET_PEM_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
+const SECRET_COOKIE_RE = /(["']?\b(?:set-cookie|cookie)\b["']?\s*[:=]\s*)([^\n]+)/gi;
+const SECRET_KV_RE = /(["']?\b(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*)(?:\[[^\]\n]+-\d+\]|"([^"\n]*)"|'([^'\n]*)'|([^\s,;&}\]]+))/gi;
+
 /**
  * Normalize a custom pattern label: uppercase, no brackets, spaces to dashes, max 24 chars.
  * @param {*} label
@@ -160,6 +181,68 @@ function createMasker(settings, lang = 'pl') {
     label: entry.label || labels.custom,
   }));
 
+  const tokenPatterns = normalized.tokens
+    ? KNOWN_TOKEN_RES.concat([JWT_RE])
+    : [];
+
+  function maskQuotedKeyValues(text, regex, kind) {
+    regex.lastIndex = 0;
+    return text.replace(regex, (match, prefix, doubleQuoted, singleQuoted, bare) => {
+      const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
+      if (value === undefined || value === '') return match;
+      if (PLACEHOLDER_RE.test(value.trim())) return match;
+      const quote = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : '';
+      return `${prefix}${quote}${tokenFor(kind, value)}${quote}`;
+    });
+  }
+
+  function maskTokenKeyValues(text) {
+    TOKEN_KV_RE.lastIndex = 0;
+    return text.replace(TOKEN_KV_RE, (match, prefix, scheme, doubleQuoted, singleQuoted, bare) => {
+      const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
+      if (value === undefined || value === '') return match;
+      if (PLACEHOLDER_RE.test(value.trim())) return match;
+      const quote = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : '';
+      return `${prefix}${scheme || ''}${quote}${tokenFor('tokens', value)}${quote}`;
+    });
+  }
+
+  function maskSchemeValues(text, regex) {
+    regex.lastIndex = 0;
+    return text.replace(regex, (match, prefix, value) => {
+      if (!value || PLACEHOLDER_RE.test(value)) return match;
+      return `${prefix}${tokenFor('tokens', value)}`;
+    });
+  }
+
+  function maskCookies(text) {
+    SECRET_COOKIE_RE.lastIndex = 0;
+    return text.replace(SECRET_COOKIE_RE, (match, prefix, value) => {
+      if (!value || !value.trim() || PLACEHOLDER_RE.test(value.trim())) return match;
+      return `${prefix}${tokenFor('secrets', value)}`;
+    });
+  }
+
+  function maskTokens(text) {
+    let out = maskTokenKeyValues(text);
+    out = maskSchemeValues(out, BEARER_RE);
+    out = maskSchemeValues(out, BASIC_RE);
+    for (const regex of tokenPatterns) {
+      regex.lastIndex = 0;
+      out = out.replace(regex, (match) => (match ? tokenFor('tokens', match) : match));
+    }
+    return out;
+  }
+
+  function maskSecrets(text) {
+    let out = text;
+    SECRET_PEM_RE.lastIndex = 0;
+    out = out.replace(SECRET_PEM_RE, (match) => tokenFor('secrets', match));
+    out = maskCookies(out);
+    out = maskQuotedKeyValues(out, SECRET_KV_RE, 'secrets');
+    return out;
+  }
+
   function mask(text) {
     const input = text === null || text === undefined ? '' : String(text);
     if (!enabled || !input) return input;
@@ -168,6 +251,8 @@ function createMasker(settings, lang = 'pl') {
       regex.lastIndex = 0;
       out = out.replace(regex, (match) => (match ? customTokenFor(label, match) : match));
     }
+    if (normalized.tokens) out = maskTokens(out);
+    if (normalized.secrets) out = maskSecrets(out);
     return out;
   }
 

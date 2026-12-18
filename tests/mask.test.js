@@ -72,3 +72,25 @@ test('mask: custom patterns get numbered placeholders and stay consistent', () =
   const en = createMasker(settings, 'en');
   assertTrue(pl.key !== en.key);
 });
+
+test('mask: passwords are hidden with stable numbering', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('password=hunter2'), 'password=[HASŁO-1]');
+  assertEqual(masker.mask('{"password":"hunter2","user":"root"}'), '{"password":"[HASŁO-1]","user":"root"}');
+  assertEqual(masker.mask("passwd: 's3cret phrase'"), "passwd: '[HASŁO-2]'");
+  assertEqual(masker.mask('password=[HASŁO-1]'), 'password=[HASŁO-1]');
+  assertEqual(masker.mask('Cookie: session=abc; theme=dark'), 'Cookie: [HASŁO-3]');
+  assertEqual(createMasker({ ...MASKING_DEFAULTS, secrets: false }).mask('password=hunter2'), 'password=hunter2');
+});
+
+test('mask: tokens, authorization headers and known key prefixes are hidden', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('Authorization: Bearer abc12345'), 'Authorization: Bearer [TOKEN-1]');
+  assertEqual(masker.mask('api_key=sk-test12345678'), 'api_key=[TOKEN-2]');
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.signature123';
+  assertEqual(masker.mask(`token=${jwt}`), 'token=[TOKEN-3]');
+  assertEqual(masker.mask('sent Bearer abcdefgh123'), 'sent Bearer [TOKEN-4]');
+  assertMatch(masker.mask('ghp_1234567890abcdefghij'), /^\[TOKEN-\d+\]$/);
+  assertEqual(masker.mask('Authorization: Basic dXNlcjpwYXNz'), 'Authorization: Basic [TOKEN-6]');
+  assertEqual(createMasker({ ...MASKING_DEFAULTS, tokens: false }).mask('api_key=sk-test12345678'), 'api_key=sk-test12345678');
+});
