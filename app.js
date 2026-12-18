@@ -1147,7 +1147,7 @@ function renderGroupCard(group) {
 }
 
 function aiAnswerKey(event) {
-  return `${uiLang}\n${event.raw}`;
+  return `${uiLang}\n${currentMasker().key}\n${event.raw}`;
 }
 
 function invalidateAIResults() {
@@ -1182,6 +1182,7 @@ function aiConfigFromForm() {
     model: document.getElementById('ai-model').value.trim(),
     apiKey: document.getElementById('ai-key').value || undefined,
     lang: uiLang,
+    maskText: currentMasker().mask,
   };
 }
 
@@ -1204,7 +1205,7 @@ function createAIButton(event, explanation, card, answerKey) {
       aiAnswers.set(answerKey, answer);
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
-      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${answer}`));
+      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${currentMasker().mask(answer)}`));
       button.remove();
     } catch (err) {
       const oldError = card.querySelector('.ai-error');
@@ -1833,7 +1834,9 @@ function initAISummary() {
   const button = document.getElementById('ai-summary-btn');
   button.addEventListener('click', async () => {
     if (!visibleGroups.length) return;
-    const confirmed = window.confirm('To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. Kontynuować?');
+    const masker = currentMasker();
+    const maskingNote = masker.enabled ? 'Dane wrażliwe są maskowane przed wysłaniem.' : 'Dane nie są maskowane.';
+    const confirmed = window.confirm(`To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. ${maskingNote} Kontynuować?`);
     if (!confirmed) return;
     const result = document.getElementById('ai-summary-result');
     const requestId = ++summaryRequestId;
@@ -1842,7 +1845,7 @@ function initAISummary() {
     result.classList.remove('ai-error');
     try {
       const answer = await summarizeWithAI(visibleGroups, aiConfigFromForm());
-      if (requestId === summaryRequestId) result.textContent = answer;
+      if (requestId === summaryRequestId) result.textContent = currentMasker().mask(answer);
     } catch (err) {
       if (requestId === summaryRequestId) {
         result.textContent = `AI nie odpowiedziało: ${err.message}`;
