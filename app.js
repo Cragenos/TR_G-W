@@ -544,13 +544,17 @@ function detectIncidents(events) {
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
  * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
+ * @param {{maskText?: (text: string) => string, masked?: boolean}} [options]
  * @returns {string}
  */
-function buildMarkdownReport(groups, explain) {
+function buildMarkdownReport(groups, explain, options = {}) {
+  const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
+  const mask = (value) => maskText(String(value ?? ''));
   const lines = [];
   lines.push('# Raport z analizy logów');
   lines.push('');
   lines.push(`Wygenerowano: ${new Date().toLocaleString('pl-PL')}`);
+  if (options.masked === true) lines.push('Dane wrażliwe: zamaskowane (placeholdery, np. [IP-1]).');
   const totalEvents = groups.reduce((sum, g) => sum + g.items.length, 0);
   lines.push(`Zdarzeń: ${totalEvents}, pogrupowanych kart: ${groups.length}`);
   lines.push('');
@@ -561,14 +565,15 @@ function buildMarkdownReport(groups, explain) {
     lines.push('');
     for (const group of inSeverity) {
       const explanation = explain(group.items[0]);
-      lines.push(`### ${group.headline}${group.items.length > 1 ? ` ×${group.items.length}` : ''}`);
-      lines.push(`- Host: ${group.host ?? '-'}`);
+      lines.push(`### ${mask(group.headline)}${group.items.length > 1 ? ` ×${group.items.length}` : ''}`);
+      const host = group.host === null || group.host === undefined ? '-' : mask(group.host);
+      lines.push(`- Host: ${host}`);
       lines.push(`- Pewność: ${CONFIDENCE_LABELS[explanation.confidence] ?? explanation.confidence}`);
       lines.push('');
-      lines.push(explanation.detail);
+      lines.push(mask(explanation.detail));
       lines.push('');
       lines.push('```');
-      lines.push(String(group.items[0].raw).split('\n')[0].slice(0, 500));
+      lines.push(mask(group.items[0].raw).split('\n')[0].slice(0, 500));
       lines.push('```');
       lines.push('');
     }

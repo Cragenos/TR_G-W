@@ -2,6 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS } = require('../app.js');
+const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -506,6 +507,30 @@ test('markdown report contains severity sections, headlines and counts', () => {
   assertMatch(md, /### Nieudana próba logowania ×2/);
   assertMatch(md, /RAW-1/);
   assertTrue(!md.includes('RAW-3') || md.indexOf('RAW-3') > md.indexOf('RAW-1'));
+});
+
+test('markdown report masks headline, host, detail and raw line on request', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  const groups = [{
+    key: 'k1',
+    headline: 'Login anna@example.com',
+    severity: 'critical',
+    host: 'anna@example.com',
+    items: [makeEvent({ raw: 'password=hunter2 from anna@example.com' })],
+  }];
+  const explain = () => ({
+    headline: 'x',
+    detail: 'Kontakt anna@example.com',
+    confidence: 'certain',
+    severity: 'critical',
+    facts: [],
+  });
+  const md = buildMarkdownReport(groups, explain, { maskText: masker.mask, masked: true });
+  assertTrue(!md.includes('hunter2'));
+  assertTrue(!md.includes('anna@example.com'));
+  assertMatch(md, /\[HASŁO-1\]/);
+  assertMatch(md, /\[E-MAIL-1\]/);
+  assertMatch(md, /Dane wrażliwe: zamaskowane/);
 });
 
 test('isInsecureApiUrl warns only for plain http to non-local hosts', () => {
