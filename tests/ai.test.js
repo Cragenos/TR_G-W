@@ -2,6 +2,7 @@ const { test, assertEqual, assertTrue, assertMatch } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
 const { explainEvent } = require('../explain.js');
 const { explainWithAI, buildAIMessages, summarizeWithAI, buildSummaryMessages, buildProviderRequest } = require('../ai.js');
+const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('ai: posts single log line to OpenAI-compatible endpoint', async () => {
   let captured = null;
@@ -160,4 +161,51 @@ test('ai: english language switches the prompt and summary language', async () =
   const summary = buildSummaryMessages([{ headline: 'H1', host: 'A', items: [ev] }], 'en');
   assertMatch(summary[0].content, /Answer in English/);
   assertMatch(summary[1].content, /Grouped events/);
+});
+
+test('ai: maskText hides secrets and emails in a single-event prompt', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  const ev = makeEvent({ raw: 'password=hunter2 from anna@example.com' });
+  const explanation = {
+    headline: 'Kontakt anna@example.com',
+    detail: '',
+    confidence: 'certain',
+    severity: 'info',
+    facts: [{ label: 'E-mail', value: 'anna@example.com' }],
+  };
+  const text = buildAIMessages(ev, explanation, 'pl', masker.mask).map((m) => m.content).join('\n');
+  assertTrue(!text.includes('hunter2'));
+  assertTrue(!text.includes('anna@example.com'));
+  assertMatch(text, /\[HASŁO-1\]/);
+  assertMatch(text, /\[E-MAIL-1\]/);
+});
+
+test('ai: summary masks the raw line before truncating it', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  const raw = `password=hunter2 ${'x'.repeat(278)}anna@example.com`;
+  const groups = [{ headline: 'Login anna@example.com', host: '10.0.0.5', items: [makeEvent({ raw })] }];
+  const text = buildSummaryMessages(groups, 'pl', masker.mask).map((m) => m.content).join('\n');
+  assertTrue(!text.includes('hunter2'));
+  assertTrue(!text.includes('anna@'));
+  assertMatch(text, /\[HASŁO-1\]/);
+});
+
+test('ai: explainWithAI and summarizeWithAI pass config.maskText', async () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+  };
+  const ev = makeEvent({ raw: 'password=hunter2' });
+  await explainWithAI(ev, { headline: 'x', detail: '', confidence: 'certain', severity: 'info', facts: [] }, {
+    endpoint: 'http://x/v1', model: 'm', maskText: masker.mask,
+  }, fakeFetch);
+  assertTrue(!JSON.stringify(captured).includes('hunter2'));
+  assertMatch(JSON.stringify(captured), /\[HASŁO-1\]/);
+
+  await summarizeWithAI([{ headline: 'H', host: 'A', items: [makeEvent({ raw: 'password=hunter2' })] }], {
+    endpoint: 'http://x/v1', model: 'm', maskText: masker.mask,
+  }, fakeFetch);
+  assertTrue(!JSON.stringify(captured).includes('hunter2'));
 });
