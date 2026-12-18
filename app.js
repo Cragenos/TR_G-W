@@ -1044,8 +1044,9 @@ let searchDebounceTimer = null;
 let viewCache = null;
 let analysisCache = null;
 let lastRenderedAnalysis = null;
-let lastStatsLang = null;
-let unparsedState = { lines: null, rules: null, rendered: 0 };
+let lastStatsKey = null;
+let lastRenderedMaskingKey = null;
+let unparsedState = { lines: null, rules: null, maskingKey: null, rendered: 0 };
 let rulesPanelKey = null;
 let chipsKey = null;
 let maskingSettings = null;
@@ -1091,22 +1092,24 @@ function renderGroupCard(group) {
   const explanation = explainEvent(first, uiLang);
   const labels = uiLang === 'en' ? severityLabelsEn : severityLabels;
   const confidenceLabels = uiLang === 'en' ? CONFIDENCE_LABELS_EN : CONFIDENCE_LABELS;
+  const masker = currentMasker();
+  const mask = (value) => masker.mask(String(value ?? ''));
   const card = createElement('article', `event-card severity--${group.severity}`);
 
   const top = createElement('div', 'event-card__top');
   top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, labels[group.severity]));
-  top.append(createElement('h3', 'event-headline', group.headline));
+  top.append(createElement('h3', 'event-headline', mask(group.headline)));
   if (group.items.length > 1) top.append(createElement('span', 'group-count', `×${group.items.length}`));
   top.append(createElement('span', `confidence confidence--${explanation.confidence}`, confidenceLabels[explanation.confidence]));
   card.append(top);
 
-  card.append(createElement('p', 'event-detail', explanation.detail));
+  card.append(createElement('p', 'event-detail', mask(explanation.detail)));
 
   if (explanation.facts.length) {
     const facts = createElement('div', 'event-facts');
     for (const fact of explanation.facts) {
       const span = createElement('span', 'fact');
-      span.append(createElement('b', null, `${fact.label}: `), document.createTextNode(fact.value));
+      span.append(createElement('b', null, `${fact.label}: `), document.createTextNode(mask(fact.value)));
       facts.append(span);
     }
     card.append(facts);
@@ -1115,7 +1118,7 @@ function renderGroupCard(group) {
   const details = createElement('details', 'event-raw');
   details.append(createElement('summary', null, group.items.length > 1 ? `Pokaż ${group.items.length} szczegółów` : 'Pokaż szczegóły'));
   const shown = group.items.slice(0, 50);
-  for (const item of shown) details.append(createElement('pre', null, item.raw));
+  for (const item of shown) details.append(createElement('pre', null, mask(item.raw)));
   if (group.items.length > shown.length) {
     details.append(createElement('p', 'group-more', `… i ${group.items.length - shown.length} więcej`));
   }
@@ -1123,7 +1126,7 @@ function renderGroupCard(group) {
   if (extraKeys.length) {
     const list = createElement('ul', 'event-extra');
     for (const key of extraKeys) {
-      list.append(createElement('li', null, `${key}: ${first.extra[key]}`));
+      list.append(createElement('li', null, `${key}: ${mask(first.extra[key])}`));
     }
     details.append(list);
   }
@@ -1134,7 +1137,7 @@ function renderGroupCard(group) {
     const answerKey = aiAnswerKey(first);
     const stored = aiAnswers.get(answerKey);
     if (stored) {
-      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${stored}`));
+      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${masker.mask(stored)}`));
     } else {
       card.append(createAIButton(first, explanation, card, answerKey));
     }
@@ -1243,7 +1246,8 @@ function renderResults(groups) {
 
 function exportMarkdown() {
   if (!visibleGroups.length) return;
-  const md = buildMarkdownReport(visibleGroups, explainEvent);
+  const masker = currentMasker();
+  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled });
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -1258,12 +1262,14 @@ function exportMarkdown() {
 function fillPrintReport() {
   const container = document.getElementById('print-report');
   container.innerHTML = '';
+  const masker = currentMasker();
   for (const group of visibleGroups) {
     const explanation = explainEvent(group.items[0], uiLang);
-    container.append(createElement('h3', null, group.headline + (group.items.length > 1 ? ` ×${group.items.length}` : '')));
-    container.append(createElement('p', null, explanation.detail));
+    const count = group.items.length > 1 ? ` ×${group.items.length}` : '';
+    container.append(createElement('h3', null, masker.mask(group.headline + count)));
+    container.append(createElement('p', null, masker.mask(explanation.detail)));
     if (explanation.facts.length) {
-      container.append(createElement('p', 'print-facts', explanation.facts.map((f) => `${f.label}: ${f.value}`).join(' · ')));
+      container.append(createElement('p', 'print-facts', explanation.facts.map((f) => `${f.label}: ${masker.mask(f.value)}`).join(' · ')));
     }
   }
 }
@@ -1364,7 +1370,8 @@ function toggleIn(list, value) {
 function renderChips(analysis) {
   const container = document.getElementById('chips');
   if (!container) return;
-  const key = `${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
+  const masker = currentMasker();
+  const key = `${masker.key}\u0001${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
   if (chipsKey === key && container.children.length) {
     // Same set of chips - only refresh the active highlight instead of rebuilding the DOM.
     const children = container.children;
@@ -1392,7 +1399,7 @@ function renderChips(analysis) {
     addChip(severityLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
   }
   for (const host of analysis.chipHosts) {
-    addChip(host, filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
+    addChip(masker.mask(host), filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
   }
   for (const src of analysis.chipSources) {
     addChip(src, filterState.sources.includes(src), () => toggleIn(filterState.sources, src));
@@ -1416,11 +1423,12 @@ function appendUnparsedBatch(lines, rules) {
   const list = document.getElementById('unparsed-list');
   const oldMore = document.getElementById('unparsed-more-btn');
   if (oldMore) oldMore.remove();
+  const masker = currentMasker();
   const end = Math.min(lines.length, unparsedState.rendered + UNPARSED_BATCH);
   for (let idx = unparsedState.rendered; idx < end; idx++) {
     const line = lines[idx];
     const item = createElement('li', 'unparsed-item');
-    item.append(createElement('pre', 'unparsed-raw', line));
+    item.append(createElement('pre', 'unparsed-raw', masker.mask(line)));
     const form = createElement('div', 'unparsed-form');
     const input = document.createElement('input');
     input.type = 'text';
@@ -1452,11 +1460,12 @@ function renderUnparsedSection(lines, rules) {
   const section = document.getElementById('unparsed-section');
   const list = document.getElementById('unparsed-list');
   section.hidden = lines.length === 0;
-  if (unparsedState.lines !== lines || unparsedState.rules !== rules) {
+  const maskingKey = currentMasker().key;
+  if (unparsedState.lines !== lines || unparsedState.rules !== rules || unparsedState.maskingKey !== maskingKey) {
     const oldMore = document.getElementById('unparsed-more-btn');
     if (oldMore) oldMore.remove();
     list.innerHTML = '';
-    unparsedState = { lines, rules, rendered: 0 };
+    unparsedState = { lines, rules, maskingKey, rendered: 0 };
     if (lines.length) {
       document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
       appendUnparsedBatch(lines, rules);
@@ -1647,13 +1656,14 @@ function renderStats(analysis) {
   }
 
   const maxHost = hosts.length ? hosts[0].count : 1;
+  const masker = currentMasker();
   for (const { host, count } of hosts) {
     const row = createElement('div', 'host-row');
     const barWrap = createElement('div', 'host-bar-wrap');
     const bar = createElement('div', 'host-bar');
     bar.style.width = `${Math.round((count / maxHost) * 100)}%`;
     barWrap.append(bar);
-    row.append(createElement('span', 'host-name', host), barWrap, createElement('span', 'host-count', String(count)));
+    row.append(createElement('span', 'host-name', masker.mask(host)), barWrap, createElement('span', 'host-count', String(count)));
     hostChart.append(row);
   }
 }
@@ -1667,10 +1677,11 @@ function renderIncidents(incidents) {
     return;
   }
   section.hidden = false;
+  const masker = currentMasker();
   for (const inc of incidents) {
     const item = createElement('div', `incident incident--${inc.severity}`);
-    item.append(createElement('b', null, inc.headline));
-    item.append(document.createTextNode(` ${inc.detail}`));
+    item.append(createElement('b', null, masker.mask(inc.headline)));
+    item.append(document.createTextNode(` ${masker.mask(inc.detail)}`));
     section.append(item);
   }
 }
@@ -1704,6 +1715,7 @@ function refresh() {
   }
   const view = currentView();
   const analysis = getAnalysis(view);
+  const maskKey = currentMasker().key;
   const onlyImportantEl = document.getElementById('only-important');
   const queryEl = document.getElementById('query');
   const aiEnabledEl = document.getElementById('ai-enabled');
@@ -1722,15 +1734,16 @@ function refresh() {
   const sorted = sortEvents(filtered, filterState.sort);
   renderResults(groupEvents(sorted, (ev) => ({ headline: headlineFor(ev) })));
   // Whole-file analysis only changes when the loaded log or rules change - skip DOM work on filter edits.
-  if (analysis !== lastRenderedAnalysis) {
+  if (analysis !== lastRenderedAnalysis || maskKey !== lastRenderedMaskingKey) {
     renderIncidents(analysis.incidents);
     renderUnparsedSection(view.remainingUnparsed, view.rules);
     lastRenderedAnalysis = analysis;
-    lastStatsLang = null;
+    lastRenderedMaskingKey = maskKey;
+    lastStatsKey = null;
   }
-  if (uiLang !== lastStatsLang) {
+  if (maskKey !== lastStatsKey) {
     renderStats(analysis);
-    lastStatsLang = uiLang;
+    lastStatsKey = maskKey;
   }
   // The rules panel depends only on saved rules and the inline editor state - keep typed edits
   // in the editor intact when the search box triggers a refresh.
@@ -1759,6 +1772,7 @@ function translateInput() {
   if (text !== lastTranslatedText) {
     lastTranslatedText = text;
     invalidateAIResults();
+    resetMasker();
   }
   refresh();
 }
@@ -2166,6 +2180,7 @@ function init() {
     unparsedLines = [];
     lastTranslatedText = '';
     invalidateAIResults();
+    resetMasker();
     resetFilters();
     document.getElementById('file-status').textContent = '';
     document.getElementById('api-status').textContent = '';
