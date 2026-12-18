@@ -156,6 +156,37 @@ test('mask: custom pattern inside an email does not expose the rest of the addre
   assertEqual(masker.mask('Kontakt anna@example.com'), 'Kontakt [E-MAIL-1]');
 });
 
+test('mask: emails with dotted local parts are masked entirely', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('first.last@example.com'), '[E-MAIL-1]');
+  assertEqual(masker.mask('a.b@c.pl'), '[E-MAIL-2]');
+  assertEqual(masker.mask('anna.smith+tag@sub.example.co.uk'), '[E-MAIL-3]');
+  assertEqual(masker.mask('.anna@example.com'), '[E-MAIL-4]');
+  const overlapping = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: '\\bexample\\b', label: 'DOM' }],
+  });
+  assertEqual(overlapping.mask('Kontakt first.last@example.com'), 'Kontakt [E-MAIL-1]');
+  assertEqual(overlapping.mask('Kontakt anna.smith+tag@sub.example.co.uk'), 'Kontakt [E-MAIL-2]');
+});
+
+test('mask: unquoted KV values with closing bracket runs stay wholly masked', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('password=abc]]def'), 'password=[HASŁO-1]');
+  assertEqual(masker.mask('password=]]abc'), 'password=[HASŁO-2]');
+  assertEqual(masker.mask('password=abc}}def'), 'password=[HASŁO-3]');
+  assertEqual(masker.mask('password=abc}}'), 'password=[HASŁO-4]}}');
+  assertEqual(masker.mask('token=abc}}def'), 'token=[TOKEN-1]');
+});
+
+test('mask: unterminated quoted secrets consume the rest of the line', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  assertEqual(masker.mask('{"password":"my secret'), '{"password":"[HASŁO-1]');
+  assertEqual(masker.mask("password='top secret stuff"), "password='[HASŁO-2]");
+  assertEqual(masker.mask('token="abc def ghi'), 'token="[TOKEN-1]');
+  assertEqual(masker.mask("secret='it''s still hidden"), "secret='[HASŁO-3]");
+});
+
 test('mask: compound key names ending with sensitive words are masked', () => {
   const masker = createMasker(MASKING_DEFAULTS);
   assertEqual(masker.mask('db_password=abc123'), 'db_password=[HASŁO-1]');
@@ -163,6 +194,9 @@ test('mask: compound key names ending with sensitive words are masked', () => {
   assertEqual(masker.mask('secret_key=sec789'), 'secret_key=[HASŁO-2]');
   assertEqual(masker.mask('my_token=tok000'), 'my_token=[TOKEN-2]');
   assertEqual(masker.mask('x-api-key: xyz111'), 'x-api-key: [TOKEN-3]');
+  assertEqual(masker.mask('userPassword=camel1'), 'userPassword=[HASŁO-3]');
+  assertEqual(masker.mask('dbPassword=camel2'), 'dbPassword=[HASŁO-4]');
+  assertEqual(masker.mask('myToken=camel3'), 'myToken=[TOKEN-4]');
 });
 
 test('mask: IPv6 handles embedded IPv4, brackets and zones', () => {

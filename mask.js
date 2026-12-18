@@ -22,13 +22,16 @@ const PLACEHOLDER_GLOBAL_RE = /\[[^\]\n]+-\d+\]/g;
 const PLACEHOLDER_ATOM_SRC = String.raw`\[[^\]\n]+-\d+\]`;
 
 const DELIMITERLESS_CHAR_SRC = String.raw`[^\s,;&}\]]`;
-const BARE_VALUE_SRC = `(?:${PLACEHOLDER_ATOM_SRC}|${DELIMITERLESS_CHAR_SRC}|\\](?=${DELIMITERLESS_CHAR_SRC})|\\}(?=${DELIMITERLESS_CHAR_SRC}))`;
-const DOUBLE_QUOTED_VALUE_SRC = String.raw`"((?:\\.|""|[^"\\\n])*)"`;
-const SINGLE_QUOTED_VALUE_SRC = String.raw`'((?:\\.|''|[^'\\\n])*)'`;
+const CLOSING_RUN_SRC = `[\\]}]+(?=${DELIMITERLESS_CHAR_SRC})`;
+const BARE_VALUE_SRC = `(?:${PLACEHOLDER_ATOM_SRC}|${DELIMITERLESS_CHAR_SRC}|${CLOSING_RUN_SRC})`;
+const DOUBLE_QUOTED_VALUE_SRC = String.raw`"((?:\\.|""|[^"\\\n])*)"(?!")`;
+const SINGLE_QUOTED_VALUE_SRC = String.raw`'((?:\\.|''|[^'\\\n])*)'(?!')`;
+const UNCLOSED_DOUBLE_QUOTED_SRC = String.raw`"((?:\\.|""|[^"\\\n])*)`;
+const UNCLOSED_SINGLE_QUOTED_SRC = String.raw`'((?:\\.|''|[^'\\\n])*)`;
 const BARE_VALUE_CAPTURE_SRC = `(${BARE_VALUE_SRC}+)`;
-const VALUE_ALTERNATIVES_SRC = `(?:${DOUBLE_QUOTED_VALUE_SRC}|${SINGLE_QUOTED_VALUE_SRC}|${BARE_VALUE_CAPTURE_SRC})`;
+const VALUE_ALTERNATIVES_SRC = `(?:${DOUBLE_QUOTED_VALUE_SRC}|${SINGLE_QUOTED_VALUE_SRC}|${UNCLOSED_DOUBLE_QUOTED_SRC}|${UNCLOSED_SINGLE_QUOTED_SRC}|${BARE_VALUE_CAPTURE_SRC})`;
 
-const TOKEN_KEY_SRC = String.raw`["']?(?<![A-Za-z0-9])(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|api[_-]?key|apikey|authorization|token)\b["']?\s*[:=]\s*`;
+const TOKEN_KEY_SRC = String.raw`["']?[A-Za-z0-9_-]*(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|api[_-]?key|apikey|authorization|token)\b["']?\s*[:=]\s*`;
 const TOKEN_KV_RE = new RegExp(`(${TOKEN_KEY_SRC})((?:Bearer|Basic)\\s+)?${VALUE_ALTERNATIVES_SRC}`, 'gi');
 const BEARER_RE = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
 const BASIC_RE = /(\bBasic\s+)([A-Za-z0-9+/=]{8,})/gi;
@@ -46,10 +49,10 @@ const KNOWN_TOKEN_RES = [
 
 const SECRET_PEM_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
 const SECRET_COOKIE_RE = /(["']?\b(?:set-cookie|cookie)\b["']?\s*[:=]\s*)([^\n]+)/gi;
-const SECRET_KEY_SRC = String.raw`["']?(?<![A-Za-z0-9])(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret(?:[_-]?key)?|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*`;
+const SECRET_KEY_SRC = String.raw`["']?[A-Za-z0-9_-]*(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret(?:[_-]?key)?|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*`;
 const SECRET_KV_RE = new RegExp(`(${SECRET_KEY_SRC})${VALUE_ALTERNATIVES_SRC}`, 'gi');
 
-const EMAIL_LOCAL_SRC = `(?:[A-Za-z0-9_%+-]|${PLACEHOLDER_ATOM_SRC})+`;
+const EMAIL_LOCAL_SRC = `(?:[A-Za-z0-9._%+-]|${PLACEHOLDER_ATOM_SRC})+`;
 const EMAIL_LABEL_SRC = `(?:[A-Za-z0-9-]|${PLACEHOLDER_ATOM_SRC})+`;
 const EMAIL_TLD_SRC = `(?:[A-Za-z]{2,}|${PLACEHOLDER_ATOM_SRC})`;
 const EMAIL_RE = new RegExp(
@@ -295,11 +298,18 @@ function createMasker(settings, lang = 'pl') {
         }
         let pos = m.index + m[1].length;
         if (groupOffset === 3 && m[2] !== undefined) pos += m[2].length;
-        const doubleQuoted = m[groupOffset];
-        const singleQuoted = m[groupOffset + 1];
-        const bare = m[groupOffset + 2];
-        const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
-        const quoted = doubleQuoted !== undefined || singleQuoted !== undefined;
+        const closedDouble = m[groupOffset];
+        const closedSingle = m[groupOffset + 1];
+        const unclosedDouble = m[groupOffset + 2];
+        const unclosedSingle = m[groupOffset + 3];
+        const bare = m[groupOffset + 4];
+        const value = closedDouble !== undefined ? closedDouble
+          : closedSingle !== undefined ? closedSingle
+          : unclosedDouble !== undefined ? unclosedDouble
+          : unclosedSingle !== undefined ? unclosedSingle
+          : bare;
+        const quoted = closedDouble !== undefined || closedSingle !== undefined
+          || unclosedDouble !== undefined || unclosedSingle !== undefined;
         const innerStart = pos + (quoted ? 1 : 0);
         add(m.index, m.index + m[0].length, innerStart, innerStart + (value !== undefined ? value.length : 0));
       }
@@ -386,24 +396,38 @@ function createMasker(settings, lang = 'pl') {
     return replaceOutsideSpans(text, regex, replacer, (start, end, s, e) => start > s && start < e);
   }
 
+  function readKeyValue(closedDouble, closedSingle, unclosedDouble, unclosedSingle, bare) {
+    if (closedDouble !== undefined) return { value: closedDouble, quote: '"', closed: true };
+    if (closedSingle !== undefined) return { value: closedSingle, quote: "'", closed: true };
+    if (unclosedDouble !== undefined) return { value: unclosedDouble, quote: '"', closed: false };
+    if (unclosedSingle !== undefined) return { value: unclosedSingle, quote: "'", closed: false };
+    return { value: bare, quote: '', closed: true };
+  }
+
   function maskQuotedKeyValues(text, regex, kind) {
-    return replaceStartingInsideSpans(text, regex, (match, prefix, doubleQuoted, singleQuoted, bare) => {
-      const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
-      if (value === undefined || value === '') return match;
-      if (PLACEHOLDER_RE.test(value.trim())) return match;
-      const quote = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : '';
-      return `${prefix}${quote}${tokenFor(kind, value)}${quote}`;
-    });
+    return replaceStartingInsideSpans(
+      text,
+      regex,
+      (match, prefix, closedDouble, closedSingle, unclosedDouble, unclosedSingle, bare) => {
+        const { value, quote, closed } = readKeyValue(closedDouble, closedSingle, unclosedDouble, unclosedSingle, bare);
+        if (value === undefined || value === '') return match;
+        if (PLACEHOLDER_RE.test(value.trim())) return match;
+        return `${prefix}${quote}${tokenFor(kind, value)}${closed ? quote : ''}`;
+      },
+    );
   }
 
   function maskTokenKeyValues(text) {
-    return replaceStartingInsideSpans(text, TOKEN_KV_RE, (match, prefix, scheme, doubleQuoted, singleQuoted, bare) => {
-      const value = doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare;
-      if (value === undefined || value === '') return match;
-      if (PLACEHOLDER_RE.test(value.trim())) return match;
-      const quote = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : '';
-      return `${prefix}${scheme || ''}${quote}${tokenFor('tokens', value)}${quote}`;
-    });
+    return replaceStartingInsideSpans(
+      text,
+      TOKEN_KV_RE,
+      (match, prefix, scheme, closedDouble, closedSingle, unclosedDouble, unclosedSingle, bare) => {
+        const { value, quote, closed } = readKeyValue(closedDouble, closedSingle, unclosedDouble, unclosedSingle, bare);
+        if (value === undefined || value === '') return match;
+        if (PLACEHOLDER_RE.test(value.trim())) return match;
+        return `${prefix}${scheme || ''}${quote}${tokenFor('tokens', value)}${closed ? quote : ''}`;
+      },
+    );
   }
 
   function maskSchemeValues(text, regex) {
