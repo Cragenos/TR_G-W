@@ -95,9 +95,18 @@
     <div id="print-report"></div>
     <section id="unparsed-section" hidden>
       <h2 id="unparsed-title">Nierozpoznane linie (0)</h2>
-      <div id="custom-rules-list" class="custom-rules-list"></div>
       <ul id="unparsed-list"></ul>
     </section>
+    <details id="rules-panel" class="rules-panel">
+      <summary id="rules-summary">Własne reguły wyjaśnień (0)</summary>
+      <p class="rules-hint">Reguła zamienia nierozpoznaną linię w czytelne wyjaśnienie, gdy w linii logu pojawi się podany tekst. Reguły zapisują się w tej przeglądarce - zrób eksport, żeby ich nie stracić.</p>
+      <div id="custom-rules-list" class="custom-rules-list"></div>
+      <div class="rules-actions">
+        <button id="export-rules-btn" type="button">Eksportuj reguły</button>
+        <label class="file-button">Importuj reguły<input type="file" id="import-rules-input" accept=".json,application/json" hidden></label>
+        <span id="rules-status" class="rules-status"></span>
+      </div>
+    </details>
   </main>
   <script src="rules.js"></script>
   <script src="parser.js"></script>

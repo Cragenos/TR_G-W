@@ -59,6 +59,23 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 - Jeśli nie ufasz endpointowi, nie wysyłaj do niego logów z danymi
   wrażliwymi (adresy IP, nazwy użytkowników, hasła w treści).
 
+## Własne reguły wyjaśnień
+
+- Gdy linia logu nie da się sparsować (np. uszkodzony JSON), trafia do
+  sekcji "Nierozpoznane linie". Wpisz tam, co ta linia znaczy po ludzku,
+  i kliknij "Zapisz regułę" - od tej chwili pasujące linie dostają Twoje
+  wyjaśnienie.
+- Panel **Własne reguły wyjaśnień** (na dole strony) pokazuje zapisane reguły
+  i pozwala je edytować ("Edytuj"), usuwać ("×"), a także **eksportować** do
+  pliku `reguly-wyjasnien.json` oraz **importować** z powrotem.
+- Import scala reguły z istniejącymi: ta sama treść dopasowania (bez względu
+  na wielkość liter) aktualizuje wyjaśnienie, nowe reguły są dodawane.
+- Reguły zapisują się w pamięci przeglądarki (`localStorage`). Zrób eksport,
+  jeśli czyścisz dane przeglądarki albo chcesz przenieść reguły na inny komputer.
+- Format pliku to JSON:
+  `{ "format": "log-translator-rules", "version": 1, "rules": [{ "match": "tekst w logu", "headline": "wyjaśnienie" }] }`
+  (import akceptuje też samą tablicę reguł).
+
 ## Testy
 
 ```

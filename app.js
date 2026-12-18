@@ -13,10 +13,14 @@ const severityLabelsEn = (typeof module !== 'undefined' && module.exports)
   : SEVERITY_LABELS_EN;
 
 const CUSTOM_RULES_KEY = 'customRules';
+const RULES_EXPORT_FORMAT = 'log-translator-rules';
+const RULES_EXPORT_VERSION = 1;
+const MAX_RULE_MATCH_LENGTH = 200;
+const MAX_RULE_HEADLINE_LENGTH = 200;
 
 function loadCustomRules() {
   try {
-    return JSON.parse(localStorage.getItem(CUSTOM_RULES_KEY) || '[]');
+    return sanitizeCustomRules(JSON.parse(localStorage.getItem(CUSTOM_RULES_KEY) || '[]'));
   } catch (e) {
     return [];
   }
@@ -26,6 +30,97 @@ function saveCustomRules(rules) {
   try {
     localStorage.setItem(CUSTOM_RULES_KEY, JSON.stringify(rules));
   } catch (e) { /* storage may be blocked */ }
+}
+
+function sanitizeRule(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const match = typeof entry.match === 'string' ? entry.match.trim().slice(0, MAX_RULE_MATCH_LENGTH) : '';
+  const headline = typeof entry.headline === 'string' ? entry.headline.trim().slice(0, MAX_RULE_HEADLINE_LENGTH) : '';
+  if (!match || !headline) return null;
+  return { match, headline };
+}
+
+/**
+ * Normalize a list of custom rules (or an exported { rules: [...] } object).
+ * Invalid entries are dropped and duplicate match texts (case-insensitive) keep the first one.
+ * @param {*} value
+ * @returns {Array<{match: string, headline: string}>}
+ */
+function sanitizeCustomRules(value) {
+  const list = Array.isArray(value) ? value : (value && Array.isArray(value.rules) ? value.rules : []);
+  const out = [];
+  const seen = new Set();
+  for (const entry of list) {
+    const rule = sanitizeRule(entry);
+    if (!rule) continue;
+    const key = rule.match.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(rule);
+  }
+  return out;
+}
+
+/**
+ * Parse the contents of an exported rules file.
+ * Accepts the { format, version, rules } wrapper as well as a plain array.
+ * @param {string} text
+ * @returns {Array<{match: string, headline: string}>}
+ */
+function parseCustomRulesFile(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new Error('to nie jest poprawny plik JSON');
+  }
+  if (!Array.isArray(data) && !(data && typeof data === 'object' && Array.isArray(data.rules))) {
+    throw new Error('plik nie zawiera listy reguł');
+  }
+  const rules = sanitizeCustomRules(data);
+  if (!rules.length) throw new Error('w pliku nie ma żadnych poprawnych reguł');
+  return rules;
+}
+
+/**
+ * @param {Array<{match: string, headline: string}>} rules
+ * @returns {string}
+ */
+function serializeCustomRules(rules) {
+  return JSON.stringify({
+    format: RULES_EXPORT_FORMAT,
+    version: RULES_EXPORT_VERSION,
+    rules: sanitizeCustomRules(rules),
+  }, null, 2) + '\n';
+}
+
+/**
+ * Merge imported rules into the existing list.
+ * Same match text (case-insensitive) updates the headline in place; other rules are appended.
+ * @param {Array<{match: string, headline: string}>} existing
+ * @param {Array<{match: string, headline: string}>} imported
+ * @returns {{rules: Array<{match: string, headline: string}>, added: number, updated: number}}
+ */
+function mergeCustomRules(existing, imported) {
+  const rules = sanitizeCustomRules(existing);
+  const indexByMatch = new Map(rules.map((r, i) => [r.match.toLowerCase(), i]));
+  let added = 0;
+  let updated = 0;
+  for (const rule of sanitizeCustomRules(imported)) {
+    const key = rule.match.toLowerCase();
+    if (indexByMatch.has(key)) {
+      const index = indexByMatch.get(key);
+      if (rules[index].headline !== rule.headline) {
+        rules[index] = { match: rules[index].match, headline: rule.headline };
+        updated++;
+      }
+    } else {
+      indexByMatch.set(key, rules.length);
+      rules.push(rule);
+      added++;
+    }
+  }
+  return { rules, added, updated };
 }
 
 function matchCustomRule(text, rules) {
@@ -458,6 +553,7 @@ let visibleGroups = [];
 let lastTranslatedText = null;
 const aiAnswers = new Map();
 let summaryRequestId = 0;
+let editingRuleIndex = -1;
 
 function createElement(tag, className, text) {
   const node = document.createElement(tag);
@@ -727,49 +823,175 @@ function updateSummary(events, unparsedRemaining) {
 function renderUnparsedSection(lines, rules) {
   const section = document.getElementById('unparsed-section');
   const list = document.getElementById('unparsed-list');
-  const rulesList = document.getElementById('custom-rules-list');
   list.innerHTML = '';
+  section.hidden = lines.length === 0;
+  if (lines.length) {
+    document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
+    for (const line of lines) {
+      const item = createElement('li', 'unparsed-item');
+      item.append(createElement('pre', 'unparsed-raw', line));
+      const form = createElement('div', 'unparsed-form');
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = 'Co ta linia znaczy po ludzku?';
+      const save = createElement('button', 'save-rule-btn', 'Zapisz regułę');
+      save.addEventListener('click', () => {
+        const headline = input.value.trim();
+        if (!headline) return;
+        saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
+        setRulesStatus('Dodano regułę.');
+        invalidateAIResults();
+        refresh();
+      });
+      form.append(input, save);
+      item.append(form);
+      list.append(item);
+    }
+  }
+  renderRulesPanel(rules);
+}
+
+function setRulesStatus(message, isError = false) {
+  const status = document.getElementById('rules-status');
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle('rules-status--error', isError);
+}
+
+function renderRulesPanel(rules) {
+  const rulesList = document.getElementById('custom-rules-list');
+  if (!rulesList) return;
+  if (editingRuleIndex >= rules.length) editingRuleIndex = -1;
   rulesList.innerHTML = '';
-  if (!lines.length && !rules.length) {
-    section.hidden = true;
+
+  const heading = document.getElementById('rules-summary');
+  if (heading) heading.textContent = `Własne reguły wyjaśnień (${rules.length})`;
+  const exportBtn = document.getElementById('export-rules-btn');
+  if (exportBtn) exportBtn.disabled = rules.length === 0;
+
+  if (!rules.length) {
+    rulesList.append(createElement('p', 'rules-empty', 'Brak własnych reguł. Dodasz je pod nierozpoznaną linią logu albo zaimportujesz z pliku.'));
     return;
   }
-  section.hidden = false;
-  document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
 
-  for (const line of lines) {
-    const item = createElement('li', 'unparsed-item');
-    item.append(createElement('pre', 'unparsed-raw', line));
-    const form = createElement('div', 'unparsed-form');
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.placeholder = 'Co ta linia znaczy po ludzku?';
-    const save = createElement('button', 'save-rule-btn', 'Zapisz regułę');
-    save.addEventListener('click', () => {
-      const headline = input.value.trim();
-      if (!headline) return;
-      saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
-      invalidateAIResults();
-      refresh();
-    });
-    form.append(input, save);
-    item.append(form);
-    list.append(item);
-  }
-
-  for (const rule of rules) {
+  rules.forEach((rule, index) => {
+    if (index === editingRuleIndex) {
+      rulesList.append(renderRuleEditor(rule, index, rules));
+      return;
+    }
     const chip = createElement('span', 'custom-rule-chip');
     chip.append(createElement('b', null, rule.headline));
     chip.append(document.createTextNode(` ← "${rule.match}" `));
+    const edit = createElement('button', 'custom-rule-edit-btn', 'Edytuj');
+    edit.type = 'button';
+    edit.title = 'Edytuj regułę';
+    edit.addEventListener('click', () => {
+      editingRuleIndex = index;
+      refresh();
+    });
     const remove = createElement('button', 'custom-rule-delete', '×');
+    remove.type = 'button';
+    remove.title = 'Usuń regułę';
+    remove.setAttribute('aria-label', 'Usuń regułę');
     remove.addEventListener('click', () => {
+      editingRuleIndex = -1;
       saveCustomRules(rules.filter((r) => r !== rule));
+      setRulesStatus('Usunięto regułę.');
       invalidateAIResults();
       refresh();
     });
-    chip.append(remove);
+    chip.append(edit, remove);
     rulesList.append(chip);
-  }
+  });
+}
+
+function renderRuleEditor(rule, index, rules) {
+  const form = createElement('div', 'custom-rule-edit');
+
+  const matchLabel = createElement('label', null, 'Tekst w logu ');
+  const matchInput = document.createElement('input');
+  matchInput.type = 'text';
+  matchInput.className = 'rule-match-input';
+  matchInput.value = rule.match;
+  matchInput.maxLength = MAX_RULE_MATCH_LENGTH;
+  matchLabel.append(matchInput);
+
+  const headlineLabel = createElement('label', null, 'Wyjaśnienie ');
+  const headlineInput = document.createElement('input');
+  headlineInput.type = 'text';
+  headlineInput.className = 'rule-headline-input';
+  headlineInput.value = rule.headline;
+  headlineInput.maxLength = MAX_RULE_HEADLINE_LENGTH;
+  headlineLabel.append(headlineInput);
+
+  const actions = createElement('div', 'custom-rule-edit-actions');
+  const save = createElement('button', 'save-rule-btn', 'Zapisz');
+  save.type = 'button';
+  const cancel = createElement('button', 'cancel-rule-btn', 'Anuluj');
+  cancel.type = 'button';
+  const error = createElement('span', 'rule-edit-error');
+
+  save.addEventListener('click', () => {
+    const match = matchInput.value.trim();
+    const headline = headlineInput.value.trim();
+    if (!match || !headline) {
+      error.textContent = 'Wypełnij oba pola.';
+      return;
+    }
+    const duplicate = rules.some((r, i) => i !== index && r.match.toLowerCase() === match.toLowerCase());
+    if (duplicate) {
+      error.textContent = 'Inna reguła ma już taki tekst w logu.';
+      return;
+    }
+    const next = rules.slice();
+    next[index] = { match, headline };
+    saveCustomRules(next);
+    editingRuleIndex = -1;
+    invalidateAIResults();
+    setRulesStatus('Zapisano zmianę reguły.');
+    refresh();
+  });
+
+  cancel.addEventListener('click', () => {
+    editingRuleIndex = -1;
+    refresh();
+  });
+
+  actions.append(save, cancel, error);
+  form.append(matchLabel, headlineLabel, actions);
+  return form;
+}
+
+function exportCustomRules(rules) {
+  if (!rules.length) return;
+  const blob = new Blob([serializeCustomRules(rules)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'reguly-wyjasnien.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function importCustomRulesFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const imported = parseCustomRulesFile(String(reader.result));
+      const merged = mergeCustomRules(loadCustomRules(), imported);
+      saveCustomRules(merged.rules);
+      editingRuleIndex = -1;
+      invalidateAIResults();
+      refresh();
+      setRulesStatus(`Zaimportowano reguły: ${merged.added} nowych, ${merged.updated} zaktualizowanych.`);
+    } catch (err) {
+      setRulesStatus(`Nie udało się zaimportować: ${err.message}.`, true);
+    }
+  };
+  reader.onerror = () => setRulesStatus(`Nie udało się wczytać pliku: ${file.name}.`, true);
+  reader.readAsText(file);
 }
 
 function renderStats(events) {
@@ -989,6 +1211,14 @@ function init() {
   document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
   document.getElementById('export-md').addEventListener('click', exportMarkdown);
   document.getElementById('export-pdf').addEventListener('click', printReport);
+  document.getElementById('export-rules-btn').addEventListener('click', () => {
+    exportCustomRules(loadCustomRules());
+  });
+  document.getElementById('import-rules-input').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) importCustomRulesFile(file);
+    e.target.value = '';
+  });
   document.getElementById('file-input').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (file) readFileIntoTextarea(file);
@@ -1015,6 +1245,7 @@ function init() {
     const file = e.dataTransfer.files[0];
     if (file) readFileIntoTextarea(file);
   });
+  refresh();
 }
 
 if (typeof document !== 'undefined') {
@@ -1022,5 +1253,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, RENDER_BATCH };
 }

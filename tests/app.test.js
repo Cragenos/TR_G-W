@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -183,6 +183,63 @@ test('resetFilterState clears chips and restores default sort', () => {
   const returned = resetFilterState(state);
   assertTrue(returned === state);
   assertDeepEqual(state, { severities: [], hosts: [], sources: [], sort: 'original' });
+});
+
+test('sanitizeCustomRules trims, drops invalid entries and dedupes matches', () => {
+  const rules = sanitizeCustomRules([
+    { match: '  ERROR 42 ', headline: ' Błąd 42 ' },
+    { match: 'error 42', headline: 'Duplikat' },
+    { match: '', headline: 'brak tekstu' },
+    { match: 'x' },
+    null,
+    'nope',
+  ]);
+  assertDeepEqual(rules, [{ match: 'ERROR 42', headline: 'Błąd 42' }]);
+});
+
+test('custom rules export and import round-trip', () => {
+  const rules = [{ match: 'BOOM', headline: 'Wybuchło' }, { match: 'ALARM', headline: 'Alarm' }];
+  const text = serializeCustomRules(rules);
+  const parsed = JSON.parse(text);
+  assertEqual(parsed.format, 'log-translator-rules');
+  assertEqual(parsed.version, 1);
+  assertDeepEqual(parseCustomRulesFile(text), rules);
+  assertDeepEqual(parseCustomRulesFile(JSON.stringify(rules)), rules);
+});
+
+test('parseCustomRulesFile gives readable errors', () => {
+  const cases = [
+    ['to nie json', /JSON/],
+    ['{"foo":1}', /listy reguł/],
+    ['[{"match":""}]', /poprawnych reguł/],
+  ];
+  for (const [text, pattern] of cases) {
+    let err = null;
+    try {
+      parseCustomRulesFile(text);
+    } catch (e) {
+      err = e;
+    }
+    assertTrue(err !== null);
+    assertMatch(err.message, pattern);
+  }
+});
+
+test('mergeCustomRules adds new rules and updates headlines for the same match', () => {
+  const existing = [{ match: 'BOOM', headline: 'Stare wyjaśnienie' }, { match: 'ALARM', headline: 'Alarm' }];
+  const imported = [
+    { match: 'boom', headline: 'Nowe wyjaśnienie' },
+    { match: 'ALARM', headline: 'Alarm' },
+    { match: 'NOWE', headline: 'Coś nowego' },
+  ];
+  const result = mergeCustomRules(existing, imported);
+  assertEqual(result.added, 1);
+  assertEqual(result.updated, 1);
+  assertDeepEqual(result.rules, [
+    { match: 'BOOM', headline: 'Nowe wyjaśnienie' },
+    { match: 'ALARM', headline: 'Alarm' },
+    { match: 'NOWE', headline: 'Coś nowego' },
+  ]);
 });
 
 test('topHosts ranks hosts and drops unknown ones', () => {
