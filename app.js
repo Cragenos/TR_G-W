@@ -451,6 +451,171 @@ function extractWazuhIndexerLines(data) {
   return hits.map((hit) => JSON.stringify(hit._source ?? hit));
 }
 
+const API_TIMEOUT_MS = 30000;
+const API_PAGE_SIZE = 500;
+
+/**
+ * True when the URL uses plain http:// to a non-local host (credentials would travel unencrypted).
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isInsecureApiUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:') return false;
+    return !['localhost', '127.0.0.1', '[::1]', '::1'].includes(parsed.hostname.toLowerCase());
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Translate the chosen range (relative seconds or custom datetime-local bounds) into absolute times.
+ * @param {string} rangeValue
+ * @param {string} customFrom
+ * @param {string} customTo
+ * @param {number} [nowMs]
+ * @returns {{kind: 'relative'|'custom', fromMs: number, toMs: number, rangeSeconds: number}}
+ */
+function resolveApiTimeRange(rangeValue, customFrom, customTo, nowMs = Date.now()) {
+  if (rangeValue === 'custom') {
+    if (!customFrom || !customTo) throw new Error('Wybierz zakres własny: podaj datę i godzinę „od” oraz „do”');
+    const fromMs = new Date(customFrom).getTime();
+    const toMs = new Date(customTo).getTime();
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) throw new Error('Podaj poprawny zakres czasu (od i do)');
+    if (fromMs >= toMs) throw new Error('Data „od” musi być wcześniejsza niż „do”');
+    return { kind: 'custom', fromMs, toMs, rangeSeconds: Math.max(1, Math.round((toMs - fromMs) / 1000)) };
+  }
+  const seconds = Math.max(1, Math.floor(Number(rangeValue)) || 3600);
+  return { kind: 'relative', fromMs: nowMs - seconds * 1000, toMs: nowMs, rangeSeconds: seconds };
+}
+
+/**
+ * Build one page request for Graylog (universal search) or Wazuh indexer (OpenSearch query).
+ * @param {'graylog'|'wazuh'} kind
+ * @param {string} base
+ * @param {{kind: string, fromMs: number, toMs: number, rangeSeconds: number}} range
+ * @param {number} offset
+ * @param {number} pageSize
+ * @returns {{url: string, options: {method: string, headers?: object, body?: string}}}
+ */
+function buildApiRequest(kind, base, range, offset, pageSize) {
+  const cleanBase = String(base).replace(/\/+$/, '');
+  if (kind === 'graylog') {
+    if (range.kind === 'custom') {
+      const from = encodeURIComponent(new Date(range.fromMs).toISOString());
+      const to = encodeURIComponent(new Date(range.toMs).toISOString());
+      return {
+        url: `${cleanBase}/api/search/universal/absolute?query=*&from=${from}&to=${to}&limit=${pageSize}&offset=${offset}`,
+        options: { method: 'GET' },
+      };
+    }
+    return {
+      url: `${cleanBase}/api/search/universal/relative?query=*&range=${range.rangeSeconds}&limit=${pageSize}&offset=${offset}`,
+      options: { method: 'GET' },
+    };
+  }
+  const body = {
+    from: offset,
+    size: pageSize,
+    sort: [{ '@timestamp': 'desc' }],
+    query: {
+      range: {
+        '@timestamp': {
+          gte: new Date(range.fromMs).toISOString(),
+          lte: new Date(range.toMs).toISOString(),
+        },
+      },
+    },
+  };
+  return {
+    url: `${cleanBase}/wazuh-alerts-*/_search`,
+    options: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  };
+}
+
+/**
+ * Fetch with an AbortController timeout and a readable timeout error.
+ * @param {string} url
+ * @param {object} options
+ * @param {Function} [fetchImpl]
+ * @param {number} [timeoutMs]
+ * @returns {Promise<Response>}
+ */
+async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = timeoutMs > 0
+    ? setTimeout(() => controller.abort(), timeoutMs)
+    : null;
+  try {
+    return await fetchImpl(url, Object.assign({}, options, { signal: controller.signal }));
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error(`serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`);
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Fetch logs from Graylog or Wazuh indexer page by page, up to the requested limit.
+ * @param {{kind: 'graylog'|'wazuh', base: string, user?: string, pass?: string, limit?: number, range: object, fetchImpl?: Function, timeoutMs?: number, pageSize?: number, onProgress?: Function}} params
+ * @returns {Promise<{lines: string[], pages: number, total: number|null}>}
+ */
+async function fetchApiLogs({
+  kind,
+  base,
+  user = '',
+  pass = '',
+  limit = 100,
+  range,
+  fetchImpl = fetch,
+  timeoutMs = API_TIMEOUT_MS,
+  pageSize = API_PAGE_SIZE,
+  onProgress = () => {},
+}) {
+  const max = Math.max(1, Math.min(10000, Math.floor(Number(limit)) || 100));
+  const perPage = Math.max(1, Math.min(pageSize, max));
+  const auth = { Authorization: basicAuth(user, pass) };
+  const lines = [];
+  let offset = 0;
+  let pages = 0;
+  let total = null;
+
+  while (lines.length < max) {
+    const size = Math.min(perPage, max - lines.length);
+    onProgress({ pages, loaded: lines.length, limit: max });
+    const request = buildApiRequest(kind, base, range, offset, size);
+    const options = Object.assign({}, request.options, {
+      headers: Object.assign({}, auth, request.options.headers || {}),
+    });
+    const response = await fetchWithTimeout(request.url, options, fetchImpl, timeoutMs);
+    if (!response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${response.status}`);
+    let data;
+    try {
+      data = await response.json();
+    } catch (e) {
+      throw new Error('serwer zwrócił odpowiedź, której nie umiem odczytać (to nie JSON)');
+    }
+    pages++;
+    if (kind === 'graylog') {
+      const reported = Number(data?.total);
+      if (Number.isFinite(reported)) total = reported;
+    } else {
+      const rawTotal = typeof data?.hits?.total === 'object' ? data.hits.total.value : data?.hits?.total;
+      if (rawTotal != null && Number.isFinite(Number(rawTotal))) total = Number(rawTotal);
+    }
+    const pageLines = kind === 'graylog' ? extractGraylogLines(data) : extractWazuhIndexerLines(data);
+    if (!pageLines.length) break;
+    lines.push(...pageLines.slice(0, max - lines.length));
+    offset += pageLines.length;
+    onProgress({ pages, loaded: lines.length, limit: max });
+    if (pageLines.length < size) break;
+    if (total !== null && total > 0 && offset >= total) break;
+  }
+  return { lines, pages, total };
+}
+
 const SEVERITY_RANK = { info: 0, notice: 1, warning: 2, critical: 3 };
 
 /**
@@ -1153,33 +1318,69 @@ function initAISummary() {
   });
 }
 
+function toDateTimeLocalValue(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function updateApiHttpWarning() {
+  const warning = document.getElementById('api-http-warning');
+  if (!warning) return;
+  warning.hidden = !isInsecureApiUrl(document.getElementById('api-url').value.trim());
+}
+
 async function fetchFromApi() {
   const kind = document.getElementById('api-kind').value;
   const base = document.getElementById('api-url').value.trim().replace(/\/+$/, '');
   const user = document.getElementById('api-user').value;
   const pass = document.getElementById('api-pass').value;
-  const limit = Math.max(1, Math.min(10000, Number(document.getElementById('api-limit').value) || 100));
+  const limit = Math.max(1, Math.min(10000, Math.floor(Number(document.getElementById('api-limit').value)) || 100));
   const status = document.getElementById('api-status');
   const button = document.getElementById('api-fetch');
   if (!base) {
     status.textContent = 'Podaj adres serwera.';
     return;
   }
+  let range;
+  try {
+    range = resolveApiTimeRange(
+      document.getElementById('api-range').value,
+      document.getElementById('api-from').value,
+      document.getElementById('api-to').value,
+    );
+  } catch (err) {
+    status.textContent = err.message + '.';
+    return;
+  }
   button.disabled = true;
   status.textContent = 'Pobieram...';
   try {
-    const url = kind === 'graylog'
-      ? `${base}/api/search/universal/relative?query=*&range=3600&limit=${limit}`
-      : `${base}/wazuh-alerts-*/_search?size=${limit}&sort=@timestamp:desc`;
-    const response = await fetch(url, { headers: { Authorization: basicAuth(user, pass) } });
-    if (!response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${response.status}`);
-    const data = await response.json();
-    const lines = kind === 'graylog' ? extractGraylogLines(data) : extractWazuhIndexerLines(data);
-    document.getElementById('log-input').value = lines.join('\n');
+    const result = await fetchApiLogs({
+      kind,
+      base,
+      user,
+      pass,
+      limit,
+      range,
+      onProgress: ({ loaded, limit: max }) => {
+        status.textContent = `Pobieram... ${loaded}/${max}`;
+      },
+    });
+    if (!result.lines.length) {
+      status.textContent = 'Serwer nie zwrócił żadnych logów w wybranym zakresie.';
+      return;
+    }
+    document.getElementById('log-input').value = result.lines.join('\n');
     translateInput();
-    status.textContent = `Pobrano ${lines.length} linii.`;
+    const pageInfo = result.pages > 1 ? ` (${result.pages} ${pluralPL(result.pages, 'strona', 'strony', 'stron')})` : '';
+    const serverHasMore = result.total === null || result.total > result.lines.length;
+    const limitInfo = result.lines.length >= limit && serverHasMore ? ' Osiągnięto limit - zwiększ limit, aby pobrać więcej.' : '';
+    status.textContent = `Pobrano ${result.lines.length} ${pluralPL(result.lines.length, 'linię', 'linie', 'linii')}${pageInfo}.${limitInfo}`;
   } catch (err) {
-    status.textContent = `Nie udało się pobrać: ${err.message}. Jeśli to błąd sieci, serwer może nie zezwalać na połączenia z przeglądarki (CORS).`;
+    const suffix = /^serwer /.test(err.message)
+      ? ''
+      : ' Jeśli to błąd sieci, serwer może nie zezwalać na połączenia z przeglądarki (CORS).';
+    status.textContent = `Nie udało się pobrać: ${err.message}.${suffix}`;
   } finally {
     button.disabled = false;
   }
@@ -1208,6 +1409,20 @@ function init() {
   applyAIProviderDefaults(providerSelect.value, true);
   document.getElementById('ai-enabled').addEventListener('change', refresh);
   initAISummary();
+  const apiRange = document.getElementById('api-range');
+  apiRange.addEventListener('change', () => {
+    const custom = apiRange.value === 'custom';
+    document.getElementById('api-custom-range').hidden = !custom;
+    if (custom) {
+      const toEl = document.getElementById('api-to');
+      const fromEl = document.getElementById('api-from');
+      const now = new Date();
+      if (!toEl.value) toEl.value = toDateTimeLocalValue(now);
+      if (!fromEl.value) fromEl.value = toDateTimeLocalValue(new Date(now.getTime() - 3600 * 1000));
+    }
+  });
+  document.getElementById('api-url').addEventListener('input', updateApiHttpWarning);
+  updateApiHttpWarning();
   document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
   document.getElementById('export-md').addEventListener('click', exportMarkdown);
   document.getElementById('export-pdf').addEventListener('click', printReport);
@@ -1253,5 +1468,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, RENDER_BATCH };
+  module.exports = { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH };
 }

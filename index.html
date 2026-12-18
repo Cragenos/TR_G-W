@@ -53,13 +53,29 @@
         <label>Adres <input type="text" id="api-url" placeholder="http://localhost:9000" spellcheck="false"></label>
         <label>Użytkownik <input type="text" id="api-user" spellcheck="false"></label>
         <label>Hasło <input type="password" id="api-pass"></label>
+        <label>Zakres czasu
+          <select id="api-range">
+            <option value="900">Ostatnie 15 minut</option>
+            <option value="3600" selected>Ostatnia godzina</option>
+            <option value="21600">Ostatnie 6 godzin</option>
+            <option value="86400">Ostatnie 24 godziny</option>
+            <option value="604800">Ostatnie 7 dni</option>
+            <option value="2592000">Ostatnie 30 dni</option>
+            <option value="custom">Zakres własny...</option>
+          </select>
+        </label>
+        <div id="api-custom-range" class="api-custom-range" hidden>
+          <label>Od <input type="datetime-local" id="api-from"></label>
+          <label>Do <input type="datetime-local" id="api-to"></label>
+        </div>
         <label>Limit <input type="number" id="api-limit" value="100" min="1" max="10000"></label>
       </div>
+      <p id="api-http-warning" class="api-warning" hidden>Uwaga: adres używa http://, więc hasło i logi są przesyłane jawnym tekstem. W sieci używaj https:// - http:// na localhost jest w porządku.</p>
       <div class="api-actions">
         <button id="api-fetch" type="button">Pobierz logi</button>
         <span id="api-status" class="file-status"></span>
       </div>
-      <p class="ai-privacy">Zapytanie idzie bezpośrednio z przeglądarki do wskazanego serwera - dane logowania nie są nigdzie zapisywane. Jeśli serwer nie zezwala na połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.</p>
+      <p class="ai-privacy">Pobieranie idzie partiami (po 500), aż zbierze się wybrany limit lub skończą się logi. Każda strona ma limit 30 s. Dane logowania nie są nigdzie zapisywane. Jeśli serwer nie zezwala na połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.</p>
     </details>
     <section id="summary" hidden>
       <span id="summary-counts"></span>

@@ -59,6 +59,23 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 - Jeśli nie ufasz endpointowi, nie wysyłaj do niego logów z danymi
   wrażliwymi (adresy IP, nazwy użytkowników, hasła w treści).
 
+## Import z Graylog / Wazuh API
+
+- W sekcji "Import z Graylog / Wazuh API" podaj adres serwera, użytkownika,
+  hasło, zakres czasu (od 15 minut do 30 dni albo zakres własny "od/do")
+  i limit (maks. 10000 linii).
+- **Graylog**: zapytanie do `/api/search/universal/relative` (zakresy względne)
+  albo `/api/search/universal/absolute` (zakres własny).
+- **Wazuh indexer**: zapytanie `POST` do `wazuh-alerts-*/_search` z filtrem
+  `@timestamp` w wybranym zakresie.
+- Wyniki są pobierane partiami po 500, aż zbierze się wybrany limit lub
+  skończą się logi. Każda strona ma limit 30 s, a w trakcie pobierania widać
+  postęp (`Pobieram... 500/1000`).
+- Adres `http://` spoza localhosta pokazuje ostrzeżenie - hasło i logi idą
+  wtedy jawnym tekstem. Do zdalnych serwerów używaj `https://`.
+- Zapytanie idzie wprost z przeglądarki; jeśli serwer nie zezwala na
+  połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.
+
 ## Własne reguły wyjaśnień
 
 - Gdy linia logu nie da się sparsować (np. uszkodzony JSON), trafia do

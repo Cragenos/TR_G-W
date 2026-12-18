@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules } = require('../app.js');
+const { filterEvents, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs } = require('../app.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -285,4 +285,165 @@ test('markdown report contains severity sections, headlines and counts', () => {
   assertMatch(md, /### Nieudana próba logowania ×2/);
   assertMatch(md, /RAW-1/);
   assertTrue(!md.includes('RAW-3') || md.indexOf('RAW-3') > md.indexOf('RAW-1'));
+});
+
+test('isInsecureApiUrl warns only for plain http to non-local hosts', () => {
+  assertEqual(isInsecureApiUrl('http://localhost:9000'), false);
+  assertEqual(isInsecureApiUrl('http://127.0.0.1:9200'), false);
+  assertEqual(isInsecureApiUrl('http://[::1]:9200'), false);
+  assertEqual(isInsecureApiUrl('https://logs.example.com'), false);
+  assertEqual(isInsecureApiUrl('http://192.168.1.10:9000'), true);
+  assertEqual(isInsecureApiUrl('http://logs.example.com:9000/api'), true);
+  assertEqual(isInsecureApiUrl(''), false);
+});
+
+test('resolveApiTimeRange computes a relative window from now', () => {
+  const range = resolveApiTimeRange('3600', '', '', 1765003600000);
+  assertEqual(range.kind, 'relative');
+  assertEqual(range.fromMs, 1765000000000);
+  assertEqual(range.toMs, 1765003600000);
+  assertEqual(range.rangeSeconds, 3600);
+});
+
+test('resolveApiTimeRange parses custom bounds and rejects bad ones', () => {
+  const range = resolveApiTimeRange('custom', '2026-12-06T20:00', '2026-12-06T21:30', 0);
+  assertEqual(range.kind, 'custom');
+  assertEqual(range.toMs - range.fromMs, 90 * 60 * 1000);
+  assertEqual(range.rangeSeconds, 5400);
+  const cases = [
+    ['custom', '', '', /zakres własny/],
+    ['custom', '2026-12-06T22:00', '2026-12-06T21:00', /wcześniejsza/],
+    ['custom', 'bzdura', '2026-12-06T21:00', /poprawny zakres/],
+  ];
+  for (const [value, from, to, pattern] of cases) {
+    let err = null;
+    try {
+      resolveApiTimeRange(value, from, to, 0);
+    } catch (e) {
+      err = e;
+    }
+    assertTrue(err !== null);
+    assertMatch(err.message, pattern);
+  }
+});
+
+test('buildApiRequest builds graylog relative and absolute queries', () => {
+  const relative = buildApiRequest(
+    'graylog',
+    'http://g:9000/',
+    { kind: 'relative', rangeSeconds: 3600, fromMs: 0, toMs: 0 },
+    500,
+    500,
+  );
+  assertEqual(relative.url, 'http://g:9000/api/search/universal/relative?query=*&range=3600&limit=500&offset=500');
+  const range = {
+    kind: 'custom',
+    fromMs: Date.parse('2026-12-06T20:00:00Z'),
+    toMs: Date.parse('2026-12-06T21:00:00Z'),
+    rangeSeconds: 3600,
+  };
+  const absolute = buildApiRequest('graylog', 'http://g:9000', range, 0, 100);
+  assertEqual(absolute.url, 'http://g:9000/api/search/universal/absolute?query=*&from=2026-12-06T20%3A00%3A00.000Z&to=2026-12-06T21%3A00%3A00.000Z&limit=100&offset=0');
+});
+
+test('fetchWithTimeout aborts a hanging API request with a readable error', async () => {
+  const hanging = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+  let err = null;
+  try {
+    await fetchWithTimeout('http://x', {}, hanging, 5);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /nie odpowiedział w ciągu/);
+});
+
+test('fetchApiLogs paginates graylog results until the limit is reached', async () => {
+  const calls = [];
+  const fakeFetch = async (url) => {
+    calls.push(url);
+    const offset = Number(new URL(url).searchParams.get('offset'));
+    const size = Number(new URL(url).searchParams.get('limit'));
+    const messages = [];
+    for (let i = offset; i < Math.min(offset + size, 1200); i++) {
+      messages.push({ message: { message: 'm' + i, source: 'h', timestamp: '2026-12-06T21:00:00.000Z', level: 6 } });
+    }
+    return { ok: true, status: 200, json: async () => ({ messages, total: 1200 }) };
+  };
+  const result = await fetchApiLogs({
+    kind: 'graylog',
+    base: 'http://x',
+    user: 'u',
+    pass: 'p',
+    limit: 1100,
+    range: { kind: 'relative', rangeSeconds: 3600, fromMs: 1, toMs: 2 },
+    fetchImpl: fakeFetch,
+    pageSize: 500,
+  });
+  assertEqual(result.lines.length, 1100);
+  assertEqual(result.pages, 3);
+  assertEqual(calls.length, 3);
+  assertTrue(calls[0].includes('limit=500') && calls[0].includes('offset=0'));
+  assertTrue(calls[1].includes('limit=500') && calls[1].includes('offset=500'));
+  assertTrue(calls[2].includes('limit=100') && calls[2].includes('offset=1000'));
+});
+
+test('fetchApiLogs sends a ranged wazuh POST and stops when the server has fewer hits', async () => {
+  const requests = [];
+  const fakeFetch = async (url, options) => {
+    requests.push({ url, options, body: JSON.parse(options.body) });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ hits: { total: { value: 2 }, hits: [{ _source: { a: 1 } }, { _source: { a: 2 } }] } }),
+    };
+  };
+  const range = {
+    kind: 'relative',
+    fromMs: Date.parse('2026-12-06T20:00:00Z'),
+    toMs: Date.parse('2026-12-06T21:00:00Z'),
+    rangeSeconds: 3600,
+  };
+  const result = await fetchApiLogs({
+    kind: 'wazuh',
+    base: 'http://x/',
+    user: 'admin',
+    pass: 'hasło',
+    limit: 1000,
+    range,
+    fetchImpl: fakeFetch,
+  });
+  assertEqual(result.lines.length, 2);
+  assertEqual(result.pages, 1);
+  assertEqual(requests.length, 1);
+  assertEqual(requests[0].url, 'http://x/wazuh-alerts-*/_search');
+  assertEqual(requests[0].options.method, 'POST');
+  assertEqual(requests[0].options.headers.Authorization, basicAuth('admin', 'hasło'));
+  assertDeepEqual(requests[0].body.query, {
+    range: { '@timestamp': { gte: '2026-12-06T20:00:00.000Z', lte: '2026-12-06T21:00:00.000Z' } },
+  });
+});
+
+test('fetchApiLogs turns a non-json server response into a readable error', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => { throw new SyntaxError('bad'); },
+  });
+  let err = null;
+  try {
+    await fetchApiLogs({
+      kind: 'graylog',
+      base: 'http://x',
+      limit: 10,
+      range: { kind: 'relative', rangeSeconds: 900, fromMs: 1, toMs: 2 },
+      fetchImpl: fakeFetch,
+    });
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /nie umiem odczytać/);
 });
