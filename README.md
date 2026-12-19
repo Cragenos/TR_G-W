@@ -235,6 +235,25 @@ node tests/run.js
 Testy używają wyłącznie Node.js (bez zależności) i prawdziwych próbek z
 katalogu `samples/`.
 
+## Licencja i integralność kodu
+
+Projekt jest udostępniany na licencji **MIT** (plik `LICENSE`) - możesz go
+używać, zmieniać i udostępniać dalej, zachowując notę copyright.
+
+Aplikacja działa lokalnie z `file://`, więc nikt nie może technicznie
+zablokować modyfikacji plików, które masz na dysku. Dostępne są za to:
+
+- `node tools/verify-integrity.js` - porównuje pliki aplikacji z
+  `integrity.json` (skróty SHA-256). Uruchom to na otrzymanej kopii, zanim ją
+  otworzysz. `--write` odtwarza manifest po własnych zmianach; jeśli nie ufasz
+  też manifestowi, porównaj go z zaufaną kopią (np. z GitHuba).
+- `tests/code-guard.test.js` - blokuje w kodzie `eval`, `new Function`,
+  `document.write`, wstawianie treści przez `innerHTML`, inline handlery
+  zdarzeń, `javascript:` i zdalne skrypty, czyli typowe drogi dodania
+  złośliwego kodu do strony.
+- CSP w `index.html` - blokuje wykonanie wstrzykniętego kodu, a treść logów
+  jest zawsze renderowana jako tekst (bez interpretacji HTML).
+
 ## Struktura plików
 
 ```
