@@ -698,17 +698,25 @@ test('buildJsonReport serializes the same rows as JSON', () => {
   assertTrue(parsed[0].detail.includes('Szczegóły, pierwsze.'));
 });
 
-test('buildHtmlReport renders a table with the same rows', () => {
+test('buildHtmlReport renders a standalone table with the same rows', () => {
   const groups = [
     { key: 'k1', headline: 'Failed login', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' })] },
+    { key: 'k2', headline: '<script>alert(1)</script>', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-2' })] },
   ];
   const explain = () => ({ headline: 'x', detail: 'Szczegóły, pierwsze.', confidence: 'likely', severity: 'critical', facts: [] });
   const html = buildHtmlReport(groups, explain, {});
-  assertTrue(html.includes('<table>'));
+  assertTrue(html.startsWith('<!DOCTYPE html>'));
+  assertTrue(html.includes('<html lang="pl">'));
+  assertTrue(html.includes('<meta charset="utf-8">'));
+  assertTrue(html.includes('<style>'));
   assertTrue(html.includes('<th>severity</th>'));
   assertTrue(html.includes('<th>headline</th>'));
   assertTrue(html.includes('Failed login'));
   assertTrue(html.includes('Szczegóły, pierwsze.'));
+  assertTrue(!html.includes('<script>alert(1)</script>'));
+  assertTrue(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  const en = buildHtmlReport(groups, explain, { lang: 'en' });
+  assertTrue(en.includes('<html lang="en">'));
 });
 
 test('markdown report masks headline, host, detail and raw line on request', () => {

@@ -591,17 +591,11 @@ function maskedHeadlineWithCount(headline, count, maskText) {
 }
 
 /**
- * Build a Markdown report from rendered groups.
- * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
- * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
- * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
- * @returns {string}
+ * Shared PL/EN labels for the Markdown and HTML reports.
+ * @param {boolean} en
  */
-function buildMarkdownReport(groups, explain, options = {}) {
-  const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
-  const mask = (value) => maskText(String(value ?? ''));
-  const en = options.lang === 'en';
-  const labels = en
+function reportLabels(en) {
+  return en
     ? {
       title: 'Log analysis report',
       generated: 'Generated',
@@ -620,6 +614,20 @@ function buildMarkdownReport(groups, explain, options = {}) {
       confidenceLabel: 'Pewność',
       severity: severityLabels,
     };
+}
+
+/**
+ * Build a Markdown report from rendered groups.
+ * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
+ * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
+ * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
+ * @returns {string}
+ */
+function buildMarkdownReport(groups, explain, options = {}) {
+  const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
+  const mask = (value) => maskText(String(value ?? ''));
+  const en = options.lang === 'en';
+  const labels = reportLabels(en);
   const lines = [];
   lines.push(`# ${labels.title}`);
   lines.push('');
@@ -706,12 +714,46 @@ function buildJsonReport(groups, explain, options = {}) {
 }
 
 function buildHtmlReport(groups, explain, options = {}) {
+  const en = options.lang === 'en';
+  const labels = reportLabels(en);
   const rows = buildCsvReportRows(groups, explain, options);
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const header = ['severity', 'headline', 'host', 'events', 'confidence', 'detail'];
-  const headerCells = header.map((h) => `<th>${esc(h)}</th>`);
-  const bodyRows = rows.map((row) => '<tr>' + [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail].map((v) => `<td>${esc(v)}</td>`).join('') + '</tr>');
-  return `<table><thead><tr>${headerCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table>`;
+  const headerCells = header.map((h) => `<th>${esc(h)}</th>`).join('');
+  const bodyRows = rows.map((row) => {
+    const cells = [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail].map((v) => `<td>${esc(v)}</td>`).join('');
+    return `<tr class="severity--${esc(row.severity)}">${cells}</tr>`;
+  }).join('\n');
+  const totalEvents = groups.reduce((sum, g) => sum + g.items.length, 0);
+  const generated = new Date().toLocaleString(en ? 'en-GB' : 'pl-PL');
+  return `<!DOCTYPE html>
+<html lang="${en ? 'en' : 'pl'}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(labels.title)}</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 72rem; padding: 0 1rem; color: #1f2328; }
+  h1 { font-size: 1.4rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #d0d7de; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; white-space: nowrap; }
+  tr.severity--critical td:first-child { color: #b42318; font-weight: 600; }
+  tr.severity--warning td:first-child { color: #9a6700; font-weight: 600; }
+  tr.severity--notice td:first-child { color: #0969da; }
+  @media print { body { margin: 0; } }
+</style>
+</head>
+<body>
+<h1>${esc(labels.title)}</h1>
+<p>${esc(labels.generated)}: ${esc(generated)}</p>
+<p>${esc(labels.counts(totalEvents, groups.length))}</p>
+<table>
+<thead><tr>${headerCells}</tr></thead>
+<tbody>${bodyRows}</tbody>
+</table>
+</body>
+</html>`;
 }
 
 /**
