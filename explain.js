@@ -108,7 +108,9 @@ function matchesRule(rule, event) {
     matched = true;
   }
   if (rule.pattern) {
-    const text = `${event.rule.name ?? ''} ${event.message ?? ''}`;
+    // The process tag is part of the identity too: syslog moves markers like
+    // %ASA-4-106023 or %LINK-3-UPDOWN into the process field.
+    const text = `${event.process ?? ''} ${event.rule.name ?? ''} ${event.message ?? ''}`;
     if (!rule.pattern.test(text)) return false;
     matched = true;
   }

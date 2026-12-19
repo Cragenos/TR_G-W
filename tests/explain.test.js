@@ -26,6 +26,13 @@ test('netgear: bracketed router messages are explained', () => {
   assertEqual(explainEvent(line('[LAN access from remote] from 203.0.113.5:51234 to 192.168.1.10:443')).headline, 'Zdalny dostęp do urządzenia');
 });
 
+test('similar devices: switches, ASA and host firewalls are explained', () => {
+  const line = (text) => parseLogText(text).events[0];
+  assertEqual(explainEvent(line('Dec  6 10:00:00 sw-01 %LINK-3-UPDOWN: Interface GigabitEthernet1, changed state to up')).headline, 'Zmiana stanu interfejsu sieciowego');
+  assertEqual(explainEvent(line('Dec  6 10:01:00 asa %ASA-4-106023: Deny tcp src outside:10.0.0.5/1234 dst inside:8.8.8.8/443')).headline, 'Zdarzenie zapory Cisco ASA');
+  assertEqual(explainEvent(line('kernel: [12345.678] [UFW BLOCK] IN=eth0 SRC=10.0.0.5 DST=8.8.8.8 PROTO=TCP DPT=443')).headline, 'Zapora hosta zablokowała połączenie');
+});
+
 test('access log: explained as an HTTP request', () => {
   const ev = parseAccessLogLine('127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /a HTTP/1.0" 200 1');
   const explanation = explainEvent(ev);

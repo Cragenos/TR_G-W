@@ -244,11 +244,18 @@ function parseApplianceKvLine(line) {
   const text = String(line ?? '');
   if (!text.includes('=')) return null;
   const stormshield = /stormshield/i.test(text);
-  if (!stormshield && text.indexOf('src=') === -1) return null;
+  if (!stormshield && !/\bsrc(?:ip)?=/i.test(text)) return null;
   const pairs = parseKvPairs(text);
   const keys = Object.keys(pairs);
-  const firewallish = pairs.src !== undefined && pairs.dst !== undefined
-    && (pairs.proto !== undefined || pairs.dport !== undefined || pairs.action !== undefined);
+  // Different vendors use different names for the same fields.
+  const src = pairs.src ?? pairs.srcip;
+  const dst = pairs.dst ?? pairs.dstip;
+  const dport = pairs.dport ?? pairs.dpt ?? pairs.dstport;
+  const sport = pairs.sport ?? pairs.spt ?? pairs.srcport;
+  const action = pairs.action ?? pairs.act;
+  const proto = pairs.proto;
+  const firewallish = src !== undefined && dst !== undefined
+    && (proto !== undefined || dport !== undefined || action !== undefined);
   if (!stormshield && !(keys.length >= 4 && firewallish)) return null;
 
   const event = emptyEvent();
@@ -261,19 +268,24 @@ function parseApplianceKvLine(line) {
     if (!/stormshield/i.test(prefix[2]) && !prefix[2].includes('=')) event.host = prefix[2];
   }
   if (!event.time && pairs.time) {
-    const parsed = new Date(pairs.time);
+    const stamp = pairs.date ? `${pairs.date}T${pairs.time}` : pairs.time;
+    const parsed = new Date(stamp);
     if (!Number.isNaN(parsed.getTime())) event.time = parsed.toISOString();
   }
-  event.ip = pairs.src || null;
+  if (!event.host && pairs.devname) event.host = pairs.devname;
+  event.ip = src || null;
   event.user = pairs.user || pairs.srcname || null;
   event.process = stormshield ? 'stormshield' : (pairs.process || null);
-  event.message = pairs.msg || pairs.action || text;
+  event.message = pairs.msg || action || text;
   const pri = Number(pairs.pri);
   event.rule = { id: null, name: null, groups: ['firewall'], level: Number.isFinite(pri) ? pri : null, scale: 'syslog' };
   event.severity = Number.isFinite(pri) ? severityFromSyslogLevel(pri) : 'info';
-  for (const key of ['dst', 'proto', 'dport', 'sport', 'action', 'fw']) {
-    if (pairs[key] !== undefined) event.extra[key] = pairs[key];
-  }
+  if (dst !== undefined) event.extra.dst = dst;
+  if (proto !== undefined) event.extra.proto = proto;
+  if (dport !== undefined) event.extra.dport = dport;
+  if (sport !== undefined) event.extra.sport = sport;
+  if (action !== undefined) event.extra.action = action;
+  if (pairs.fw !== undefined) event.extra.fw = pairs.fw;
   event.raw = line;
   return event;
 }

@@ -79,13 +79,18 @@ fragmenty są zastępowane placeholderami).
   np. `10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "GET / HTTP/1.1" 200 512`. Kod
   odpowiedzi ustawia wagę (4xx = uwaga, 5xx = ostrzeżenie), a adres klienta,
   czas i user-agent trafiają do faktów.
-- **Stormshield i inne zapory KV** - linie `id=firewall ... src=... dst=...
-  proto=... dport=... action=...` są parsowane (adres źródłowy, cel, port, akcja
-  trafiają do faktów), a zdarzenie jest wyjaśniane jako ruch zapory.
-- **Netgear (routery i przełączniki)** - komunikaty `[Admin login]`,
-  `[Login failed]`, `[DHCP IP: ...]`, `[LAN/WAN access from remote]` dostają
-  czytelne wyjaśnienia (logowanie do panelu, nieudane logowanie, lease DHCP,
-  zdalny dostęp).
+- **Stormshield, Fortinet i inne zapory KV** - linie `id=firewall ... src=...
+  dst=... proto=... dport=... action=...` (także `srcip`/`dstip`/`dstport`
+  Fortineta i `SRC`/`DST`/`DPT` iptables/UFW) są parsowane - adres źródłowy,
+  cel, port i akcja trafiają do faktów, a zdarzenie jest wyjaśniane jako ruch
+  zapory.
+- **Netgear, TP-Link i podobne routery/przełączniki** - komunikaty
+  `[Admin login]`, `[Login failed]`, `[DHCP IP: ...]`,
+  `[LAN/WAN access from remote]` dostają czytelne wyjaśnienia (logowanie do
+  panelu, nieudane logowanie, lease DHCP, zdalny dostęp).
+- **Cisco i zapory hosta** - `%LINK-3-UPDOWN`/`%LINEPROTO` (stan portu),
+  `%ASA-N-NNNNNN` (Cisco ASA) oraz `[UFW BLOCK]`/iptables (zapora hosta) mają
+  własne wyjaśnienia.
 - **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
   `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
   mapowane na wspólne pola; nieznane obiekty zachowują surową linię jako treść.

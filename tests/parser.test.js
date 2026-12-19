@@ -172,6 +172,27 @@ test('stormshield: kv firewall log is parsed', () => {
   assertEqual(ev.time, '2026-12-06T09:00:00.000Z');
 });
 
+test('firewall kv: Fortinet-style aliases are mapped', () => {
+  const line = 'date=2026-12-06 time=10:00:00 devname="FG-100" devid="FG100F" logid="0000000013" type="traffic" srcip=10.0.0.5 dstip=8.8.8.8 srcport=1234 dstport=443 proto=6 action="deny" policyid=7 msg="traffic denied"';
+  const ev = parseApplianceKvLine(line);
+  assertEqual(ev.source, 'firewall');
+  assertEqual(ev.host, 'FG-100');
+  assertEqual(ev.ip, '10.0.0.5');
+  assertEqual(ev.extra.dst, '8.8.8.8');
+  assertEqual(ev.extra.dport, '443');
+  assertEqual(ev.extra.action, 'deny');
+  assertEqual(ev.time, new Date('2026-12-06T10:00:00').toISOString());
+});
+
+test('firewall kv: uppercase iptables/UFW fields work too', () => {
+  const line = '[UFW BLOCK] IN=eth0 OUT= SRC=10.0.0.5 DST=8.8.8.8 LEN=60 PROTO=TCP SPT=1234 DPT=443';
+  const ev = parseApplianceKvLine(line);
+  assertEqual(ev.source, 'firewall');
+  assertEqual(ev.ip, '10.0.0.5');
+  assertEqual(ev.extra.dport, '443');
+  assertEqual(ev.extra.proto, 'TCP');
+});
+
 test('stormshield: ordinary text with equals signs is not hijacked', () => {
   assertEqual(parseApplianceKvLine('Dec  6 21:52:49 web-01 sshd[1234]: Failed password for root'), null);
   assertEqual(parseApplianceKvLine('config a=1 b=2 c=3'), null);

@@ -163,6 +163,24 @@ const EXPLANATION_RULES = [
     confidence: 'certain',
   },
   {
+    pattern: /%LINK-\d-UPDOWN|%LINEPROTO-\d-UPDOWN/,
+    headline: 'Zmiana stanu interfejsu sieciowego',
+    detail: 'Przełącznik lub router zgłosił, że port sieciowy został podłączony lub odłączony. Jeśli to nie planowana zmiana, sprawdź, który port i co jest do niego podłączone.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /%ASA-\d-\d+/,
+    headline: 'Zdarzenie zapory Cisco ASA',
+    detail: 'Zapora Cisco ASA zarejestrowała ruch. Sprawdź w treści akcję (deny/permit) oraz adres źródłowy i docelowy - powtarzające się "deny" z jednego adresu mogą być skanowaniem.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\[UFW (?:BLOCK|ALLOW)\]|\[IPTABLES/,
+    headline: 'Zapora hosta zablokowała połączenie',
+    detail: 'Lokalna zapora systemu (iptables/UFW) odrzuciła albo przepuściła połączenie. Adresy SRC/DST i port DPT są w treści. Częste blokady z jednego adresu mogą być atakiem.',
+    confidence: 'certain',
+  },
+  {
     groups: ['firewall'],
     headline: 'Zdarzenie zapory sieciowej',
     detail: 'Zapora (np. Stormshield) zarejestrowała połączenie sieciowe. Sprawdź adres źródłowy i docelowy oraz akcję: "block" oznacza odrzucenie, "pass" przepuszczenie. Powtarzające się blokady z jednego adresu mogą być skanowaniem portów.',
@@ -232,6 +250,9 @@ const RULE_TRANSLATIONS_EN = {
   'Nieudane logowanie do urządzenia': { headline: 'Failed login to a device', detail: 'Someone entered wrong credentials for a device panel (router or switch). Repeated attempts from one address are a typical password guessing attack.' },
   'Urządzenie dostało adres DHCP': { headline: 'A device received a DHCP address', detail: 'The router handed an IP address to a device on the local network. Usually housekeeping - just check that the address and device are known.' },
   'Zdalny dostęp do urządzenia': { headline: 'Remote access to the device', detail: 'A connection from outside (or a port forward) to the device on the network. If you did not configure port forwards, check the source address and destination port.' },
+  'Zmiana stanu interfejsu sieciowego': { headline: 'Network interface state change', detail: 'A switch or router reported that a network port was connected or disconnected. If this was not a planned change, check which port and what is plugged into it.' },
+  'Zdarzenie zapory Cisco ASA': { headline: 'Cisco ASA firewall event', detail: 'A Cisco ASA firewall recorded traffic. Check the action (deny/permit) and the source and destination addresses in the message - repeated "deny" from one address may be scanning.' },
+  'Zapora hosta zablokowała połączenie': { headline: 'Host firewall blocked a connection', detail: 'The local system firewall (iptables/UFW) rejected or allowed a connection. SRC/DST addresses and the DPT port are in the message. Frequent blocks from one address may be an attack.' },
 };
 
 for (const rule of EXPLANATION_RULES) {
