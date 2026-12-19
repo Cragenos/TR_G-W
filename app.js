@@ -503,8 +503,19 @@ function filterEvents(events, options = {}) {
   const severities = options.severities ?? [];
   const hosts = options.hosts ?? [];
   const sources = options.sources ?? [];
+  const fromMs = Number.isFinite(options.fromMs) ? options.fromMs : null;
+  const toMs = Number.isFinite(options.toMs) ? options.toMs : null;
+  const hasTimeRange = fromMs !== null || toMs !== null;
   return events.filter((ev) => {
     if (onlyImportant && ev.severity !== 'warning' && ev.severity !== 'critical') return false;
+    if (hasTimeRange) {
+      // A time filter means "this window" - events without a parseable time
+      // cannot be placed in it and would silently break the promise.
+      const time = ev.time ? Date.parse(ev.time) : NaN;
+      if (Number.isNaN(time)) return false;
+      if (fromMs !== null && time < fromMs) return false;
+      if (toMs !== null && time > toMs) return false;
+    }
     if (severities.length && !severities.includes(ev.severity)) return false;
     if (hosts.length && !hosts.includes(ev.host)) return false;
     if (sources.length && !sources.includes(ev.source)) return false;
@@ -1657,13 +1668,15 @@ function scheduleQueryRefresh() {
   }, SEARCH_DEBOUNCE_MS);
 }
 
-const filterState = { severities: [], hosts: [], sources: [], sort: 'original' };
+const filterState = { severities: [], hosts: [], sources: [], sort: 'original', fromMs: null, toMs: null };
 
 function resetFilterState(state) {
   state.severities.length = 0;
   state.hosts.length = 0;
   state.sources.length = 0;
   state.sort = 'original';
+  state.fromMs = null;
+  state.toMs = null;
   return state;
 }
 
@@ -1675,6 +1688,10 @@ function resetFilters() {
   if (onlyImportantEl) onlyImportantEl.checked = false;
   const sortEl = document.getElementById('sort-select');
   if (sortEl) sortEl.value = 'original';
+  const fromEl = document.getElementById('filter-from');
+  if (fromEl) fromEl.value = '';
+  const toEl = document.getElementById('filter-to');
+  if (toEl) toEl.value = '';
 }
 
 function toggleIn(list, value) {
@@ -2056,6 +2073,8 @@ function refresh() {
     severities: filterState.severities,
     hosts: filterState.hosts,
     sources: filterState.sources,
+    fromMs: filterState.fromMs,
+    toMs: filterState.toMs,
   });
   const sorted = sortEvents(filtered, filterState.sort);
   renderResults(groupEvents(sorted, (ev) => ({ headline: headlineFor(ev) })));
@@ -2459,6 +2478,24 @@ function init() {
   document.getElementById('only-important').addEventListener('change', refresh);
   document.getElementById('sort-select').addEventListener('change', (e) => {
     filterState.sort = e.target.value;
+    refresh();
+  });
+  const fromEl = document.getElementById('filter-from');
+  const toEl = document.getElementById('filter-to');
+  const applyTimeRange = () => {
+    const from = fromEl.value ? new Date(fromEl.value).getTime() : NaN;
+    const to = toEl.value ? new Date(toEl.value).getTime() : NaN;
+    filterState.fromMs = Number.isFinite(from) ? from : null;
+    filterState.toMs = Number.isFinite(to) ? to : null;
+    refresh();
+  };
+  fromEl.addEventListener('change', applyTimeRange);
+  toEl.addEventListener('change', applyTimeRange);
+  document.getElementById('filter-time-clear').addEventListener('click', () => {
+    fromEl.value = '';
+    toEl.value = '';
+    filterState.fromMs = null;
+    filterState.toMs = null;
     refresh();
   });
   const providerSelect = document.getElementById('ai-provider');

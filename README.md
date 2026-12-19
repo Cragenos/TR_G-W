@@ -28,7 +28,8 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
    waga (kolor), najważniejsze fakty i rozwijane szczegóły techniczne.
    Czasy pokazywane są w Twojej strefie czasowej (czas lokalny).
 4. Filtry nad wynikami: wyszukiwarka (słowa, frazy, wykluczanie, pola,
-   wyrażenia regularne - opis niżej), "tylko ważne" i chipy.
+   wyrażenia regularne - opis niżej), "tylko ważne", chipy oraz zakres czasu
+   ("od"/"do" - pokazuje tylko zdarzenia z wybranego przedziału).
 5. Motyw jasny/ciemny przełączasz przyciskiem w nagłówku - wybór jest
    zapamiętywany.
 6. Panel **Maskowanie danych wrażliwych** (pod polem logów) pozwala ukryć

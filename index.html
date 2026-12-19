@@ -110,6 +110,11 @@
         <option value="severity">Najpoważniejsze najpierw</option>
         <option value="newest">Najnowsze najpierw</option>
       </select>
+      <span class="time-filter" title="Pokaż tylko zdarzenia z wybranego zakresu czasu (czas lokalny)">
+        <label>od <input type="datetime-local" id="filter-from"></label>
+        <label>do <input type="datetime-local" id="filter-to"></label>
+        <button id="filter-time-clear" type="button">Wyczyść zakres</button>
+      </span>
       <div id="chips" class="chips"></div>
       <p id="query-error" class="query-error" role="alert" hidden></p>
       <p class="query-hint">Wiele słów = wszystkie muszą pasować. <code>"fraza"</code> = dokładny fragment, <code>-słowo</code> = wyklucz, <code>pole:wartość</code> = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level), <code>/wzorzec/</code> lub <code>re:wzorzec</code> = wyrażenie regularne.</p>

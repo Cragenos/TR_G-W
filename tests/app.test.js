@@ -5,6 +5,27 @@ const { parseLogText } = require('../parser.js');
 const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
+test('filter: time range keeps only events inside it', () => {
+  const evs = [
+    makeEvent({ time: '2026-12-06T10:00:00+00:00' }),
+    makeEvent({ time: '2026-12-06T12:00:00+00:00' }),
+    makeEvent({ time: '2026-12-06T14:00:00+00:00' }),
+    makeEvent({ time: null }),
+  ];
+  const from = Date.parse('2026-12-06T11:00:00+00:00');
+  const to = Date.parse('2026-12-06T13:00:00+00:00');
+  assertEqual(filterEvents(evs, { fromMs: from, toMs: to }).length, 1);
+  assertEqual(filterEvents(evs, { fromMs: from }).length, 2);
+  assertEqual(filterEvents(evs, { toMs: to }).length, 2);
+  assertEqual(filterEvents(evs, {}).length, 4);
+});
+
+test('resetFilterState clears the time range', () => {
+  const state = resetFilterState({ severities: ['info'], hosts: [], sources: [], sort: 'severity', fromMs: 1, toMs: 2 });
+  assertEqual(state.fromMs, null);
+  assertEqual(state.toMs, null);
+});
+
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
   assertEqual(filterEvents(evs, { onlyImportant: true, query: '' }).length, 2);
@@ -460,10 +481,10 @@ test('countLines and largeInputNote describe huge logs for the hidden-textarea n
 });
 
 test('resetFilterState clears chips and restores default sort', () => {
-  const state = { severities: ['critical'], hosts: ['A'], sources: ['gelf'], sort: 'severity' };
+  const state = { severities: ['critical'], hosts: ['A'], sources: ['gelf'], sort: 'severity', fromMs: 1, toMs: 2 };
   const returned = resetFilterState(state);
   assertTrue(returned === state);
-  assertDeepEqual(state, { severities: [], hosts: [], sources: [], sort: 'original' });
+  assertDeepEqual(state, { severities: [], hosts: [], sources: [], sort: 'original', fromMs: null, toMs: null });
 });
 
 test('sanitizeCustomRules trims, drops invalid entries and dedupes matches', () => {
