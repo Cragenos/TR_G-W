@@ -5,6 +5,7 @@ const {
   parseGelfEvent,
   parseRsyslogLine,
   parseGraylogServerLine,
+  parseAccessLogLine,
   detectFormat,
   parseLogText,
 } = require('../parser.js');
@@ -153,6 +154,50 @@ test('pretty-printed JSON larger than the accumulation cap still becomes one eve
 test('wazuh: empty full_log falls back to the rule description', () => {
   const ev = parseWazuhEvent({ rule: { level: 3, description: 'Failed password for root' }, full_log: '' }, '{}');
   assertEqual(ev.message, 'Failed password for root');
+});
+
+test('access log: common format is parsed', () => {
+  const ev = parseAccessLogLine('127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] "GET /apache_pb.gif HTTP/1.0" 200 2326');
+  assertEqual(ev.source, 'access-log');
+  assertEqual(ev.ip, '127.0.0.1');
+  assertEqual(ev.user, 'frank');
+  assertEqual(ev.time, '2000-10-10T20:55:36.000Z');
+  assertEqual(ev.message, 'GET /apache_pb.gif HTTP/1.0 - 200');
+  assertEqual(ev.extra.status, 200);
+  assertEqual(ev.extra.bytes, 2326);
+  assertEqual(ev.severity, 'info');
+});
+
+test('access log: combined format keeps referrer and user agent', () => {
+  const ev = parseAccessLogLine('10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "POST /login HTTP/1.1" 401 12 "http://ref.example/x" "Mozilla/5.0"');
+  assertEqual(ev.user, null);
+  assertEqual(ev.extra.status, 401);
+  assertEqual(ev.extra.referrer, 'http://ref.example/x');
+  assertEqual(ev.extra.userAgent, 'Mozilla/5.0');
+  assertEqual(ev.severity, 'notice');
+});
+
+test('access log: server errors are warnings and dash sizes are ignored', () => {
+  const ev = parseAccessLogLine('10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "GET /x HTTP/1.1" 503 -');
+  assertEqual(ev.severity, 'warning');
+  assertEqual(ev.extra.bytes, undefined);
+});
+
+test('access log: other lines are not taken', () => {
+  assertEqual(parseAccessLogLine('Dec  6 21:52:49 web-01 sshd[1234]: Failed password'), null);
+  assertEqual(parseAccessLogLine('2026-12-06 17:44:43,684 INFO : org.graylog2.X - msg'), null);
+});
+
+test('parseLogText handles access log lines next to other formats', () => {
+  const { events, unparsed } = parseLogText('127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /a HTTP/1.0" 200 1\nDec  6 21:52:49 web-01 sshd[1234]: Failed password');
+  assertEqual(events.length, 2);
+  assertEqual(events[0].source, 'access-log');
+  assertEqual(events[1].source, 'rsyslog');
+  assertEqual(unparsed.length, 0);
+});
+
+test('detectFormat recognizes access log lines', () => {
+  assertEqual(detectFormat('127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /a HTTP/1.0" 200 1'), 'access-log');
 });
 
 test('gelf: invalid numeric timestamp does not throw', () => {

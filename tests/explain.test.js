@@ -4,11 +4,20 @@ const { test, assertEqual, assertMatch, assertTrue } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
 const { explainEvent, explainHeadline, formatTime, formatTimeShort } = require('../explain.js');
 const { SEVERITY_LABELS } = require('../rules.js');
-const { parseLogText } = require('../parser.js');
+const { parseLogText, parseAccessLogLine } = require('../parser.js');
 
 test('severity labels are Polish', () => {
   assertEqual(SEVERITY_LABELS.critical, 'Krytyczne');
   assertEqual(SEVERITY_LABELS.warning, 'Ostrzeżenie');
+});
+
+test('access log: explained as an HTTP request', () => {
+  const ev = parseAccessLogLine('127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /a HTTP/1.0" 200 1');
+  const explanation = explainEvent(ev);
+  assertEqual(explanation.headline, 'Żądanie HTTP do serwera WWW');
+  assertEqual(explanation.confidence, 'certain');
+  const en = explainEvent(ev, 'en');
+  assertEqual(en.headline, 'HTTP request to a web server');
 });
 
 test('unknown event keeps facts and marks unknown confidence', () => {

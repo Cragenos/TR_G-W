@@ -68,6 +68,10 @@ fragmenty są zastępowane placeholderami).
 - **Graylog GELF** - JSON z `host`, `short_message`/`full_message`, `level`.
 - **Graylog server log** - plaintext `2026-12-06 17:44:43,684 INFO : logger - ...`.
 - **syslog / RFC3164** - `Dec  6 21:52:49 host proces[pid]: treść`.
+- **Apache / nginx access log** - format common i combined,
+  np. `10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "GET / HTTP/1.1" 200 512`. Kod
+  odpowiedzi ustawia wagę (4xx = uwaga, 5xx = ostrzeżenie), a adres klienta,
+  czas i user-agent trafiają do faktów.
 - **Dowolny tekst** - nieznane linie dostają fakty + surową treść; nic nie ginie.
 
 Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń

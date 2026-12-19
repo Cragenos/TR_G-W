@@ -165,6 +165,52 @@ function parseGraylogServerLine(line) {
   return event;
 }
 
+const ACCESS_LOG_RE = /^(\S+) (\S+) (\S+) \[([^\]]+)\] "([^"]*)" (\d{3}|-) (\d+|-)(?: "([^"]*)" "([^"]*)")?/;
+const ACCESS_MONTHS = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+
+/**
+ * Convert an Apache/nginx timestamp (`10/Oct/2000:13:55:36 -0700`) to ISO UTC.
+ * @param {string} value
+ * @returns {string|null}
+ */
+function parseAccessTime(value) {
+  const m = /^(\d{2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2})(?: ([+-])(\d{2})(\d{2}))?$/.exec(value);
+  if (!m) return null;
+  const month = ACCESS_MONTHS[m[2]];
+  if (!month) return null;
+  const offset = m[7] ? `${m[7]}${m[8]}:${m[9]}` : 'Z';
+  const date = new Date(`${m[3]}-${String(month).padStart(2, '0')}-${m[1]}T${m[4]}:${m[5]}:${m[6]}${offset}`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/**
+ * Parse an Apache/nginx access log line (common or combined format).
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseAccessLogLine(line) {
+  const m = ACCESS_LOG_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'access-log';
+  // vhosts sometimes log a hostname instead of a client address
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(m[1]) || m[1].includes(':')) event.ip = m[1];
+  else event.host = m[1];
+  event.user = m[3] !== '-' ? m[3] : null;
+  event.time = parseAccessTime(m[4]);
+  const status = m[6] !== '-' ? Number(m[6]) : null;
+  const bytes = m[7] !== '-' ? Number(m[7]) : null;
+  event.message = `${m[5]} - ${status ?? '?'}`;
+  event.rule = { id: null, name: null, groups: ['web_access'], level: null, scale: null };
+  event.severity = status === null ? 'info' : status >= 500 ? 'warning' : status >= 400 ? 'notice' : 'info';
+  if (status !== null) event.extra.status = status;
+  if (bytes !== null) event.extra.bytes = bytes;
+  if (m[8]) event.extra.referrer = m[8];
+  if (m[9]) event.extra.userAgent = m[9];
+  event.raw = line;
+  return event;
+}
+
 /**
  * @param {string} line
  * @returns {LogEvent}
@@ -193,6 +239,7 @@ function detectFormat(line) {
   }
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} \w+\s+: /.test(line)) return 'graylog-server';
   if (/^[A-Z][a-z]{2}\s+\d{1,2} \d{2}:\d{2}:\d{2} \S+ /.test(line)) return 'rsyslog';
+  if (ACCESS_LOG_RE.test(line)) return 'access-log';
   return 'plaintext';
 }
 
@@ -243,9 +290,13 @@ function parseTextLine(line) {
   const first = line.charCodeAt(0);
   // Graylog server lines start with a year, RFC3164 syslog lines with a month name.
   // Checking the first character avoids running both regexes on plain text lines.
-  if (first >= 48 && first <= 57) return parseGraylogServerLine(line) || parsePlainLine(line);
-  if (first >= 65 && first <= 90) return parseRsyslogLine(line) || parsePlainLine(line);
-  return parsePlainLine(line);
+  if (first >= 48 && first <= 57) {
+    return parseGraylogServerLine(line) || parseAccessLogLine(line) || parsePlainLine(line);
+  }
+  if (first >= 65 && first <= 90) {
+    return parseRsyslogLine(line) || parseAccessLogLine(line) || parsePlainLine(line);
+  }
+  return parseAccessLogLine(line) || parsePlainLine(line);
 }
 
 // Pretty-printed JSON alerts can easily exceed a few thousand lines. Keep a
@@ -407,6 +458,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseGelfEvent,
     parseRsyslogLine,
     parseGraylogServerLine,
+    parseAccessLogLine,
     parsePlainLine,
     detectFormat,
     parseLogText,

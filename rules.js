@@ -156,6 +156,12 @@ const EXPLANATION_RULES = [
     detail: 'Wewnętrzne zdarzenie systemu Wazuh - zwykle dotyczy działania samego monitoringu.',
     confidence: 'certain',
   },
+  {
+    groups: ['web_access'],
+    headline: 'Żądanie HTTP do serwera WWW',
+    detail: 'Ktoś (albo program) wykonał żądanie do serwera WWW. Kod odpowiedzi mówi, jak poszło: 2xx/3xx = sukces, 4xx = błąd po stronie klienta (np. brak strony albo nieudane logowanie), 5xx = błąd serwera.',
+    confidence: 'certain',
+  },
 ];
 
 const SEVERITY_LABELS_EN = {
@@ -190,6 +196,7 @@ const RULE_TRANSLATIONS_EN = {
   'Zdarzenie systemu Windows': { headline: 'Windows system event', detail: 'Windows reported an event from the system log (e.g. a service change).' },
   'Zdarzenie z komputera Windows': { headline: 'Event from a Windows computer', detail: 'The event comes from Windows monitoring.' },
   'Zdarzenie wewnętrzne Wazuh': { headline: 'Wazuh internal event', detail: 'An internal Wazuh event - usually about the monitoring itself.' },
+  'Żądanie HTTP do serwera WWW': { headline: 'HTTP request to a web server', detail: 'Someone (or a program) made a request to the web server. The response code says how it went: 2xx/3xx = success, 4xx = client error (e.g. a missing page or a login attempt), 5xx = server error.' },
 };
 
 for (const rule of EXPLANATION_RULES) {
