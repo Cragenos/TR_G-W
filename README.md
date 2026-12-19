@@ -139,6 +139,8 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   wyświetlana po zamaskowaniu. Gdy maskowanie jest wyłączone, nie wysyłaj
   logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.
 - Zapytanie ma limit 60 s i można je w trakcie przerwać przyciskiem "Anuluj".
+  Przejściowy błąd sieci jest ponawiany (do 3 prób z krótkim odstępem), więc
+  chwilowa niedostępność modelu nie kończy się od razu błędem.
   Odpowiedzi AI są pamiętane do zmiany wczytanych logów (przetrwają zmianę
   filtra, sortowania i języka). Zmiana ustawień maskowania czyści zapamiętane
   odpowiedzi AI i podsumowanie.

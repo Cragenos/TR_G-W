@@ -6,6 +6,8 @@ const AI_PROVIDERS = {
 };
 
 const AI_TIMEOUT_MS = 60000;
+const AI_RETRY_ATTEMPTS = 3;
+const AI_RETRY_DELAY_MS = 1000;
 
 const AI_SYSTEM_PROMPTS = {
   pl: 'Jesteś pomocnikiem, który tłumaczy techniczne logi osobom nietechnicznym. Odpowiadaj po polsku, krótko (2-3 zdania), bez żargonu. Wyjaśnij, co się stało i czy to ważne.',
@@ -31,6 +33,7 @@ function resolveAIConfig(config = {}) {
     apiKey: config.apiKey,
     lang: config.lang === 'en' ? 'en' : 'pl',
     timeoutMs: config.timeoutMs,
+    retryDelayMs: config.retryDelayMs,
     signal: config.signal,
   };
 }
@@ -164,13 +167,25 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     ? new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model')
     : new Error('Anulowano zapytanie do AI');
 
+  const retryDelayMs = resolved.retryDelayMs ?? AI_RETRY_DELAY_MS;
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
   try {
     let response;
-    try {
-      response = await Promise.race([fetchImpl(url, options), aborted]);
-    } catch (err) {
-      if (timedOut || externalAborted) throw abortError();
-      throw new Error('Nie udało się połączyć z modelem - sprawdź adres endpointu i czy model działa');
+    for (let attempt = 1; ; attempt++) {
+      try {
+        response = await Promise.race([fetchImpl(url, options), aborted]);
+        break;
+      } catch (err) {
+        if (timedOut || externalAborted) throw abortError();
+        if (attempt >= AI_RETRY_ATTEMPTS) {
+          throw new Error('Nie udało się połączyć z modelem - sprawdź adres endpointu i czy model działa');
+        }
+        // A short backoff turns a transient hiccup (e.g. a local model still
+        // loading) into a success instead of an immediate error.
+        await Promise.race([pause(retryDelayMs * attempt), aborted]).catch(() => {});
+        if (timedOut || externalAborted) throw abortError();
+      }
     }
 
     if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);

@@ -53,12 +53,55 @@ test('ai: network failure becomes a readable error', async () => {
   const fakeFetch = async () => { throw new TypeError('fetch failed'); };
   let err = null;
   try {
-    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', retryDelayMs: 0 }, fakeFetch);
   } catch (e) {
     err = e;
   }
   assertTrue(err !== null);
   assertTrue(/połączyć|endpoint/i.test(err.message));
+});
+
+test('ai: a transient network failure is retried', async () => {
+  let calls = 0;
+  const flaky = async () => {
+    calls++;
+    if (calls === 1) throw new TypeError('fetch failed');
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'OK after retry' } }] }) };
+  };
+  const ev = makeEvent({ raw: 'LINE-R' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm', retryDelayMs: 0 }, flaky);
+  assertEqual(answer, 'OK after retry');
+  assertEqual(calls, 2);
+});
+
+test('ai: retries stop at the attempt limit', async () => {
+  let calls = 0;
+  const alwaysFailing = async () => { calls++; throw new TypeError('fetch failed'); };
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', retryDelayMs: 0 }, alwaysFailing);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertEqual(calls, 3);
+});
+
+test('ai: http errors are not retried', async () => {
+  let calls = 0;
+  const failing = async () => {
+    calls++;
+    return { ok: false, status: 401, json: async () => ({}) };
+  };
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', retryDelayMs: 0 }, failing);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /401/);
+  assertEqual(calls, 1);
 });
 
 test('ai: file summary sends a grouped digest, not every raw line', async () => {
