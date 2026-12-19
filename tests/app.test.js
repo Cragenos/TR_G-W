@@ -218,6 +218,20 @@ test('groupEvents keeps first-seen order and different headlines apart', () => {
   assertEqual(groups[1].headline, 'Drugie');
 });
 
+test('groupEvents does not collide when a headline or host contains the key separator', () => {
+  const evs = [
+    makeEvent({ host: '', severity: 'info', raw: '1' }),
+    makeEvent({ host: 'B|', severity: 'info', raw: '2' }),
+  ];
+  const headlines = ['A|B', 'A'];
+  const explain = (ev) => ({ headline: headlines[evs.indexOf(ev)] });
+  const groups = groupEvents(evs, explain);
+  assertEqual(groups.length, 2);
+  assertEqual(groups[0].headline, 'A|B');
+  assertEqual(groups[1].headline, 'A');
+  assertEqual(groups[1].host, 'B|');
+});
+
 test('filter: severity, host and source chips', () => {
   const evs = [
     makeEvent({ severity: 'info', host: 'A', source: 'wazuh' }),
@@ -507,6 +521,39 @@ test('markdown report contains severity sections, headlines and counts', () => {
   assertMatch(md, /### Nieudana próba logowania ×2/);
   assertMatch(md, /RAW-1/);
   assertTrue(!md.includes('RAW-3') || md.indexOf('RAW-3') > md.indexOf('RAW-1'));
+});
+
+test('search: quoted Windows paths keep backslashes', () => {
+  const ev = makeEvent({ raw: 'C:\\Windows\\System32 failed', message: 'C:\\Windows\\System32 failed' });
+  const query = '"C:\\Windows\\System32"';
+  assertEqual(parseSearchQuery(query).tokens[0].value, 'C:\\Windows\\System32');
+  assertEqual(filterEvents([ev], { query }).length, 1);
+  assertEqual(parseSearchQuery('"say \\"hi\\""').tokens[0].value, 'say "hi"');
+});
+
+test('markdown report uses the selected explanation language', () => {
+  const groups = [{
+    key: 'k1',
+    headline: 'Failed login attempt',
+    severity: 'info',
+    host: null,
+    items: [makeEvent({ raw: 'RAW-EN' })],
+  }];
+  let seenLang = null;
+  const explain = (event, lang) => {
+    seenLang = lang;
+    return {
+      headline: 'x',
+      detail: lang === 'en' ? 'Someone logged in.' : 'Ktoś się zalogował.',
+      confidence: 'certain',
+      severity: 'info',
+      facts: [],
+    };
+  };
+  const md = buildMarkdownReport(groups, explain, { lang: 'en' });
+  assertEqual(seenLang, 'en');
+  assertTrue(md.includes('Someone logged in.'));
+  assertTrue(!md.includes('Ktoś się zalogował.'));
 });
 
 test('markdown report masks headline, host, detail and raw line on request', () => {

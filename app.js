@@ -267,7 +267,7 @@ function groupEvents(events, explain) {
   const groups = new Map();
   for (const ev of events) {
     const headline = explain(ev).headline;
-    const key = `${headline}|${ev.host ?? ''}|${ev.severity}`;
+    const key = JSON.stringify([headline, ev.host ?? null, ev.severity]);
     if (!groups.has(key)) {
       groups.set(key, { key, headline, severity: ev.severity, host: ev.host, items: [] });
     }
@@ -335,7 +335,9 @@ function parseSearchQuery(input) {
       let buf = '';
       let closed = false;
       while (i < text.length) {
-        if (text[i] === '\\' && i + 1 < text.length) {
+        // Only \" and \\ are escapes; a lone backslash (e.g. in C:\Windows)
+        // is literal and must survive the query parser.
+        if (text[i] === '\\' && i + 1 < text.length && (text[i + 1] === '"' || text[i + 1] === '\\')) {
           buf += text[i + 1];
           i += 2;
           continue;
@@ -569,7 +571,7 @@ function maskedHeadlineWithCount(headline, count, maskText) {
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
  * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
- * @param {{maskText?: (text: string) => string, masked?: boolean}} [options]
+ * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
  * @returns {string}
  */
 function buildMarkdownReport(groups, explain, options = {}) {
@@ -589,7 +591,7 @@ function buildMarkdownReport(groups, explain, options = {}) {
     lines.push(`## ${severityLabels[sev]} (${inSeverity.length})`);
     lines.push('');
     for (const group of inSeverity) {
-      const explanation = explain(group.items[0]);
+      const explanation = explain(group.items[0], options.lang);
       lines.push(`### ${maskedHeadlineWithCount(group.headline, group.items.length, maskText)}`);
       const host = group.host === null || group.host === undefined ? '-' : mask(group.host);
       lines.push(`- Host: ${host}`);
@@ -1271,7 +1273,7 @@ function renderResults(groups) {
 function exportMarkdown() {
   if (!visibleGroups.length) return;
   const masker = currentMasker();
-  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled });
+  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled, lang: uiLang });
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
