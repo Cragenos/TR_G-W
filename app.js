@@ -471,6 +471,62 @@ function lowerSearchHaystack(ev) {
   return cached;
 }
 
+/**
+ * Split text into plain and matched segments for the search tokens.
+ * Negated tokens are skipped; field tokens highlight only their literal needle.
+ * @param {string} text
+ * @param {Array<{negated: boolean, field: string|null, needle: string, regex: RegExp|null}>} tokens
+ * @returns {Array<{text: string, match: boolean}>}
+ */
+function highlightSegments(text, tokens) {
+  const source = String(text ?? '');
+  const spans = [];
+  for (const token of tokens || []) {
+    if (!token || token.negated) continue;
+    if (token.regex) {
+      let regex;
+      try {
+        regex = new RegExp(token.regex.source, token.regex.flags.includes('g') ? token.regex.flags : token.regex.flags + 'g');
+      } catch (e) {
+        continue;
+      }
+      let m;
+      while ((m = regex.exec(source))) {
+        if (m[0] === '') {
+          regex.lastIndex += 1;
+          continue;
+        }
+        spans.push([m.index, m.index + m[0].length]);
+      }
+    } else if (token.needle && !token.field) {
+      const haystack = source.toLowerCase();
+      let from = 0;
+      let idx;
+      while ((idx = haystack.indexOf(token.needle, from)) !== -1) {
+        spans.push([idx, idx + token.needle.length]);
+        from = idx + token.needle.length;
+      }
+    }
+  }
+  if (!spans.length) return [{ text: source, match: false }];
+  spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged = [];
+  for (const [start, end] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  const segments = [];
+  let pos = 0;
+  for (const [start, end] of merged) {
+    if (start > pos) segments.push({ text: source.slice(pos, start), match: false });
+    segments.push({ text: source.slice(start, end), match: true });
+    pos = end;
+  }
+  if (pos < source.length) segments.push({ text: source.slice(pos), match: false });
+  return segments;
+}
+
 function fieldTextForSearch(ev, field) {
   switch (field) {
     case 'host': return ev.host ?? '';
@@ -1341,6 +1397,7 @@ let unparsedLines = [];
 let renderedCount = 0;
 let visibleGroups = [];
 let lastVisibleEvents = [];
+let lastQueryTokens = [];
 let lastTranslatedText = null;
 const aiAnswers = new Map();
 const activeAIControllers = new Set();
@@ -1377,6 +1434,19 @@ function selectNodeContents(node) {
   range.selectNodeContents(node);
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+/**
+ * Append text to a node, wrapping search matches in <mark>.
+ * @param {Node} parent
+ * @param {string} text
+ * @param {Array<object>} tokens
+ */
+function appendHighlighted(parent, text, tokens) {
+  for (const segment of highlightSegments(text, tokens)) {
+    if (segment.match) parent.append(createElement('mark', null, segment.text));
+    else parent.append(document.createTextNode(segment.text));
+  }
 }
 
 function createElement(tag, className, text) {
@@ -1425,12 +1495,16 @@ function renderGroupCard(group) {
 
   const top = createElement('div', 'event-card__top');
   top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, labels[group.severity]));
-  top.append(createElement('h3', 'event-headline', mask(group.headline)));
+  const headlineEl = createElement('h3', 'event-headline');
+  appendHighlighted(headlineEl, mask(group.headline), lastQueryTokens);
+  top.append(headlineEl);
   if (group.items.length > 1) top.append(createElement('span', 'group-count', `×${group.items.length}`));
   top.append(createElement('span', `confidence confidence--${explanation.confidence}`, confidenceLabels[explanation.confidence]));
   card.append(top);
 
-  card.append(createElement('p', 'event-detail', mask(explanation.detail)));
+  const detailEl = createElement('p', 'event-detail');
+  appendHighlighted(detailEl, mask(explanation.detail), lastQueryTokens);
+  card.append(detailEl);
 
   if (explanation.facts.length) {
     const facts = createElement('div', 'event-facts');
@@ -1446,7 +1520,8 @@ function renderGroupCard(group) {
   details.append(createElement('summary', null, group.items.length > 1 ? `Pokaż ${group.items.length} szczegółów` : 'Pokaż szczegóły'));
   const shown = group.items.slice(0, 50);
   for (const item of shown) {
-    const rawLine = createElement('pre', null, mask(item.raw));
+    const rawLine = createElement('pre');
+    appendHighlighted(rawLine, mask(item.raw), lastQueryTokens);
     rawLine.title = 'Kliknij, żeby zaznaczyć całą linię';
     rawLine.addEventListener('click', () => selectNodeContents(rawLine));
     details.append(rawLine);
@@ -2209,6 +2284,7 @@ function refresh() {
   });
   const sorted = sortEvents(filtered, filterState.sort);
   lastVisibleEvents = sorted;
+  lastQueryTokens = parseSearchQuery(queryValue).tokens;
   renderResults(groupEvents(sorted, (ev) => ({ headline: headlineFor(ev) })));
   // Whole-file analysis only changes when the loaded log or rules change - skip DOM work on filter edits.
   if (analysis !== lastRenderedAnalysis || maskKey !== lastRenderedMaskingKey) {
@@ -2725,5 +2801,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments };
 }
