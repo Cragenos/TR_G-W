@@ -115,6 +115,20 @@ test('explanation facts show local time in the chosen language', () => {
   assertEqual(en.value, '2026-12-06 10:00:05');
 });
 
+test('explanation facts include parsed extra fields', () => {
+  const access = parseAccessLogLine('10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "POST /login HTTP/1.1" 401 12 "http://ref/x" "Mozilla/5.0"');
+  const labels = explainEvent(access).facts.map((f) => f.label);
+  assertTrue(labels.includes('Kod odpowiedzi'));
+  assertTrue(labels.includes('Rozmiar odpowiedzi'));
+  assertTrue(labels.includes('Skąd przyszedł'));
+  assertTrue(labels.includes('Przeglądarka'));
+  const en = explainEvent(access, 'en').facts.map((f) => f.label);
+  assertTrue(en.includes('Status code'));
+  assertTrue(en.includes('User agent'));
+  const wazuh = makeEvent({ extra: { location: '/var/log/auth.log' } });
+  assertTrue(explainEvent(wazuh).facts.some((f) => f.label === 'Lokalizacja' && f.value === '/var/log/auth.log'));
+});
+
 test('explainHeadline matches the full explanation headline without building facts', () => {
   const evs = [
     makeEvent({ extra: { customExplanation: 'Moja reguła' } }),

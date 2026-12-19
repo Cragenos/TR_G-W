@@ -60,8 +60,16 @@ function formatTimeShort(value, lang = 'pl') {
 }
 
 const FACT_LABELS = {
-  pl: { host: 'Host', time: 'Czas', user: 'Użytkownik', ip: 'Adres IP', process: 'Proces', rule: 'Reguła', level: 'Poziom' },
-  en: { host: 'Host', time: 'Time', user: 'User', ip: 'IP address', process: 'Process', rule: 'Rule', level: 'Level' },
+  pl: {
+    host: 'Host', time: 'Czas', user: 'Użytkownik', ip: 'Adres IP', process: 'Proces', rule: 'Reguła', level: 'Poziom',
+    status: 'Kod odpowiedzi', bytes: 'Rozmiar odpowiedzi', referrer: 'Skąd przyszedł', userAgent: 'Przeglądarka',
+    location: 'Lokalizacja', facility: 'Facility',
+  },
+  en: {
+    host: 'Host', time: 'Time', user: 'User', ip: 'IP address', process: 'Process', rule: 'Rule', level: 'Level',
+    status: 'Status code', bytes: 'Response size', referrer: 'Referrer', userAgent: 'User agent',
+    location: 'Location', facility: 'Facility',
+  },
 };
 
 /**
@@ -83,6 +91,13 @@ function buildFacts(event, lang = 'pl') {
     facts.push({ label: labels.rule, value: event.rule.name });
   }
   if (event.rule.level != null) facts.push({ label: labels.level, value: String(event.rule.level) });
+  const extra = event.extra || {};
+  if (extra.status != null) facts.push({ label: labels.status, value: String(extra.status) });
+  if (extra.bytes != null) facts.push({ label: labels.bytes, value: String(extra.bytes) });
+  if (extra.referrer) facts.push({ label: labels.referrer, value: String(extra.referrer) });
+  if (extra.userAgent) facts.push({ label: labels.userAgent, value: String(extra.userAgent) });
+  if (extra.location) facts.push({ label: labels.location, value: String(extra.location) });
+  if (extra.facility) facts.push({ label: labels.facility, value: String(extra.facility) });
   return facts;
 }
 
