@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -327,6 +327,21 @@ test('masking changes do not rebuild the unparsed list and lose its state', () =
   assertEqual(unparsedNeedsRebuild(state, lines, '[]'), false);
   assertEqual(unparsedNeedsRebuild(state, ['other'], '[]'), true);
   assertEqual(unparsedNeedsRebuild(state, lines, '[{"match":"x"}]'), true);
+});
+
+test('incidents carry structured fields and translate to English', () => {
+  const evs = Array.from({ length: 6 }, () => makeEvent({ ip: '10.0.0.7', rule: { groups: ['authentication_failed'] } }));
+  evs.push(makeEvent({ ip: '10.0.0.7', rule: { groups: ['authentication_success'] } }));
+  const incidents = detectIncidents(evs);
+  const brute = incidents.find((i) => i.kind === 'bruteForce');
+  assertEqual(brute.ip, '10.0.0.7');
+  assertEqual(brute.count, 6);
+  const success = incidents.find((i) => i.kind === 'successAfterFailures');
+  assertEqual(success.count, 6);
+  assertTrue(incidentText(success, 'pl').headline.includes('Możliwy udany atak'));
+  assertTrue(incidentText(success, 'en').headline.includes('Possible successful attack'));
+  assertTrue(incidentText(brute, 'en').headline.includes('10.0.0.7'));
+  assertTrue(incidentText(brute, 'en').detail.includes('failed logins'));
 });
 
 test('detectIncidents uses a time window when timestamps exist', () => {
@@ -797,6 +812,10 @@ test('summary counts text shows a filtered count when filters hide events', () =
   assertTrue(summaryCountsText(counts, 2, 1).includes('pokazano 1 z 3'));
   assertTrue(!summaryCountsText(counts, 0, 3).includes('pokazano'));
   assertTrue(summaryCountsText(counts, 2, 1).includes('2 linie nierozpoznane'));
+  assertEqual(summaryCountsText(counts, 2, 1, 'en'), '3 events · 1 needs attention · showing 1 of 3 · 2 unparsed lines');
+  const many = { total: 3, important: 3 };
+  assertTrue(summaryCountsText(many).includes('3 wymagają uwagi'));
+  assertTrue(summaryCountsText(many, 0, null, 'en').includes('3 need attention'));
 });
 
 test('raw lines export joins visible events and can mask them', () => {
@@ -892,6 +911,12 @@ test('masking panel summary describes active categories', () => {
     }),
     'Maskowanie danych wrażliwych (włączone: hasła, tokeny, e-maile, adresy IP, 1 wzorzec)',
   );
+});
+
+test('masking panel summary describes active categories in English', () => {
+  const settings = { ...MASKING_DEFAULTS, ips: true };
+  assertEqual(maskingSummaryText(settings, 'en'), 'Sensitive data masking (enabled: passwords, tokens, e-mails, IP addresses)');
+  assertEqual(maskingSummaryText({ ...MASKING_DEFAULTS, enabled: false }, 'en'), 'Sensitive data masking (disabled)');
 });
 
 test('masked headline count stays outside masking in reports', () => {

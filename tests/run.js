@@ -1,5 +1,6 @@
 const { runTests } = require('./assert.js');
 require('./smoke.test.js');
+require('./i18n.test.js');
 require('./parser.test.js');
 require('./explain.test.js');
 require('./app.test.js');

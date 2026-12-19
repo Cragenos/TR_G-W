@@ -161,6 +161,9 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   filtra, sortowania i języka). Zmiana ustawień maskowania czyści zapamiętane
   odpowiedzi AI i podsumowanie.
 - Wybrany język wyjaśnień (PL/EN) decyduje też o języku odpowiedzi modelu.
+  Po wybraniu English cały interfejs (przyciski, etykiety, komunikaty, raporty)
+  przełącza się na angielski. Wybór nie jest zapamiętywany - po odświeżeniu
+  wraca polski (w przeglądarce zapisuje się tylko motyw, reguły i maskowanie).
 - Klucz API trzymany jest wyłącznie w pamięci karty przeglądarki - nic nie
   jest zapisywane na dysku i po odświeżeniu strony wszystko znika.
 - W przeglądarce zapisywany jest tylko wybrany motyw (jasny/ciemny), Twoje

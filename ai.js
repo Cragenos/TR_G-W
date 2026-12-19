@@ -1,5 +1,10 @@
 const AI_DEFAULTS = { provider: 'openai', endpoint: 'http://localhost:11434/v1', model: 'llama3.2' };
 
+// Distinct name: classic scripts share one global scope with app.js.
+const aiI18n = (typeof module !== 'undefined' && module.exports)
+  ? require('./i18n.js')
+  : { t };
+
 const AI_PROVIDERS = {
   openai: { label: 'OpenAI-compatible (Ollama, OpenAI, ...)', defaultEndpoint: 'http://localhost:11434/v1', defaultModel: 'llama3.2' },
   gemini: { label: 'Google Gemini', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta', defaultModel: 'gemini-2.0-flash' },
@@ -228,9 +233,11 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     }
     controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
   });
-  const abortError = () => timedOut
-    ? new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model')
-    : new Error('Anulowano zapytanie do AI');
+  const abortError = () => {
+    const err = new Error(aiI18n.t(timedOut ? 'ai.error.timeout' : 'ai.error.cancelled', resolved.lang));
+    err.code = timedOut ? 'ai-timeout' : 'ai-cancelled';
+    return err;
+  };
 
   const retryDelayMs = resolved.retryDelayMs ?? AI_RETRY_DELAY_MS;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -244,7 +251,7 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
       } catch (err) {
         if (timedOut || externalAborted) throw abortError();
         if (attempt >= AI_RETRY_ATTEMPTS) {
-          throw new Error('Nie udało się połączyć z modelem - sprawdź adres endpointu i czy model działa');
+          throw new Error(aiI18n.t('ai.error.connect', resolved.lang));
         }
         // A short backoff turns a transient hiccup (e.g. a local model still
         // loading) into a success instead of an immediate error.
@@ -253,14 +260,14 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
       }
     }
 
-    if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);
+    if (!response.ok) throw new Error(aiI18n.t('ai.error.http', resolved.lang, { status: response.status }));
     if (typeof resolved.onDelta === 'function' && response.body) {
       let streamed;
       try {
         streamed = await readStreamedAnswer(response, resolved.onDelta, aborted);
       } catch (err) {
         if (timedOut || externalAborted) throw abortError();
-        throw new Error('Model zwrócił odpowiedź, której nie umiem odczytać (to nie JSON) - sprawdź adres endpointu');
+        throw new Error(aiI18n.t('ai.error.badJson', resolved.lang));
       }
       if (streamed.answer) return streamed.answer.trim();
       // The server ignored stream:true and sent one plain JSON body.
@@ -269,7 +276,7 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
         data = JSON.parse(streamed.raw);
       } catch (e) { /* not JSON either */ }
       const content = parseProviderResponse(resolved.provider, data);
-      if (!content) throw new Error('Model zwrócił pustą odpowiedź');
+      if (!content) throw new Error(aiI18n.t('ai.error.empty', resolved.lang));
       return content.trim();
     }
     let data;
@@ -277,10 +284,10 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
       data = await Promise.race([response.json(), aborted]);
     } catch (err) {
       if (timedOut || externalAborted) throw abortError();
-      throw new Error('Model zwrócił odpowiedź, której nie umiem odczytać (to nie JSON) - sprawdź adres endpointu');
+      throw new Error(aiI18n.t('ai.error.badJson', resolved.lang));
     }
     const content = parseProviderResponse(resolved.provider, data);
-    if (!content) throw new Error('Model zwrócił pustą odpowiedź');
+    if (!content) throw new Error(aiI18n.t('ai.error.empty', resolved.lang));
     return content.trim();
   } finally {
     if (timer) clearTimeout(timer);

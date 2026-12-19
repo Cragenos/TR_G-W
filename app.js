@@ -24,6 +24,13 @@ const maskApi = (typeof module !== 'undefined' && module.exports)
       createMasker,
     };
 
+// In the browser t/plural/applyStaticTranslations are globals from i18n.js
+// (loaded first); in Node they come from require. A namespace avoids
+// redeclaring those global names here.
+const i18n = (typeof module !== 'undefined' && module.exports)
+  ? require('./i18n.js')
+  : { t, plural, applyStaticTranslations };
+
 const CUSTOM_RULES_KEY = 'customRules';
 const RULES_EXPORT_FORMAT = 'log-translator-rules';
 const RULES_EXPORT_VERSION = 1;
@@ -58,9 +65,9 @@ function formatBytes(bytes) {
  * @param {number} [limit]
  * @returns {string|null} readable message or null when the size fits
  */
-function checkLogSize(bytes, limit = MAX_LOG_FILE_BYTES) {
+function checkLogSize(bytes, limit = MAX_LOG_FILE_BYTES, lang = 'pl') {
   if (!Number.isFinite(bytes) || bytes <= limit) return null;
-  return `Plik jest za duży (${formatBytes(bytes)}). Limit to ${formatBytes(limit)} - podziel log na mniejsze części albo użyj importu z API z limitem linii.`;
+  return i18n.t('input.tooBig', lang, { size: formatBytes(bytes), limit: formatBytes(limit) });
 }
 
 /**
@@ -89,12 +96,16 @@ function looksBinary(text) {
 /**
  * Note shown in place of a huge log - keeping it out of the textarea avoids slow browser layout.
  * @param {string} text
+ * @param {'pl'|'en'} [lang]
  * @returns {string}
  */
-function largeInputNote(text) {
+function largeInputNote(text, lang = 'pl') {
   const lines = countLines(text);
   const formattedLines = String(lines).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return `Duży log (${formatBytes(String(text ?? '').length)}, ${formattedLines} ${pluralPL(lines, 'linia', 'linie', 'linii')}) - treść ukryta w polu tekstowym, żeby przeglądarka nie zwalniała. Kliknij „Wyczyść”, żeby wczytać inny log.`;
+  return i18n.t('input.largeNote', lang, {
+    size: formatBytes(String(text ?? '').length),
+    lines: `${formattedLines} ${i18n.plural(lang, lines, LINE_FORMS)}`,
+  });
 }
 
 /**
@@ -169,18 +180,18 @@ function sanitizeCustomRules(value) {
  * @param {string} text
  * @returns {Array<{match: string, headline: string}>}
  */
-function parseCustomRulesFile(text) {
+function parseCustomRulesFile(text, lang = 'pl') {
   let data;
   try {
     data = JSON.parse(text);
   } catch (e) {
-    throw new Error('to nie jest poprawny plik JSON');
+    throw new Error(i18n.t('rules.badJson', lang));
   }
   if (!Array.isArray(data) && !(data && typeof data === 'object' && Array.isArray(data.rules))) {
-    throw new Error('plik nie zawiera listy reguł');
+    throw new Error(i18n.t('rules.noList', lang));
   }
   const rules = sanitizeCustomRules(data);
-  if (!rules.length) throw new Error('w pliku nie ma żadnych poprawnych reguł');
+  if (!rules.length) throw new Error(i18n.t('rules.noValid', lang));
   return rules;
 }
 
@@ -328,10 +339,10 @@ function buildEventGroups(events, explain, grouped = true) {
 
 const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'rule', 'message', 'raw', 'time', 'level'];
 
-function compileSearchRegex(pattern, flags = '') {
+function compileSearchRegex(pattern, flags = '', lang = 'pl') {
   let clean = 'i';
   for (const flag of flags) {
-    if (!'ims'.includes(flag)) throw new Error('nieznana flaga');
+    if (!'ims'.includes(flag)) throw new Error(i18n.t('search.errorUnknownFlag', lang));
     if (!clean.includes(flag)) clean += flag;
   }
   return new RegExp(pattern, clean);
@@ -348,7 +359,7 @@ function compileSearchRegex(pattern, flags = '') {
  * @param {string} input
  * @returns {{tokens: Array<{raw: string, negated: boolean, field: string|null, value: string, needle: string, regex: RegExp|null}>, errors: Array<{raw: string, message: string}>}}
  */
-function parseSearchQuery(input) {
+function parseSearchQuery(input, lang = 'pl') {
   const text = String(input ?? '');
   const tokens = [];
   const errors = [];
@@ -399,7 +410,7 @@ function parseSearchQuery(input) {
         }
         buf += text[i++];
       }
-      if (!closed) error = 'brak zamykającego cudzysłowu';
+      if (!closed) error = i18n.t('search.errorUnclosedQuote', lang);
       else value = buf;
     } else if (text.slice(i, i + 3) === 're:') {
       i += 3;
@@ -408,10 +419,10 @@ function parseSearchQuery(input) {
       const pattern = text.slice(patternStart, i);
       if (pattern) {
         try {
-          regex = compileSearchRegex(pattern);
+          regex = compileSearchRegex(pattern, '', lang);
           value = pattern;
         } catch (e) {
-          error = 'niepoprawny wzorzec wyrażenia regularnego';
+          error = i18n.t('search.errorBadRegex', lang);
         }
       }
     } else if (text[i] === '/') {
@@ -444,10 +455,10 @@ function parseSearchQuery(input) {
           i = k;
           if (buf) {
             try {
-              regex = compileSearchRegex(buf, trailing);
+              regex = compileSearchRegex(buf, trailing, lang);
               value = buf;
             } catch (e) {
-              error = 'niepoprawny wzorzec wyrażenia regularnego';
+              error = i18n.t('search.errorBadRegex', lang);
             }
           }
         } else {
@@ -691,10 +702,14 @@ function detectIncidents(events) {
       failuresByIp.set(address, entry);
     } else if (isAuthSuccess(ev) && failuresByIp.has(address) && !reportedSuccess.has(address)) {
       reportedSuccess.add(address);
+      const count = failuresByIp.get(address).count;
       incidents.push({
         severity: 'critical',
-        headline: `Możliwy udany atak z ${address}`,
-        detail: `Najpierw było ${failuresByIp.get(address).count} nieudanych prób logowania z adresu ${address}, potem udane logowanie. Sprawdź, czy to nie intruz.`,
+        kind: 'successAfterFailures',
+        ip: address,
+        count,
+        headline: i18n.t('incidents.successHeadline', 'pl', { ip: address }),
+        detail: i18n.t('incidents.successDetail', 'pl', { count, ip: address }),
       });
     }
   }
@@ -704,14 +719,41 @@ function detectIncidents(events) {
     if (hits >= BRUTE_FORCE_THRESHOLD) {
       incidents.push({
         severity: 'warning',
-        headline: `Możliwy brute force z ${ip}`,
+        kind: 'bruteForce',
+        ip,
+        count: timed ? hits : entry.count,
+        windowed: timed,
+        headline: i18n.t('incidents.bruteHeadline', 'pl', { ip }),
         detail: timed
-          ? `${hits} nieudanych prób logowania z jednego adresu w krótkim czasie - ktoś może zgadywać hasła.`
-          : `${entry.count} nieudanych prób logowania z jednego adresu - ktoś może zgadywać hasła.`,
+          ? i18n.t('incidents.bruteDetailWindowed', 'pl', { count: hits })
+          : i18n.t('incidents.bruteDetail', 'pl', { count: entry.count }),
       });
     }
   }
   return incidents;
+}
+
+/**
+ * Display text of an incident in the chosen language.
+ * @param {{kind: string, ip: string, count: number, windowed?: boolean, headline: string, detail: string}} incident
+ * @param {'pl'|'en'} [lang]
+ * @returns {{headline: string, detail: string}}
+ */
+function incidentText(incident, lang = 'pl') {
+  if (!incident) return { headline: '', detail: '' };
+  if (lang !== 'en' || (!incident.kind && incident.headline)) {
+    return { headline: incident.headline, detail: incident.detail };
+  }
+  if (incident.kind === 'successAfterFailures') {
+    return {
+      headline: i18n.t('incidents.successHeadline', lang, { ip: incident.ip }),
+      detail: i18n.t('incidents.successDetail', lang, { count: incident.count, ip: incident.ip }),
+    };
+  }
+  return {
+    headline: i18n.t('incidents.bruteHeadline', lang, { ip: incident.ip }),
+    detail: i18n.t(incident.windowed ? 'incidents.bruteDetailWindowed' : 'incidents.bruteDetail', lang, { count: incident.count }),
+  };
 }
 
 /**
@@ -780,7 +822,8 @@ function buildMarkdownReport(groups, explain, options = {}) {
     lines.push(`## ${labels.incidents(incidents.length)}`);
     lines.push('');
     for (const incident of incidents) {
-      lines.push(`- **${mask(incident.headline)}** - ${mask(incident.detail)}`);
+      const text = incidentText(incident, en ? 'en' : 'pl');
+      lines.push(`- **${mask(text.headline)}** - ${mask(text.detail)}`);
     }
     lines.push('');
   }
@@ -1012,13 +1055,13 @@ async function gunzipText(buffer) {
  * @param {ArrayBuffer|Uint8Array|Buffer} buffer
  * @returns {Promise<Array<{name: string, text: string}>>}
  */
-async function extractZipEntries(buffer) {
+async function extractZipEntries(buffer, lang = 'pl') {
   const bytes = new Uint8Array(buffer);
-  if (bytes.length < 22) throw new Error('to nie jest poprawny plik ZIP');
+  if (bytes.length < 22) throw new Error(i18n.t('input.zipInvalid', lang));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const readUint64 = (pos) => {
     const value = view.getBigUint64(pos, true);
-    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('uszkodzony katalog ZIP');
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(i18n.t('input.zipCorrupt', lang));
     return Number(value);
   };
 
@@ -1030,9 +1073,9 @@ async function extractZipEntries(buffer) {
       break;
     }
   }
-  if (eocd < 0) throw new Error('to nie jest poprawny plik ZIP');
+  if (eocd < 0) throw new Error(i18n.t('input.zipInvalid', lang));
   if (view.getUint16(eocd + 4, true) !== 0 || view.getUint16(eocd + 6, true) !== 0) {
-    throw new Error('wieloczęściowe archiwa ZIP nie są obsługiwane');
+    throw new Error(i18n.t('input.zipMultiDisk', lang));
   }
 
   let entryCount = view.getUint16(eocd + 10, true);
@@ -1051,11 +1094,11 @@ async function extractZipEntries(buffer) {
       }
     }
   }
-  if (offset + cdSize > bytes.length) throw new Error('uszkodzony katalog ZIP');
+  if (offset + cdSize > bytes.length) throw new Error(i18n.t('input.zipCorrupt', lang));
 
   const out = [];
   for (let n = 0; n < entryCount; n++) {
-    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('uszkodzony katalog ZIP');
+    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error(i18n.t('input.zipCorrupt', lang));
     const flags = view.getUint16(offset + 8, true);
     const method = view.getUint16(offset + 10, true);
     const uncompressedSize = view.getUint32(offset + 24, true);
@@ -1092,11 +1135,11 @@ async function extractZipEntries(buffer) {
     if (name.endsWith('/')) continue;
     // Encrypted entries (general purpose bit 0) cannot be read without the password.
     if (flags & 1) continue;
-    if (localOffset + 30 > bytes.length) throw new Error('uszkodzony katalog ZIP');
+    if (localOffset + 30 > bytes.length) throw new Error(i18n.t('input.zipCorrupt', lang));
     const localNameLen = view.getUint16(localOffset + 26, true);
     const localExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
-    if (dataStart + compressedSize > bytes.length) throw new Error('uszkodzony katalog ZIP');
+    if (dataStart + compressedSize > bytes.length) throw new Error(i18n.t('input.zipCorrupt', lang));
     const data = bytes.subarray(dataStart, dataStart + compressedSize);
     let text = null;
     try {
@@ -1195,13 +1238,13 @@ function isInsecureApiUrl(url) {
  * @param {number} [nowMs]
  * @returns {{kind: 'relative'|'custom', fromMs: number, toMs: number, rangeSeconds: number}}
  */
-function resolveApiTimeRange(rangeValue, customFrom, customTo, nowMs = Date.now()) {
+function resolveApiTimeRange(rangeValue, customFrom, customTo, nowMs = Date.now(), lang = 'pl') {
   if (rangeValue === 'custom') {
-    if (!customFrom || !customTo) throw new Error('Wybierz zakres własny: podaj datę i godzinę „od” oraz „do”');
+    if (!customFrom || !customTo) throw new Error(i18n.t('api.rangeMissing', lang));
     const fromMs = new Date(customFrom).getTime();
     const toMs = new Date(customTo).getTime();
-    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) throw new Error('Podaj poprawny zakres czasu (od i do)');
-    if (fromMs >= toMs) throw new Error('Data „od” musi być wcześniejsza niż „do”');
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) throw new Error(i18n.t('api.rangeInvalid', lang));
+    if (fromMs >= toMs) throw new Error(i18n.t('api.rangeOrder', lang));
     return { kind: 'custom', fromMs, toMs, rangeSeconds: Math.max(1, Math.round((toMs - fromMs) / 1000)) };
   }
   const seconds = Math.max(1, Math.floor(Number(rangeValue)) || 3600);
@@ -1260,9 +1303,9 @@ function buildApiRequest(kind, base, range, offset, pageSize) {
  * @param {number} [timeoutMs]
  * @returns {Promise<Response>}
  */
-async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
+async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS, lang = 'pl') {
   const controller = new AbortController();
-  const timeoutMessage = `serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`;
+  const timeoutMessage = i18n.t('api.serverTimeout', lang, { seconds: Math.round(timeoutMs / 1000) });
   const external = options.signal;
   let cancelled = false;
   const onExternalAbort = () => {
@@ -1293,8 +1336,16 @@ async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeou
     const data = response.ok ? await Promise.race([response.json(), aborted]) : null;
     return { response, data };
   } catch (err) {
-    if (cancelled) throw new Error('Anulowano pobieranie');
-    if (controller.signal.aborted) throw new Error(timeoutMessage);
+    if (cancelled) {
+      const cancelErr = new Error(i18n.t('api.cancelled', lang));
+      cancelErr.code = 'api-cancelled';
+      throw cancelErr;
+    }
+    if (controller.signal.aborted) {
+      const timeoutErr = new Error(timeoutMessage);
+      timeoutErr.code = 'api-timeout';
+      throw timeoutErr;
+    }
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
@@ -1302,8 +1353,8 @@ async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeou
   }
 }
 
-async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
-  const { response } = await fetchJsonWithTimeout(url, options, fetchImpl, timeoutMs);
+async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS, lang = 'pl') {
+  const { response } = await fetchJsonWithTimeout(url, options, fetchImpl, timeoutMs, lang);
   return response;
 }
 
@@ -1324,6 +1375,7 @@ async function fetchApiLogs({
   pageSize = API_PAGE_SIZE,
   onProgress = () => {},
   signal = undefined,
+  lang = 'pl',
 }) {
   const max = Math.max(1, Math.min(10000, Math.floor(Number(limit)) || 100));
   const perPage = Math.max(1, Math.min(pageSize, max));
@@ -1343,12 +1395,19 @@ async function fetchApiLogs({
     if (signal) options.signal = signal;
     let data;
     try {
-      const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs);
-      if (!result.response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${result.response.status}`);
+      const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs, lang);
+      if (!result.response.ok) {
+        const httpErr = new Error(i18n.t('api.serverHttpError', lang, { status: result.response.status }));
+        httpErr.code = 'api-http';
+        throw httpErr;
+      }
       data = result.data;
     } catch (e) {
-      if (/serwer nie odpowiedział w ciągu|serwer odpowiedział błędem HTTP|Anulowano/.test(e.message)) throw e;
-      throw new Error('serwer zwrócił odpowiedź, której nie umiem odczytać (to nie JSON)');
+      // Errors already meant for the user keep their language-independent code.
+      if (e && typeof e.code === 'string' && e.code.startsWith('api-')) throw e;
+      const badJson = new Error(i18n.t('api.serverBadJson', lang));
+      badJson.code = 'api-bad-json';
+      throw badJson;
     }
     pages++;
     if (kind === 'graylog') {
@@ -1447,7 +1506,7 @@ const THEME_KEY = 'theme';
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   const button = document.getElementById('theme-toggle');
-  if (button) button.textContent = theme === 'dark' ? 'Jasny motyw' : 'Ciemny motyw';
+  if (button) button.textContent = i18n.t(theme === 'dark' ? 'header.themeLight' : 'header.themeDark', uiLang);
 }
 
 function initTheme() {
@@ -1467,6 +1526,20 @@ function initTheme() {
   });
   document.getElementById('lang-select').addEventListener('change', (e) => {
     uiLang = e.target.value;
+    // Static texts first - refresh() then rewrites the dynamic ones.
+    i18n.applyStaticTranslations(uiLang);
+    document.documentElement.lang = uiLang;
+    document.title = i18n.t('app.title', uiLang);
+    applyTheme(document.documentElement.dataset.theme || 'light');
+    const textarea = document.getElementById('log-input');
+    defaultInputPlaceholder = i18n.t('input.placeholder', uiLang);
+    if (hiddenLargeText !== null) textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
+    else if (!textarea.value) textarea.placeholder = defaultInputPlaceholder;
+    renderMaskingPanel();
+    applyAIProviderDefaults(document.getElementById('ai-provider').value || AI_DEFAULTS.provider, false);
+    if (summaryController) {
+      document.getElementById('ai-summary-btn').textContent = i18n.t('common.cancel', uiLang);
+    }
     refresh();
   });
 }
@@ -1555,7 +1628,7 @@ function showInputText(text) {
   if (text.length > LARGE_TEXT_CHARS) {
     hiddenLargeText = text;
     textarea.value = '';
-    textarea.placeholder = largeInputNote(text);
+    textarea.placeholder = largeInputNote(text, uiLang);
     textarea.readOnly = true;
   } else {
     hiddenLargeText = null;
@@ -1606,17 +1679,19 @@ function renderGroupCard(group) {
   }
 
   const details = createElement('details', 'event-raw');
-  details.append(createElement('summary', null, group.items.length > 1 ? `Pokaż ${group.items.length} szczegółów` : 'Pokaż szczegóły'));
+  details.append(createElement('summary', null, group.items.length > 1
+    ? i18n.t('card.showDetailsCount', uiLang, { count: group.items.length })
+    : i18n.t('card.showDetails', uiLang)));
   const shown = group.items.slice(0, 50);
   for (const item of shown) {
     const rawLine = createElement('pre');
     appendHighlighted(rawLine, mask(item.raw), lastQueryTokens);
-    rawLine.title = 'Kliknij, żeby zaznaczyć całą linię';
+    rawLine.title = i18n.t('card.selectHint', uiLang);
     rawLine.addEventListener('click', () => selectNodeContents(rawLine));
     details.append(rawLine);
   }
   if (group.items.length > shown.length) {
-    details.append(createElement('p', 'group-more', `… i ${group.items.length - shown.length} więcej`));
+    details.append(createElement('p', 'group-more', i18n.t('card.moreItems', uiLang, { count: group.items.length - shown.length })));
   }
   const extraKeys = group.items.length === 1 ? Object.keys(first.extra) : [];
   if (extraKeys.length) {
@@ -1633,7 +1708,7 @@ function renderGroupCard(group) {
     const answerKey = aiAnswerKey(first);
     const stored = aiAnswers.get(answerKey);
     if (stored) {
-      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${masker.mask(stored)}`));
+      card.append(createElement('p', 'ai-explanation', `${i18n.t('ai.answerPrefix', uiLang)}${masker.mask(stored)}`));
     } else {
       card.append(createAIButton(first, explanation, card, answerKey));
     }
@@ -1666,8 +1741,8 @@ function applyAIProviderDefaults(providerId, overwrite = false) {
   const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS[AI_DEFAULTS.provider];
   const endpointEl = document.getElementById('ai-endpoint');
   const modelEl = document.getElementById('ai-model');
-  endpointEl.placeholder = `domyślnie: ${provider.defaultEndpoint}`;
-  modelEl.placeholder = `domyślnie: ${provider.defaultModel}`;
+  endpointEl.placeholder = i18n.t('ai.endpointPlaceholder', uiLang, { value: provider.defaultEndpoint });
+  modelEl.placeholder = i18n.t('ai.modelPlaceholder', uiLang, { value: provider.defaultModel });
   if (overwrite || !endpointEl.value.trim()) endpointEl.value = provider.defaultEndpoint;
   if (overwrite || !modelEl.value.trim()) modelEl.value = provider.defaultModel;
 }
@@ -1686,7 +1761,7 @@ function aiConfigFromForm() {
 }
 
 function createAIButton(event, explanation, card, answerKey) {
-  const button = createElement('button', 'ai-button', 'Wyjaśnij przez AI');
+  const button = createElement('button', 'ai-button', i18n.t('ai.explain', uiLang));
   let controller = null;
   button.addEventListener('click', async () => {
     if (controller) {
@@ -1696,9 +1771,9 @@ function createAIButton(event, explanation, card, answerKey) {
     controller = new AbortController();
     activeAIControllers.add(controller);
     const generation = aiAnswersGeneration;
-    button.textContent = 'Anuluj';
+    button.textContent = i18n.t('common.cancel', uiLang);
     button.classList.add('ai-button--cancel');
-    const answerEl = createElement('p', 'ai-explanation', 'Wyjaśnienie AI: ');
+    const answerEl = createElement('p', 'ai-explanation', i18n.t('ai.answerPrefix', uiLang));
     const answerText = document.createElement('span');
     answerEl.append(answerText);
     card.append(answerEl);
@@ -1727,8 +1802,8 @@ function createAIButton(event, explanation, card, answerKey) {
       answerEl.remove();
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
-      card.append(createElement('p', 'ai-error', `AI nie odpowiedziało: ${err.message}`));
-      button.textContent = 'Wyjaśnij przez AI';
+      card.append(createElement('p', 'ai-error', i18n.t('ai.errorPrefix', uiLang, { message: err.message })));
+      button.textContent = i18n.t('ai.explain', uiLang);
       button.classList.remove('ai-button--cancel');
     } finally {
       activeAIControllers.delete(controller);
@@ -1747,7 +1822,7 @@ function renderMore() {
   const oldButton = document.getElementById('more-btn');
   if (oldButton) oldButton.remove();
   if (renderedCount < visibleGroups.length) {
-    const button = createElement('button', 'more-btn', `Pokaż więcej (${visibleGroups.length - renderedCount})`);
+    const button = createElement('button', 'more-btn', i18n.t('results.more', uiLang, { count: visibleGroups.length - renderedCount }));
     button.id = 'more-btn';
     button.addEventListener('click', renderMore);
     results.append(button);
@@ -1760,7 +1835,7 @@ function renderResults(groups) {
   const results = document.getElementById('results');
   results.innerHTML = '';
   if (!groups.length && allEvents.length) {
-    results.append(createElement('p', 'results-empty', 'Brak zdarzeń pasujących do filtrów - zmień wyszukiwanie albo wyczyść filtry.'));
+    results.append(createElement('p', 'results-empty', i18n.t('results.empty', uiLang)));
   }
   renderMore();
   const exportActions = document.getElementById('export-actions');
@@ -1875,7 +1950,8 @@ function printReportItems(analysis, groups, explain, options = {}) {
   if (incidents.length) {
     items.push({ tag: 'h3', text: labels.incidents(incidents.length) });
     for (const incident of incidents) {
-      items.push({ tag: 'p', className: 'print-facts', text: `${mask(incident.headline)} - ${mask(incident.detail)}` });
+      const text = incidentText(incident, lang);
+      items.push({ tag: 'p', className: 'print-facts', text: `${mask(text.headline)} - ${mask(text.detail)}` });
     }
   }
   for (const group of groups) {
@@ -2011,7 +2087,8 @@ function renderChips(analysis) {
   const container = document.getElementById('chips');
   if (!container) return;
   const masker = currentMasker();
-  const key = `${masker.key}\u0001${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
+  const severityChipLabels = uiLang === 'en' ? severityLabelsEn : severityLabels;
+  const key = `${uiLang}\u0001${masker.key}\u0001${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
   if (chipsKey === key && container.children.length) {
     // Same set of chips - only refresh the active highlight instead of rebuilding the DOM.
     const children = container.children;
@@ -2036,7 +2113,7 @@ function renderChips(analysis) {
     container.append(chip);
   };
   for (const sev of ['critical', 'warning', 'notice', 'info']) {
-    addChip(severityLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
+    addChip(severityChipLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
   }
   for (const host of analysis.chipHosts) {
     addChip(masker.mask(host), filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
@@ -2054,23 +2131,38 @@ function renderChips(analysis) {
  * @param {number|null} [shown]
  * @returns {string}
  */
-function summaryCountsText(counts, unparsedRemaining = 0, shown = null) {
+const EVENT_FORMS = {
+  pl: { one: 'zdarzenie', few: 'zdarzenia', many: 'zdarzeń' },
+  en: { one: 'event', other: 'events' },
+};
+
+const UNPARSED_FORMS = {
+  pl: { one: 'linia nierozpoznana', few: 'linie nierozpoznane', many: 'linii nierozpoznanych' },
+  en: { one: 'unparsed line', other: 'unparsed lines' },
+};
+
+const IMPORTANT_FORMS = {
+  pl: { one: 'wymaga uwagi', few: 'wymagają uwagi', many: 'wymaga uwagi' },
+  en: { one: 'needs attention', other: 'need attention' },
+};
+
+function summaryCountsText(counts, unparsedRemaining = 0, shown = null, lang = 'pl') {
   const parts = [
-    `${counts.total} ${pluralPL(counts.total, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`,
-    `${counts.important} ${pluralPL(counts.important, 'wymaga uwagi', 'wymagają uwagi', 'wymaga uwagi')}`,
+    `${counts.total} ${i18n.plural(lang, counts.total, EVENT_FORMS)}`,
+    `${counts.important} ${i18n.plural(lang, counts.important, IMPORTANT_FORMS)}`,
   ];
   if (shown !== null && shown !== counts.total) {
-    parts.push(`pokazano ${shown} z ${counts.total}`);
+    parts.push(i18n.t('summary.shown', lang, { shown, total: counts.total }));
   }
   if (unparsedRemaining) {
-    parts.push(`${unparsedRemaining} ${pluralPL(unparsedRemaining, 'linia nierozpoznana', 'linie nierozpoznane', 'linii nierozpoznanych')}`);
+    parts.push(`${unparsedRemaining} ${i18n.plural(lang, unparsedRemaining, UNPARSED_FORMS)}`);
   }
   return parts.join(' · ');
 }
 
 function updateSummary(events, unparsedRemaining, counts = summarize(events), shown = null) {
   const summary = document.getElementById('summary');
-  document.getElementById('summary-counts').textContent = summaryCountsText(counts, unparsedRemaining, shown);
+  document.getElementById('summary-counts').textContent = summaryCountsText(counts, unparsedRemaining, shown, uiLang);
   summary.hidden = events.length === 0 && unparsedRemaining === 0;
 }
 
@@ -2087,13 +2179,13 @@ function appendUnparsedBatch(lines, rules) {
     const form = createElement('div', 'unparsed-form');
     const input = document.createElement('input');
     input.type = 'text';
-    input.placeholder = 'Co ta linia znaczy po ludzku?';
-    const save = createElement('button', 'save-rule-btn', 'Zapisz regułę');
+    input.placeholder = i18n.t('unparsed.explainPlaceholder', uiLang);
+    const save = createElement('button', 'save-rule-btn', i18n.t('unparsed.saveRule', uiLang));
     save.addEventListener('click', () => {
       const headline = input.value.trim();
       if (!headline) return;
       saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
-      setRulesStatus('Dodano regułę.');
+      setRulesStatus(i18n.t('unparsed.ruleAdded', uiLang));
       invalidateAIResults();
       refresh();
     });
@@ -2103,7 +2195,7 @@ function appendUnparsedBatch(lines, rules) {
   }
   unparsedState.rendered = end;
   if (end < lines.length) {
-    const more = createElement('button', 'more-btn', `Pokaż więcej nierozpoznanych (${lines.length - end})`);
+    const more = createElement('button', 'more-btn', i18n.t('unparsed.more', uiLang, { count: lines.length - end }));
     more.id = 'unparsed-more-btn';
     more.type = 'button';
     more.addEventListener('click', () => appendUnparsedBatch(lines, rules));
@@ -2116,14 +2208,17 @@ function renderUnparsedSection(lines, rules) {
   const list = document.getElementById('unparsed-list');
   section.hidden = lines.length === 0;
   const maskingKey = currentMasker().key;
-  const rulesKey = JSON.stringify(rules);
+  // The language is part of the key: switching it re-renders the section's
+  // texts (accepted trade-off: a typed explanation is discarded, like in the
+  // rules editor).
+  const rulesKey = `${JSON.stringify(rules)}|${uiLang}`;
   if (unparsedNeedsRebuild(unparsedState, lines, rulesKey)) {
     const oldMore = document.getElementById('unparsed-more-btn');
     if (oldMore) oldMore.remove();
     list.innerHTML = '';
     unparsedState = { lines, rules, rulesKey, maskingKey, rendered: 0 };
     if (lines.length) {
-      document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
+      document.getElementById('unparsed-title').textContent = i18n.t('unparsed.title', uiLang, { count: lines.length });
       appendUnparsedBatch(lines, rules);
     }
   } else if (unparsedState.maskingKey !== maskingKey) {
@@ -2151,12 +2246,12 @@ function renderRulesPanel(rules) {
   rulesList.innerHTML = '';
 
   const heading = document.getElementById('rules-summary');
-  if (heading) heading.textContent = `Własne reguły wyjaśnień (${rules.length})`;
+  if (heading) heading.textContent = i18n.t('rules.summary', uiLang, { count: rules.length });
   const exportBtn = document.getElementById('export-rules-btn');
   if (exportBtn) exportBtn.disabled = rules.length === 0;
 
   if (!rules.length) {
-    rulesList.append(createElement('p', 'rules-empty', 'Brak własnych reguł. Dodasz je pod nierozpoznaną linią logu albo zaimportujesz z pliku.'));
+    rulesList.append(createElement('p', 'rules-empty', i18n.t('rules.empty', uiLang)));
     return;
   }
 
@@ -2168,21 +2263,21 @@ function renderRulesPanel(rules) {
     const chip = createElement('span', 'custom-rule-chip');
     chip.append(createElement('b', null, rule.headline));
     chip.append(document.createTextNode(` ← "${rule.match}" `));
-    const edit = createElement('button', 'custom-rule-edit-btn', 'Edytuj');
+    const edit = createElement('button', 'custom-rule-edit-btn', i18n.t('rules.editShort', uiLang));
     edit.type = 'button';
-    edit.title = 'Edytuj regułę';
+    edit.title = i18n.t('rules.edit', uiLang);
     edit.addEventListener('click', () => {
       editingRuleIndex = index;
       refresh();
     });
     const remove = createElement('button', 'custom-rule-delete', '×');
     remove.type = 'button';
-    remove.title = 'Usuń regułę';
-    remove.setAttribute('aria-label', 'Usuń regułę');
+    remove.title = i18n.t('rules.delete', uiLang);
+    remove.setAttribute('aria-label', i18n.t('rules.delete', uiLang));
     remove.addEventListener('click', () => {
       editingRuleIndex = -1;
       saveCustomRules(rules.filter((r) => r !== rule));
-      setRulesStatus('Usunięto regułę.');
+      setRulesStatus(i18n.t('rules.deleted', uiLang));
       invalidateAIResults();
       refresh();
     });
@@ -2194,7 +2289,7 @@ function renderRulesPanel(rules) {
 function renderRuleEditor(rule, index, rules) {
   const form = createElement('div', 'custom-rule-edit');
 
-  const matchLabel = createElement('label', null, 'Tekst w logu ');
+  const matchLabel = createElement('label', null, i18n.t('rules.matchLabel', uiLang));
   const matchInput = document.createElement('input');
   matchInput.type = 'text';
   matchInput.className = 'rule-match-input';
@@ -2202,7 +2297,7 @@ function renderRuleEditor(rule, index, rules) {
   matchInput.maxLength = MAX_RULE_MATCH_LENGTH;
   matchLabel.append(matchInput);
 
-  const headlineLabel = createElement('label', null, 'Wyjaśnienie ');
+  const headlineLabel = createElement('label', null, i18n.t('rules.headlineLabel', uiLang));
   const headlineInput = document.createElement('input');
   headlineInput.type = 'text';
   headlineInput.className = 'rule-headline-input';
@@ -2211,9 +2306,9 @@ function renderRuleEditor(rule, index, rules) {
   headlineLabel.append(headlineInput);
 
   const actions = createElement('div', 'custom-rule-edit-actions');
-  const save = createElement('button', 'save-rule-btn', 'Zapisz');
+  const save = createElement('button', 'save-rule-btn', i18n.t('rules.save', uiLang));
   save.type = 'button';
-  const cancel = createElement('button', 'cancel-rule-btn', 'Anuluj');
+  const cancel = createElement('button', 'cancel-rule-btn', i18n.t('common.cancel', uiLang));
   cancel.type = 'button';
   const error = createElement('span', 'rule-edit-error');
 
@@ -2221,12 +2316,12 @@ function renderRuleEditor(rule, index, rules) {
     const match = matchInput.value.trim();
     const headline = headlineInput.value.trim();
     if (!match || !headline) {
-      error.textContent = 'Wypełnij oba pola.';
+      error.textContent = i18n.t('rules.fillBoth', uiLang);
       return;
     }
     const duplicate = rules.some((r, i) => i !== index && r.match.toLowerCase() === match.toLowerCase());
     if (duplicate) {
-      error.textContent = 'Inna reguła ma już taki tekst w logu.';
+      error.textContent = i18n.t('rules.duplicate', uiLang);
       return;
     }
     const next = rules.slice();
@@ -2234,7 +2329,7 @@ function renderRuleEditor(rule, index, rules) {
     saveCustomRules(next);
     editingRuleIndex = -1;
     invalidateAIResults();
-    setRulesStatus('Zapisano zmianę reguły.');
+    setRulesStatus(i18n.t('rules.saved', uiLang));
     refresh();
   });
 
@@ -2271,12 +2366,12 @@ function importCustomRulesFile(file) {
       editingRuleIndex = -1;
       invalidateAIResults();
       refresh();
-      setRulesStatus(`Zaimportowano reguły: ${merged.added} nowych, ${merged.updated} zaktualizowanych.`);
+      setRulesStatus(i18n.t('rules.importOk', uiLang, { added: merged.added, updated: merged.updated }));
     } catch (err) {
-      setRulesStatus(`Nie udało się zaimportować: ${err.message}.`, true);
+      setRulesStatus(i18n.t('rules.importFailed', uiLang, { message: err.message }), true);
     }
   };
-  reader.onerror = () => setRulesStatus(`Nie udało się wczytać pliku: ${file.name}.`, true);
+  reader.onerror = () => setRulesStatus(i18n.t('rules.fileFailed', uiLang, { name: file.name }), true);
   reader.readAsText(file);
 }
 
@@ -2302,14 +2397,14 @@ function renderStats(analysis) {
       const count = buckets[i];
       const bar = createElement('div', 'bar');
       bar.style.height = `${maxCount ? Math.round((count / maxCount) * 100) : 0}%`;
-      const label = `${count} ${pluralPL(count, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`;
+      const label = `${count} ${i18n.plural(uiLang, count, EVENT_FORMS)}`;
       const range = bucketTimeRange(min, bucketMs, i, buckets.length, max);
       if (min === max) {
         bar.title = `${formatTime(min, uiLang)} · ${label}`;
       } else {
         bar.title = `${formatTime(range.fromMs, uiLang)} – ${formatTime(range.toMs, uiLang)} · ${label}`;
       }
-      bar.title += ' · kliknij, żeby zawęzić zakres czasu';
+      bar.title += i18n.t('stats.clickHint', uiLang);
       bar.addEventListener('click', () => {
         filterState.fromMs = range.fromMs;
         filterState.toMs = range.toMs;
@@ -2352,9 +2447,10 @@ function renderIncidents(incidents) {
   section.hidden = false;
   const masker = currentMasker();
   for (const inc of incidents) {
+    const text = incidentText(inc, uiLang);
     const item = createElement('div', `incident incident--${inc.severity}`);
-    item.append(createElement('b', null, masker.mask(inc.headline)));
-    item.append(document.createTextNode(` ${masker.mask(inc.detail)}`));
+    item.append(createElement('b', null, masker.mask(text.headline)));
+    item.append(document.createTextNode(` ${masker.mask(text.detail)}`));
     section.append(item);
   }
 }
@@ -2363,10 +2459,10 @@ function updateQueryError(query) {
   const errorEl = document.getElementById('query-error');
   const input = document.getElementById('query');
   if (!errorEl) return;
-  const { errors } = parseSearchQuery(query);
+  const { errors } = parseSearchQuery(query, uiLang);
   if (errors.length) {
     errorEl.hidden = false;
-    errorEl.textContent = `Błąd w wyszukiwaniu: ${errors.map((e) => `${e.raw} (${e.message})`).join('; ')}`;
+    errorEl.textContent = i18n.t('search.errorPrefix', uiLang, { errors: errors.map((e) => `${e.raw} (${e.message})`).join('; ') });
     if (input) {
       input.classList.add('query-input--error');
       input.setAttribute('aria-invalid', 'true');
@@ -2424,7 +2520,7 @@ function refresh() {
   }
   // The rules panel depends only on saved rules and the inline editor state - keep typed edits
   // in the editor intact when the search box triggers a refresh.
-  const rulesPanelViewKey = `${view.rulesKey}|${editingRuleIndex}`;
+  const rulesPanelViewKey = `${view.rulesKey}|${editingRuleIndex}|${uiLang}`;
   if (rulesPanelKey !== rulesPanelViewKey) {
     renderRulesPanel(view.rules);
     rulesPanelKey = rulesPanelViewKey;
@@ -2455,7 +2551,7 @@ function translateInput() {
 function readFileIntoTextarea(file) {
   const status = document.getElementById('file-status');
   const lower = file.name.toLowerCase();
-  const tooBig = checkLogSize(file.size);
+  const tooBig = checkLogSize(file.size, MAX_LOG_FILE_BYTES, uiLang);
   if (tooBig) {
     if (status) status.textContent = tooBig;
     return;
@@ -2469,27 +2565,27 @@ function readFileIntoTextarea(file) {
         if (lower.endsWith('.gz')) {
           text = await gunzipText(reader.result);
           if (looksBinary(text)) {
-            throw new Error('to wygląda na archiwum binarne (np. .tar.gz) - rozpakuj je najpierw i wczytaj plik tekstowy');
+            throw new Error(i18n.t('input.binaryArchive', uiLang));
           }
         } else {
-          const entries = await extractZipEntries(reader.result);
-          if (!entries.length) throw new Error('brak plików tekstowych w archiwum');
+          const entries = await extractZipEntries(reader.result, uiLang);
+          if (!entries.length) throw new Error(i18n.t('input.zipNoText', uiLang));
           text = entries.map((entry) => entry.text).join('\n');
         }
-        const tooBigAfter = checkLogSize(text.length);
+        const tooBigAfter = checkLogSize(text.length, MAX_LOG_FILE_BYTES, uiLang);
         if (tooBigAfter) {
-          status.textContent = `Nie udało się wczytać archiwum: ${tooBigAfter}`;
+          status.textContent = i18n.t('input.archiveFailed', uiLang, { message: tooBigAfter });
           return;
         }
         showInputText(text);
         translateInput();
-        status.textContent = `Wczytano archiwum: ${file.name}`;
+        status.textContent = i18n.t('input.archiveLoaded', uiLang, { name: file.name });
       } catch (err) {
-        status.textContent = `Nie udało się wczytać archiwum: ${err.message}`;
+        status.textContent = i18n.t('input.archiveFailed', uiLang, { message: err.message });
       }
     };
     reader.onerror = () => {
-      status.textContent = `Nie udało się wczytać pliku: ${file.name}`;
+      status.textContent = i18n.t('input.fileFailed', uiLang, { name: file.name });
     };
     reader.readAsArrayBuffer(file);
     return;
@@ -2499,10 +2595,10 @@ function readFileIntoTextarea(file) {
   reader.onload = () => {
     showInputText(reader.result);
     translateInput();
-    if (status) status.textContent = `Wczytano: ${file.name}`;
+    if (status) status.textContent = i18n.t('input.fileLoaded', uiLang, { name: file.name });
   };
   reader.onerror = () => {
-    if (status) status.textContent = `Nie udało się wczytać pliku: ${file.name}`;
+    if (status) status.textContent = i18n.t('input.fileFailed', uiLang, { name: file.name });
   };
   reader.readAsText(file);
 }
@@ -2518,15 +2614,15 @@ function initAISummary() {
     }
     if (!visibleGroups.length) return;
     const masker = currentMasker();
-    const maskingNote = masker.enabled ? 'Dane wrażliwe są maskowane przed wysłaniem.' : 'Dane nie są maskowane.';
-    const confirmed = window.confirm(`To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. ${maskingNote} Kontynuować?`);
+    const maskingNote = i18n.t(masker.enabled ? 'ai.confirmMasked' : 'ai.confirmUnmasked', uiLang);
+    const confirmed = window.confirm(i18n.t('ai.confirm', uiLang, { masking: maskingNote }));
     if (!confirmed) return;
     const result = document.getElementById('ai-summary-result');
     const requestId = ++summaryRequestId;
     const controller = new AbortController();
     summaryController = controller;
-    button.textContent = 'Anuluj';
-    result.textContent = 'Liczę...';
+    button.textContent = i18n.t('common.cancel', uiLang);
+    result.textContent = i18n.t('ai.summaryRunning', uiLang);
     result.classList.remove('ai-error');
     let streamed = '';
     try {
@@ -2544,12 +2640,14 @@ function initAISummary() {
       if (requestId === summaryRequestId) result.textContent = currentMasker().mask(answer);
     } catch (err) {
       if (requestId === summaryRequestId) {
-        result.textContent = /Anulowano/.test(err.message) ? 'Anulowano podsumowanie.' : `AI nie odpowiedziało: ${err.message}`;
+        result.textContent = err && err.code === 'ai-cancelled'
+          ? i18n.t('ai.summaryCancelled', uiLang)
+          : i18n.t('ai.errorPrefix', uiLang, { message: err.message });
         result.classList.add('ai-error');
       }
     } finally {
       if (summaryController === controller) summaryController = null;
-      button.textContent = 'Podsumuj całość przez AI';
+      button.textContent = i18n.t('ai.summary', uiLang);
     }
   });
 }
@@ -2574,7 +2672,7 @@ async function fetchFromApi() {
   const status = document.getElementById('api-status');
   const button = document.getElementById('api-fetch');
   if (!base) {
-    status.textContent = 'Podaj adres serwera.';
+    status.textContent = i18n.t('api.needAddress', uiLang);
     return;
   }
   let range;
@@ -2583,13 +2681,15 @@ async function fetchFromApi() {
       document.getElementById('api-range').value,
       document.getElementById('api-from').value,
       document.getElementById('api-to').value,
+      Date.now(),
+      uiLang,
     );
   } catch (err) {
     status.textContent = err.message + '.';
     return;
   }
   button.disabled = true;
-  status.textContent = 'Pobieram...';
+  status.textContent = i18n.t('api.fetching', uiLang);
   const controller = new AbortController();
   apiController = controller;
   const cancelButton = document.getElementById('api-cancel');
@@ -2602,30 +2702,32 @@ async function fetchFromApi() {
       pass,
       limit,
       range,
+      lang: uiLang,
       onProgress: ({ loaded, limit: max }) => {
-        status.textContent = `Pobieram... ${loaded}/${max}`;
+        status.textContent = i18n.t('api.fetchingProgress', uiLang, { loaded, max });
       },
       signal: controller.signal,
     });
     if (!result.lines.length) {
-      status.textContent = 'Serwer nie zwrócił żadnych logów w wybranym zakresie.';
+      status.textContent = i18n.t('api.noLogs', uiLang);
       return;
     }
     showInputText(result.lines.join('\n'));
     translateInput();
-    const pageInfo = result.pages > 1 ? ` (${result.pages} ${pluralPL(result.pages, 'strona', 'strony', 'stron')})` : '';
+    const pagesWord = i18n.plural(uiLang, result.pages, API_PAGE_FORMS);
+    const pageInfo = result.pages > 1 ? i18n.t('api.pageInfo', uiLang, { pages: result.pages, pagesWord }) : '';
     const serverHasMore = result.total === null || result.total > result.lines.length;
-    const limitInfo = result.lines.length >= limit && serverHasMore ? ' Osiągnięto limit - zwiększ limit, aby pobrać więcej.' : '';
-    status.textContent = `Pobrano ${result.lines.length} ${pluralPL(result.lines.length, 'linię', 'linie', 'linii')}${pageInfo}.${limitInfo}`;
+    const limitInfo = result.lines.length >= limit && serverHasMore ? i18n.t('api.limitReached', uiLang) : '';
+    const linesWord = i18n.plural(uiLang, result.lines.length, API_LINE_FORMS);
+    status.textContent = i18n.t('api.fetched', uiLang, { lines: `${result.lines.length} ${linesWord}`, pages: pageInfo, limit: limitInfo });
   } catch (err) {
-    if (/Anulowano/.test(err.message)) {
-      status.textContent = 'Anulowano pobieranie.';
+    if (err && err.code === 'api-cancelled') {
+      status.textContent = i18n.t('api.cancelled', uiLang);
       return;
     }
-    const suffix = /^serwer /.test(err.message)
-      ? ''
-      : ' Jeśli to błąd sieci, serwer może nie zezwalać na połączenia z przeglądarki (CORS).';
-    status.textContent = `Nie udało się pobrać: ${err.message}.${suffix}`;
+    const localized = err && typeof err.code === 'string' && err.code.startsWith('api-');
+    const suffix = localized ? '' : i18n.t('api.corsSuffix', uiLang);
+    status.textContent = i18n.t('api.fetchFailed', uiLang, { message: err.message, suffix });
   } finally {
     apiController = null;
     if (cancelButton) cancelButton.hidden = true;
@@ -2648,24 +2750,45 @@ function saveMaskingSettings(settings) {
   } catch (e) { /* storage may be blocked */ }
 }
 
+const MASK_PATTERN_FORMS = {
+  pl: { one: 'wzorzec', few: 'wzorce', many: 'wzorców' },
+  en: { one: 'pattern', other: 'patterns' },
+};
+
+const LINE_FORMS = {
+  pl: { one: 'linia', few: 'linie', many: 'linii' },
+  en: { one: 'line', other: 'lines' },
+};
+
+const API_LINE_FORMS = {
+  pl: { one: 'linię', few: 'linie', many: 'linii' },
+  en: { one: 'line', other: 'lines' },
+};
+
+const API_PAGE_FORMS = {
+  pl: { one: 'strona', few: 'strony', many: 'stron' },
+  en: { one: 'page', other: 'pages' },
+};
+
 /**
  * @param {*} settings
+ * @param {'pl'|'en'} [lang]
  * @returns {string} summary shown in the masking panel header
  */
-function maskingSummaryText(settings) {
+function maskingSummaryText(settings, lang = 'pl') {
   const s = maskApi.sanitizeMaskingSettings(settings);
-  if (!s.enabled) return 'Maskowanie danych wrażliwych (wyłączone)';
+  if (!s.enabled) return i18n.t('masking.summaryDisabled', lang);
   const parts = [];
-  if (s.secrets) parts.push('hasła');
-  if (s.tokens) parts.push('tokeny');
-  if (s.emails) parts.push('e-maile');
-  if (s.ips) parts.push('adresy IP');
-  if (s.cards) parts.push('numery kart');
+  if (s.secrets) parts.push(i18n.t('masking.catSecrets', lang));
+  if (s.tokens) parts.push(i18n.t('masking.catTokens', lang));
+  if (s.emails) parts.push(i18n.t('masking.catEmails', lang));
+  if (s.ips) parts.push(i18n.t('masking.catIps', lang));
+  if (s.cards) parts.push(i18n.t('masking.catCards', lang));
   if (s.customPatterns.length) {
-    parts.push(`${s.customPatterns.length} ${pluralPL(s.customPatterns.length, 'wzorzec', 'wzorce', 'wzorców')}`);
+    parts.push(`${s.customPatterns.length} ${i18n.plural(lang, s.customPatterns.length, MASK_PATTERN_FORMS)}`);
   }
-  if (!parts.length) return 'Maskowanie danych wrażliwych (włączone, brak kategorii)';
-  return `Maskowanie danych wrażliwych (włączone: ${parts.join(', ')})`;
+  if (!parts.length) return i18n.t('masking.summaryNoCategories', lang);
+  return i18n.t('masking.summaryEnabled', lang, { list: parts.join(', ') });
 }
 
 function currentMasker() {
@@ -2707,29 +2830,29 @@ function renderMaskingPanel() {
     el.disabled = !s.enabled;
   }
   const summary = document.getElementById('masking-summary');
-  if (summary) summary.textContent = maskingSummaryText(s);
+  if (summary) summary.textContent = maskingSummaryText(s, uiLang);
 
   const list = document.getElementById('masking-patterns-list');
   if (list) {
     list.innerHTML = '';
     if (!s.customPatterns.length) {
-      list.append(createElement('p', 'rules-empty', 'Brak własnych wzorców.'));
+      list.append(createElement('p', 'rules-empty', i18n.t('masking.noPatterns', uiLang)));
     } else {
       s.customPatterns.forEach((entry, index) => {
         const chip = createElement('span', 'custom-rule-chip');
-        chip.append(createElement('b', null, entry.label || 'WŁASNE'));
+        chip.append(createElement('b', null, entry.label || i18n.t('masking.customLabel', uiLang)));
         chip.append(document.createTextNode(`: ${entry.pattern} `));
         const remove = createElement('button', 'custom-rule-delete', '×');
         remove.type = 'button';
-        remove.title = 'Usuń wzorzec';
-        remove.setAttribute('aria-label', 'Usuń wzorzec');
+        remove.title = i18n.t('masking.deletePattern', uiLang);
+        remove.setAttribute('aria-label', i18n.t('masking.deletePattern', uiLang));
         remove.disabled = !s.enabled;
         remove.addEventListener('click', () => {
           const next = {
             ...maskingSettings,
             customPatterns: maskingSettings.customPatterns.filter((_, i) => i !== index),
           };
-          commitMaskingSettings(next, 'Usunięto wzorzec.');
+          commitMaskingSettings(next, i18n.t('masking.patternDeleted', uiLang));
         });
         chip.append(remove);
         list.append(chip);
@@ -2765,14 +2888,14 @@ function initMaskingPanel() {
   enabledEl.addEventListener('change', () => {
     commitMaskingSettings(
       { ...maskingSettings, enabled: enabledEl.checked },
-      enabledEl.checked ? 'Włączono maskowanie.' : 'Wyłączono maskowanie.',
+      enabledEl.checked ? i18n.t('masking.enabledOn', uiLang) : i18n.t('masking.enabledOff', uiLang),
     );
   });
   for (const [key, id] of MASKING_CATEGORY_INPUTS) {
     const el = document.getElementById(id);
     if (!el) continue;
     el.addEventListener('change', () => {
-      commitMaskingSettings({ ...maskingSettings, [key]: el.checked }, 'Zapisano ustawienia.');
+      commitMaskingSettings({ ...maskingSettings, [key]: el.checked }, i18n.t('masking.saved', uiLang));
     });
   }
 
@@ -2784,19 +2907,19 @@ function initMaskingPanel() {
     const pattern = patternInput.value.trim();
     const label = labelInput.value;
     if (!pattern) {
-      setMaskingStatus('Podaj wzorzec (regex).', true);
+      setMaskingStatus(i18n.t('masking.needPattern', uiLang), true);
       return;
     }
     if (!maskApi.isValidMaskingPattern(pattern)) {
-      setMaskingStatus('Niepoprawny wzorzec - sprawdź wyrażenie regularne (maks. 200 znaków).', true);
+      setMaskingStatus(i18n.t('masking.badPattern', uiLang), true);
       return;
     }
     if (maskingSettings.customPatterns.some((p) => p.pattern.toLowerCase() === pattern.toLowerCase())) {
-      setMaskingStatus('Taki wzorzec już jest na liście.', true);
+      setMaskingStatus(i18n.t('masking.duplicatePattern', uiLang), true);
       return;
     }
     if (maskingSettings.customPatterns.length >= maskApi.MAX_CUSTOM_PATTERNS) {
-      setMaskingStatus(`Limit to ${maskApi.MAX_CUSTOM_PATTERNS} własnych wzorców.`, true);
+      setMaskingStatus(i18n.t('masking.patternLimit', uiLang, { limit: maskApi.MAX_CUSTOM_PATTERNS }), true);
       return;
     }
     const next = {
@@ -2805,7 +2928,7 @@ function initMaskingPanel() {
     };
     patternInput.value = '';
     labelInput.value = '';
-    commitMaskingSettings(next, 'Dodano wzorzec.');
+    commitMaskingSettings(next, i18n.t('masking.patternAdded', uiLang));
   };
   if (addButton) addButton.addEventListener('click', addPattern);
   for (const input of [patternInput, labelInput]) {
@@ -2822,7 +2945,8 @@ function initMaskingPanel() {
 
 function init() {
   const textarea = document.getElementById('log-input');
-  defaultInputPlaceholder = textarea.placeholder;
+  defaultInputPlaceholder = i18n.t('input.placeholder', uiLang);
+  textarea.placeholder = defaultInputPlaceholder;
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   textarea.addEventListener('keydown', (e) => {
@@ -2836,7 +2960,7 @@ function init() {
     // programmatic edit must not replace the loaded log either.
     if (hiddenLargeText !== null && textarea.value !== '') {
       textarea.value = '';
-      textarea.placeholder = largeInputNote(hiddenLargeText);
+      textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
     }
   });
   document.getElementById('query').addEventListener('input', scheduleQueryRefresh);
@@ -2957,5 +3081,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText };
 }

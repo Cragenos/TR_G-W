@@ -9,141 +9,147 @@
 <body>
   <header class="app-header">
     <div class="app-header__top">
-      <h1>Translator logów Graylog / Wazuh</h1>
+      <h1 data-i18n="app.title">Translator logów Graylog / Wazuh</h1>
       <div class="header-controls">
-        <select id="lang-select" title="Język wyjaśnień">
+        <select id="lang-select" title="Język wyjaśnień" data-i18n-title="header.langTitle">
           <option value="pl">Polski</option>
           <option value="en">English</option>
         </select>
-        <button id="theme-toggle" class="theme-toggle" type="button">Ciemny motyw</button>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Przełącz motyw jasny/ciemny" data-i18n-aria-label="header.themeToggle">Ciemny motyw</button>
       </div>
     </div>
-    <p class="subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
+    <p class="subtitle" data-i18n="header.subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
   </header>
   <main>
     <section class="input-section">
-      <textarea id="log-input" placeholder="Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj..."></textarea>
+      <textarea id="log-input" placeholder="Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj..." data-i18n-placeholder="input.placeholder"></textarea>
       <div class="input-actions">
-        <button id="translate-btn" class="primary" title="Skrót: Ctrl+Enter">Wyjaśnij</button>
-        <label class="file-button">Wczytaj plik<input type="file" id="file-input" accept=".log,.txt,.json,.jsonl,.gz,.zip" hidden></label>
-        <button id="clear-btn">Wyczyść</button>
+        <button id="translate-btn" class="primary" title="Skrót: Ctrl+Enter" data-i18n-title="input.translateTitle"><span data-i18n="input.translate">Wyjaśnij</span></button>
+        <label class="file-button"><span data-i18n="input.loadFile">Wczytaj plik</span><input type="file" id="file-input" accept=".log,.txt,.json,.jsonl,.gz,.zip" hidden></label>
+        <button id="clear-btn" data-i18n="input.clear">Wyczyść</button>
         <span id="file-status" class="file-status"></span>
-        <span class="file-status">Plik do 50 MB</span>
+        <span class="file-status" data-i18n="input.fileLimit">Plik do 50 MB</span>
       </div>
     </section>
     <details id="masking-settings">
       <summary id="masking-summary">Maskowanie danych wrażliwych</summary>
       <div class="masking-grid">
-        <label class="ai-toggle"><input type="checkbox" id="masking-enabled"> ukrywaj dane wrażliwe w kartach, eksporcie i AI</label>
-        <label><input type="checkbox" id="masking-secrets"> hasła i sekretne pola</label>
-        <label><input type="checkbox" id="masking-tokens"> tokeny i klucze</label>
-        <label><input type="checkbox" id="masking-emails"> e-maile</label>
-        <label><input type="checkbox" id="masking-ips"> adresy IP</label>
-        <label><input type="checkbox" id="masking-cards"> numery kart płatniczych</label>
+        <label class="ai-toggle"><input type="checkbox" id="masking-enabled"> <span data-i18n="masking.enabled">ukrywaj dane wrażliwe w kartach, eksporcie i AI</span></label>
+        <label><input type="checkbox" id="masking-secrets"> <span data-i18n="masking.secrets">hasła i sekretne pola</span></label>
+        <label><input type="checkbox" id="masking-tokens"> <span data-i18n="masking.tokens">tokeny i klucze</span></label>
+        <label><input type="checkbox" id="masking-emails"> <span data-i18n="masking.emails">e-maile</span></label>
+        <label><input type="checkbox" id="masking-ips"> <span data-i18n="masking.ips">adresy IP</span></label>
+        <label><input type="checkbox" id="masking-cards"> <span data-i18n="masking.cards">numery kart płatniczych</span></label>
       </div>
-      <p class="masking-hint">Wyszukiwarka nadal działa na oryginalnym logu - możesz szukać po ukrytym IP lub e-mailu. Placeholdery są numerowane, np. [IP-1], więc widać powtórzenia tej samej wartości.</p>
+      <p class="masking-hint" data-i18n="masking.hint">Wyszukiwarka nadal działa na oryginalnym logu - możesz szukać po ukrytym IP lub e-mailu. Placeholdery są numerowane, np. [IP-1], więc widać powtórzenia tej samej wartości.</p>
       <div class="masking-patterns">
-        <h4>Własne wzorce</h4>
+        <h4 data-i18n="masking.customPatterns">Własne wzorce</h4>
         <div id="masking-patterns-list" class="custom-rules-list"></div>
         <div class="masking-pattern-form">
-          <input type="text" id="masking-pattern" placeholder="Wzorzec (regex), np. \b\d{16}\b" aria-label="Wzorzec (regex)" spellcheck="false">
-          <input type="text" id="masking-label" placeholder="Etykieta, np. KARTA" aria-label="Etykieta wzorca" maxlength="24">
-          <button id="masking-add-pattern" type="button">Dodaj wzorzec</button>
+          <input type="text" id="masking-pattern" placeholder="Wzorzec (regex), np. \b\d{16}\b" aria-label="Wzorzec (regex)" data-i18n-placeholder="masking.patternPlaceholder" data-i18n-aria-label="masking.patternAria" spellcheck="false">
+          <input type="text" id="masking-label" placeholder="Etykieta, np. KARTA" aria-label="Etykieta wzorca" data-i18n-placeholder="masking.labelPlaceholder" data-i18n-aria-label="masking.labelAria" maxlength="24">
+          <button id="masking-add-pattern" type="button" data-i18n="masking.addPattern">Dodaj wzorzec</button>
           <span id="masking-status" class="rules-status" role="status" aria-live="polite"></span>
         </div>
       </div>
-      <p class="ai-privacy">Maskowanie jest filtrem best-effort - przed udostępnieniem raportu sprawdź, czy nic wrażliwego nie zostało. Ustawienia zapisują się w tej przeglądarce; treść logów nie.</p>
+      <p class="ai-privacy" data-i18n="masking.privacy">Maskowanie jest filtrem best-effort - przed udostępnieniem raportu sprawdź, czy nic wrażliwego nie zostało. Ustawienia zapisują się w tej przeglądarce; treść logów nie.</p>
     </details>
     <details id="ai-settings">
-      <summary>Ustawienia AI (opcjonalne)</summary>
+      <summary data-i18n="ai.settings">Ustawienia AI (opcjonalne)</summary>
       <div class="ai-settings-grid">
-        <label class="ai-toggle"><input type="checkbox" id="ai-enabled"> włącz AI</label>
-        <label>Dostawca <select id="ai-provider"></select></label>
-        <label>Endpoint <input type="text" id="ai-endpoint" spellcheck="false"></label>
-        <label>Model <input type="text" id="ai-model" spellcheck="false"></label>
-        <label>Klucz API <input type="password" id="ai-key" placeholder="klucz API (opcjonalnie)"></label>
+        <label class="ai-toggle"><input type="checkbox" id="ai-enabled"> <span data-i18n="ai.enable">włącz AI</span></label>
+        <label><span data-i18n="ai.provider">Dostawca</span> <select id="ai-provider"></select></label>
+        <label><span data-i18n="ai.endpoint">Endpoint</span> <input type="text" id="ai-endpoint" spellcheck="false"></label>
+        <label><span data-i18n="ai.model">Model</span> <input type="text" id="ai-model" spellcheck="false"></label>
+        <label><span data-i18n="ai.key">Klucz API</span> <input type="password" id="ai-key" placeholder="klucz API (opcjonalnie)" data-i18n-placeholder="ai.keyPlaceholder"></label>
       </div>
-      <p class="ai-privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Gdy maskowanie jest włączone, do modelu trafiają placeholdery zamiast haseł, tokenów i e-maili. Gdy maskowanie jest wyłączone, nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
+      <p class="ai-privacy" data-i18n="ai.privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Gdy maskowanie jest włączone, do modelu trafiają placeholdery zamiast haseł, tokenów i e-maili. Gdy maskowanie jest wyłączone, nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
     </details>
     <details id="api-import">
-      <summary>Import z Graylog / Wazuh API</summary>
+      <summary data-i18n="api.importTitle">Import z Graylog / Wazuh API</summary>
       <div class="api-grid">
-        <label>Źródło
+        <label><span data-i18n="api.source">Źródło</span>
           <select id="api-kind">
             <option value="graylog">Graylog API</option>
-            <option value="wazuh">Wazuh indexer</option>
+            <option value="wazuh" data-i18n="api.sourceWazuh">Wazuh indexer</option>
           </select>
         </label>
-        <label>Adres <input type="text" id="api-url" placeholder="http://localhost:9000" spellcheck="false"></label>
-        <label>Użytkownik <input type="text" id="api-user" spellcheck="false"></label>
-        <label>Hasło <input type="password" id="api-pass"></label>
-        <label>Zakres czasu
+        <label><span data-i18n="api.address">Adres</span> <input type="text" id="api-url" placeholder="http://localhost:9000" spellcheck="false"></label>
+        <label><span data-i18n="api.user">Użytkownik</span> <input type="text" id="api-user" spellcheck="false"></label>
+        <label><span data-i18n="api.pass">Hasło</span> <input type="password" id="api-pass"></label>
+        <label><span data-i18n="api.range">Zakres czasu</span>
           <select id="api-range">
-            <option value="900">Ostatnie 15 minut</option>
-            <option value="3600" selected>Ostatnia godzina</option>
-            <option value="21600">Ostatnie 6 godzin</option>
-            <option value="86400">Ostatnie 24 godziny</option>
-            <option value="604800">Ostatnie 7 dni</option>
-            <option value="2592000">Ostatnie 30 dni</option>
-            <option value="custom">Zakres własny...</option>
+            <option value="900" data-i18n="api.range15m">Ostatnie 15 minut</option>
+            <option value="3600" selected data-i18n="api.range1h">Ostatnia godzina</option>
+            <option value="21600" data-i18n="api.range6h">Ostatnie 6 godzin</option>
+            <option value="86400" data-i18n="api.range24h">Ostatnie 24 godziny</option>
+            <option value="604800" data-i18n="api.range7d">Ostatnie 7 dni</option>
+            <option value="2592000" data-i18n="api.range30d">Ostatnie 30 dni</option>
+            <option value="custom" data-i18n="api.rangeCustom">Zakres własny...</option>
           </select>
         </label>
         <div id="api-custom-range" class="api-custom-range" hidden>
-          <label>Od <input type="datetime-local" id="api-from"></label>
-          <label>Do <input type="datetime-local" id="api-to"></label>
+          <label><span data-i18n="api.from">Od</span> <input type="datetime-local" id="api-from"></label>
+          <label><span data-i18n="api.to">Do</span> <input type="datetime-local" id="api-to"></label>
         </div>
-        <label>Limit <input type="number" id="api-limit" value="100" min="1" max="10000"></label>
+        <label><span data-i18n="api.limit">Limit</span> <input type="number" id="api-limit" value="100" min="1" max="10000"></label>
       </div>
-      <p id="api-http-warning" class="api-warning" hidden>Uwaga: adres używa http://, więc hasło i logi są przesyłane jawnym tekstem. W sieci używaj https:// - http:// na localhost jest w porządku.</p>
+      <p id="api-http-warning" class="api-warning" hidden data-i18n="api.httpWarning">Uwaga: adres używa http://, więc hasło i logi są przesyłane jawnym tekstem. W sieci używaj https:// - http:// na localhost jest w porządku.</p>
       <div class="api-actions">
-        <button id="api-fetch" type="button">Pobierz logi</button>
-        <button id="api-cancel" type="button" hidden>Anuluj</button>
+        <button id="api-fetch" type="button" data-i18n="api.fetch">Pobierz logi</button>
+        <button id="api-cancel" type="button" hidden data-i18n="api.cancel">Anuluj</button>
         <span id="api-status" class="file-status"></span>
       </div>
-      <p class="ai-privacy">Pobieranie idzie partiami (po 500), aż zbierze się wybrany limit lub skończą się logi. Każda strona ma limit 30 s. Dane logowania nie są nigdzie zapisywane. Jeśli serwer nie zezwala na połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.</p>
+      <p class="ai-privacy" data-i18n="api.privacy">Pobieranie idzie partiami (po 500), aż zbierze się wybrany limit lub skończą się logi. Każda strona ma limit 30 s. Dane logowania nie są nigdzie zapisywane. Jeśli serwer nie zezwala na połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.</p>
     </details>
     <section id="summary" hidden>
       <span id="summary-counts"></span>
-      <input type="search" id="query" placeholder="Szukaj: słowa, &quot;fraza&quot;, -wyklucz, host:web-01" title='Wiele słów = wszystkie muszą pasować. &quot;fraza&quot; = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level). /wzorzec/ lub re:wzorzec = wyrażenie regularne.'>
-      <label class="only-important"><input type="checkbox" id="only-important"> tylko ważne</label>
-      <label class="only-important"><input type="checkbox" id="group-events" checked> grupuj powtórzenia</label>
-      <select id="sort-select" title="Sortowanie">
-        <option value="original">Kolejność w logu</option>
-        <option value="severity">Najpoważniejsze najpierw</option>
-        <option value="newest">Najnowsze najpierw</option>
+      <input type="search" id="query" placeholder="Szukaj: słowa, &quot;fraza&quot;, -wyklucz, host:web-01" data-i18n-placeholder="search.placeholder" title='Wiele słów = wszystkie muszą pasować. &quot;fraza&quot; = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level). /wzorzec/ lub re:wzorzec = wyrażenie regularne.' data-i18n-title="search.queryTitle">
+      <label class="only-important"><input type="checkbox" id="only-important"> <span data-i18n="search.onlyImportant">tylko ważne</span></label>
+      <label class="only-important"><input type="checkbox" id="group-events" checked> <span data-i18n="search.group">grupuj powtórzenia</span></label>
+      <select id="sort-select" title="Sortowanie" data-i18n-title="search.sortTitle">
+        <option value="original" data-i18n="search.sortOriginal">Kolejność w logu</option>
+        <option value="severity" data-i18n="search.sortSeverity">Najpoważniejsze najpierw</option>
+        <option value="newest" data-i18n="search.sortNewest">Najnowsze najpierw</option>
       </select>
-      <span class="time-filter" title="Pokaż tylko zdarzenia z wybranego zakresu czasu (czas lokalny)">
-        <label>od <input type="datetime-local" id="filter-from"></label>
-        <label>do <input type="datetime-local" id="filter-to"></label>
-        <button id="filter-time-clear" type="button">Wyczyść zakres</button>
+      <span class="time-filter" title="Pokaż tylko zdarzenia z wybranego zakresu czasu (czas lokalny)" data-i18n-title="search.timeTitle">
+        <label><span data-i18n="search.timeFrom">od</span> <input type="datetime-local" id="filter-from"></label>
+        <label><span data-i18n="search.timeTo">do</span> <input type="datetime-local" id="filter-to"></label>
+        <button id="filter-time-clear" type="button" data-i18n="search.timeClear">Wyczyść zakres</button>
       </span>
       <div id="chips" class="chips"></div>
       <p id="query-error" class="query-error" role="alert" hidden></p>
-      <p class="query-hint">Wiele słów = wszystkie muszą pasować. <code>"fraza"</code> = dokładny fragment, <code>-słowo</code> = wyklucz, <code>pole:wartość</code> = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level), <code>/wzorzec/</code> lub <code>re:wzorzec</code> = wyrażenie regularne.</p>
+      <p class="query-hint">
+        <span data-i18n="search.hint1">Wiele słów = wszystkie muszą pasować.</span>
+        <code data-i18n="search.exPhrase">"fraza"</code> <span data-i18n="search.hint2">= dokładny fragment,</span>
+        <code data-i18n="search.exExclude">-słowo</code> <span data-i18n="search.hint3">= wyklucz,</span>
+        <code data-i18n="search.exField">pole:wartość</code> <span data-i18n="search.hint4">= szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level),</span>
+        <code data-i18n="search.exRegex">/wzorzec/</code> <span data-i18n="search.hint5">lub</span> <code data-i18n="search.exRe">re:wzorzec</code> <span data-i18n="search.hint6">= wyrażenie regularne.</span>
+      </p>
     </section>
     <section id="stats" hidden>
       <div class="stats-block">
-        <h3>Zdarzenia w czasie (czas lokalny)</h3>
+        <h3 data-i18n="stats.timeTitle">Zdarzenia w czasie (czas lokalny)</h3>
         <div id="chart-time" class="chart-time"></div>
       </div>
       <div class="stats-block">
-        <h3>Najaktywniejsze hosty</h3>
+        <h3 data-i18n="stats.hostsTitle">Najaktywniejsze hosty</h3>
         <div id="chart-hosts" class="chart-hosts"></div>
       </div>
     </section>
     <section id="incidents" hidden></section>
     <section id="ai-summary-box" hidden>
-      <button id="ai-summary-btn" type="button">Podsumuj całość przez AI</button>
+      <button id="ai-summary-btn" type="button" data-i18n="ai.summary">Podsumuj całość przez AI</button>
       <p id="ai-summary-result"></p>
     </section>
     <section id="results"></section>
     <section id="export-actions" hidden>
-      <button id="export-md" type="button">Pobierz raport (Markdown)</button>
-      <button id="export-csv" type="button">Pobierz raport (CSV)</button>
-      <button id="export-json" type="button">Pobierz raport (JSON)</button>
-      <button id="export-html" type="button">Pobierz raport (HTML)</button>
-      <button id="export-raw" type="button">Pobierz przefiltrowane linie (.log)</button>
-      <button id="export-pdf" type="button">Drukuj / zapisz PDF</button>
+      <button id="export-md" type="button" data-i18n="export.markdown">Pobierz raport (Markdown)</button>
+      <button id="export-csv" type="button" data-i18n="export.csv">Pobierz raport (CSV)</button>
+      <button id="export-json" type="button" data-i18n="export.json">Pobierz raport (JSON)</button>
+      <button id="export-html" type="button" data-i18n="export.html">Pobierz raport (HTML)</button>
+      <button id="export-raw" type="button" data-i18n="export.rawLines">Pobierz przefiltrowane linie (.log)</button>
+      <button id="export-pdf" type="button" data-i18n="export.pdf">Drukuj / zapisz PDF</button>
     </section>
     <div id="print-report"></div>
     <section id="unparsed-section" hidden>
@@ -152,16 +158,17 @@
     </section>
     <details id="rules-panel" class="rules-panel">
       <summary id="rules-summary">Własne reguły wyjaśnień (0)</summary>
-      <p class="rules-hint">Reguła zamienia nierozpoznaną linię w czytelne wyjaśnienie, gdy w linii logu pojawi się podany tekst. Reguły zapisują się w tej przeglądarce - zrób eksport, żeby ich nie stracić.</p>
-      <p id="rules-mask-note" class="rules-hint" hidden>Przy włączonym maskowaniu reguła i tak zapisze oryginalny fragment linii (lokalnie) - nie twórz reguł z linii zawierających sekrety.</p>
+      <p class="rules-hint" data-i18n="rules.hint">Reguła zamienia nierozpoznaną linię w czytelne wyjaśnienie, gdy w linii logu pojawi się podany tekst. Reguły zapisują się w tej przeglądarce - zrób eksport, żeby ich nie stracić.</p>
+      <p id="rules-mask-note" class="rules-hint" hidden data-i18n="rules.maskNote">Przy włączonym maskowaniu reguła i tak zapisze oryginalny fragment linii (lokalnie) - nie twórz reguł z linii zawierających sekrety.</p>
       <div id="custom-rules-list" class="custom-rules-list"></div>
       <div class="rules-actions">
-        <button id="export-rules-btn" type="button">Eksportuj reguły</button>
-        <label class="file-button">Importuj reguły<input type="file" id="import-rules-input" accept=".json,application/json" hidden></label>
+        <button id="export-rules-btn" type="button" data-i18n="rules.export">Eksportuj reguły</button>
+        <label class="file-button"><span data-i18n="rules.import">Importuj reguły</span><input type="file" id="import-rules-input" accept=".json,application/json" hidden></label>
         <span id="rules-status" class="rules-status"></span>
       </div>
     </details>
   </main>
+  <script src="i18n.js"></script>
   <script src="rules.js"></script>
   <script src="mask.js"></script>
   <script src="parser.js"></script>
