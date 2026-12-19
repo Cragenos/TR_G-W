@@ -1259,6 +1259,18 @@ function nextTheme(theme) {
   return theme === 'dark' ? 'light' : 'dark';
 }
 
+/**
+ * Pick the starting theme: an explicit saved choice wins, otherwise follow
+ * the system preference.
+ * @param {string|null|undefined} saved
+ * @param {boolean} prefersDark
+ * @returns {'light'|'dark'}
+ */
+function initialTheme(saved, prefersDark) {
+  if (saved === 'light' || saved === 'dark') return saved;
+  return prefersDark ? 'dark' : 'light';
+}
+
 const THEME_KEY = 'theme';
 
 function applyTheme(theme) {
@@ -1268,11 +1280,13 @@ function applyTheme(theme) {
 }
 
 function initTheme() {
-  let theme = 'light';
+  let saved = null;
   try {
-    theme = localStorage.getItem(THEME_KEY) || 'light';
+    saved = localStorage.getItem(THEME_KEY);
   } catch (e) { /* storage may be blocked - keep default */ }
-  applyTheme(theme);
+  const prefersDark = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(initialTheme(saved, prefersDark));
   document.getElementById('theme-toggle').addEventListener('click', () => {
     const theme = nextTheme(document.documentElement.dataset.theme || 'light');
     applyTheme(theme);
@@ -2609,5 +2623,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme };
 }
