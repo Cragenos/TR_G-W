@@ -982,6 +982,29 @@ test('fetchApiLogs times out while reading a stalled response body', async () =>
   assertTrue(Date.now() - started < 500);
 });
 
+test('fetchApiLogs can be cancelled with an external signal', async () => {
+  const controller = new AbortController();
+  const hanging = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
+  setTimeout(() => controller.abort(), 10);
+  let err = null;
+  try {
+    await fetchApiLogs({
+      kind: 'graylog',
+      base: 'http://x',
+      limit: 10,
+      range: { kind: 'relative', rangeSeconds: 900, fromMs: 1, toMs: 2 },
+      fetchImpl: hanging,
+      signal: controller.signal,
+    });
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /Anulowano/);
+});
+
 test('fetchApiLogs paginates graylog results until the limit is reached', async () => {
   const calls = [];
   const fakeFetch = async (url) => {

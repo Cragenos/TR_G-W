@@ -177,7 +177,8 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   `@timestamp` w wybranym zakresie.
 - Wyniki są pobierane partiami po 500, aż zbierze się wybrany limit lub
   skończą się logi. Każda strona ma limit 30 s, a w trakcie pobierania widać
-  postęp (`Pobieram... 500/1000`).
+  postęp (`Pobieram... 500/1000`); pobieranie można przerwać przyciskiem
+  „Anuluj”.
 - Adres `http://` spoza localhosta pokazuje ostrzeżenie - hasło i logi idą
   wtedy jawnym tekstem. Do zdalnych serwerów używaj `https://`.
 - Zapytanie idzie wprost z przeglądarki; jeśli serwer nie zezwala na

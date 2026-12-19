@@ -1236,6 +1236,16 @@ function buildApiRequest(kind, base, range, offset, pageSize) {
 async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
   const controller = new AbortController();
   const timeoutMessage = `serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`;
+  const external = options.signal;
+  let cancelled = false;
+  const onExternalAbort = () => {
+    cancelled = true;
+    controller.abort();
+  };
+  if (external) {
+    if (external.aborted) onExternalAbort();
+    else external.addEventListener('abort', onExternalAbort, { once: true });
+  }
   const timer = timeoutMs > 0
     ? setTimeout(() => controller.abort(), timeoutMs)
     : null;
@@ -1256,10 +1266,12 @@ async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeou
     const data = response.ok ? await Promise.race([response.json(), aborted]) : null;
     return { response, data };
   } catch (err) {
+    if (cancelled) throw new Error('Anulowano pobieranie');
     if (controller.signal.aborted) throw new Error(timeoutMessage);
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
+    if (external) external.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -1284,6 +1296,7 @@ async function fetchApiLogs({
   timeoutMs = API_TIMEOUT_MS,
   pageSize = API_PAGE_SIZE,
   onProgress = () => {},
+  signal = undefined,
 }) {
   const max = Math.max(1, Math.min(10000, Math.floor(Number(limit)) || 100));
   const perPage = Math.max(1, Math.min(pageSize, max));
@@ -1300,13 +1313,14 @@ async function fetchApiLogs({
     const options = Object.assign({}, request.options, {
       headers: Object.assign({}, auth, request.options.headers || {}),
     });
+    if (signal) options.signal = signal;
     let data;
     try {
       const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs);
       if (!result.response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${result.response.status}`);
       data = result.data;
     } catch (e) {
-      if (/serwer nie odpowiedział w ciągu|serwer odpowiedział błędem HTTP/.test(e.message)) throw e;
+      if (/serwer nie odpowiedział w ciągu|serwer odpowiedział błędem HTTP|Anulowano/.test(e.message)) throw e;
       throw new Error('serwer zwrócił odpowiedź, której nie umiem odczytać (to nie JSON)');
     }
     pages++;
@@ -1445,6 +1459,7 @@ let renderedCount = 0;
 let visibleGroups = [];
 let lastVisibleEvents = [];
 let lastQueryTokens = [];
+let apiController = null;
 let lastTranslatedText = null;
 const aiAnswers = new Map();
 const activeAIControllers = new Set();
@@ -2503,6 +2518,10 @@ async function fetchFromApi() {
   }
   button.disabled = true;
   status.textContent = 'Pobieram...';
+  const controller = new AbortController();
+  apiController = controller;
+  const cancelButton = document.getElementById('api-cancel');
+  if (cancelButton) cancelButton.hidden = false;
   try {
     const result = await fetchApiLogs({
       kind,
@@ -2514,6 +2533,7 @@ async function fetchFromApi() {
       onProgress: ({ loaded, limit: max }) => {
         status.textContent = `Pobieram... ${loaded}/${max}`;
       },
+      signal: controller.signal,
     });
     if (!result.lines.length) {
       status.textContent = 'Serwer nie zwrócił żadnych logów w wybranym zakresie.';
@@ -2526,11 +2546,17 @@ async function fetchFromApi() {
     const limitInfo = result.lines.length >= limit && serverHasMore ? ' Osiągnięto limit - zwiększ limit, aby pobrać więcej.' : '';
     status.textContent = `Pobrano ${result.lines.length} ${pluralPL(result.lines.length, 'linię', 'linie', 'linii')}${pageInfo}.${limitInfo}`;
   } catch (err) {
+    if (/Anulowano/.test(err.message)) {
+      status.textContent = 'Anulowano pobieranie.';
+      return;
+    }
     const suffix = /^serwer /.test(err.message)
       ? ''
       : ' Jeśli to błąd sieci, serwer może nie zezwalać na połączenia z przeglądarki (CORS).';
     status.textContent = `Nie udało się pobrać: ${err.message}.${suffix}`;
   } finally {
+    apiController = null;
+    if (cancelButton) cancelButton.hidden = true;
     button.disabled = false;
   }
 }
@@ -2805,6 +2831,9 @@ function init() {
   document.getElementById('api-url').addEventListener('input', updateApiHttpWarning);
   updateApiHttpWarning();
   document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
+  document.getElementById('api-cancel').addEventListener('click', () => {
+    if (apiController) apiController.abort();
+  });
   document.getElementById('export-md').addEventListener('click', exportMarkdown);
   document.getElementById('export-csv').addEventListener('click', exportCsv);
   document.getElementById('export-json').addEventListener('click', exportJson);
