@@ -60,10 +60,12 @@ function applyStaticTranslations(lang, root = document)
 - Klucze w przestrzeniach: `header.*`, `input.*`, `search.*`, `masking.*`,
   `ai.*`, `api.*`, `results.*`, `unparsed.*`, `rules.*`, `export.*`, `stats.*`,
   `status.*`, `error.*`.
-- **Kontrakt `plural`**: `forms` to obiekt `{ one, few?, many?, other? }`.
-  PL wybiera `one`/`few`/`many` (reguły jak w `pluralPL`), EN wybiera
-  `one`/`other` (fallback `other` → `many`). Istniejące `pluralPL` zostaje
-  bez zmian (jest eksportowane i testowane) - nowe miejsca używają `plural`.
+- **Kontrakt `plural`** (doprecyzowany w planie): `forms` jest kluczowany
+  językiem, `{ pl: { one, few, many }, en: { one, other } }`, bo wspólne
+  `one` nie da się jednocześnie wyrazić po polsku i angielsku. PL wybiera
+  `one`/`few`/`many` (reguły jak w `pluralPL`), EN wybiera `one`/`other`
+  (fallback `other` → `many`). Istniejące `pluralPL` zostaje bez zmian
+  (jest eksportowane i testowane) - nowe miejsca używają `plural`.
 
 ### HTML
 

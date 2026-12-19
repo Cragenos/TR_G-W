@@ -65,9 +65,9 @@ function formatBytes(bytes) {
  * @param {number} [limit]
  * @returns {string|null} readable message or null when the size fits
  */
-function checkLogSize(bytes, limit = MAX_LOG_FILE_BYTES) {
+function checkLogSize(bytes, limit = MAX_LOG_FILE_BYTES, lang = 'pl') {
   if (!Number.isFinite(bytes) || bytes <= limit) return null;
-  return `Plik jest za duży (${formatBytes(bytes)}). Limit to ${formatBytes(limit)} - podziel log na mniejsze części albo użyj importu z API z limitem linii.`;
+  return i18n.t('input.tooBig', lang, { size: formatBytes(bytes), limit: formatBytes(limit) });
 }
 
 /**
@@ -1055,13 +1055,13 @@ async function gunzipText(buffer) {
  * @param {ArrayBuffer|Uint8Array|Buffer} buffer
  * @returns {Promise<Array<{name: string, text: string}>>}
  */
-async function extractZipEntries(buffer) {
+async function extractZipEntries(buffer, lang = 'pl') {
   const bytes = new Uint8Array(buffer);
-  if (bytes.length < 22) throw new Error('to nie jest poprawny plik ZIP');
+  if (bytes.length < 22) throw new Error(i18n.t('input.zipInvalid', lang));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const readUint64 = (pos) => {
     const value = view.getBigUint64(pos, true);
-    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('uszkodzony katalog ZIP');
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(i18n.t('input.zipCorrupt', lang));
     return Number(value);
   };
 
@@ -1073,9 +1073,9 @@ async function extractZipEntries(buffer) {
       break;
     }
   }
-  if (eocd < 0) throw new Error('to nie jest poprawny plik ZIP');
+  if (eocd < 0) throw new Error(i18n.t('input.zipInvalid', lang));
   if (view.getUint16(eocd + 4, true) !== 0 || view.getUint16(eocd + 6, true) !== 0) {
-    throw new Error('wieloczęściowe archiwa ZIP nie są obsługiwane');
+    throw new Error(i18n.t('input.zipMultiDisk', lang));
   }
 
   let entryCount = view.getUint16(eocd + 10, true);
@@ -1094,11 +1094,11 @@ async function extractZipEntries(buffer) {
       }
     }
   }
-  if (offset + cdSize > bytes.length) throw new Error('uszkodzony katalog ZIP');
+  if (offset + cdSize > bytes.length) throw new Error(i18n.t('input.zipCorrupt', lang));
 
   const out = [];
   for (let n = 0; n < entryCount; n++) {
-    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('uszkodzony katalog ZIP');
+    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error(i18n.t('input.zipCorrupt', lang));
     const flags = view.getUint16(offset + 8, true);
     const method = view.getUint16(offset + 10, true);
     const uncompressedSize = view.getUint32(offset + 24, true);
@@ -1135,11 +1135,11 @@ async function extractZipEntries(buffer) {
     if (name.endsWith('/')) continue;
     // Encrypted entries (general purpose bit 0) cannot be read without the password.
     if (flags & 1) continue;
-    if (localOffset + 30 > bytes.length) throw new Error('uszkodzony katalog ZIP');
+    if (localOffset + 30 > bytes.length) throw new Error(i18n.t('input.zipCorrupt', lang));
     const localNameLen = view.getUint16(localOffset + 26, true);
     const localExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
-    if (dataStart + compressedSize > bytes.length) throw new Error('uszkodzony katalog ZIP');
+    if (dataStart + compressedSize > bytes.length) throw new Error(i18n.t('input.zipCorrupt', lang));
     const data = bytes.subarray(dataStart, dataStart + compressedSize);
     let text = null;
     try {
@@ -1737,8 +1737,8 @@ function applyAIProviderDefaults(providerId, overwrite = false) {
   const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS[AI_DEFAULTS.provider];
   const endpointEl = document.getElementById('ai-endpoint');
   const modelEl = document.getElementById('ai-model');
-  endpointEl.placeholder = `domyślnie: ${provider.defaultEndpoint}`;
-  modelEl.placeholder = `domyślnie: ${provider.defaultModel}`;
+  endpointEl.placeholder = i18n.t('ai.endpointPlaceholder', uiLang, { value: provider.defaultEndpoint });
+  modelEl.placeholder = i18n.t('ai.modelPlaceholder', uiLang, { value: provider.defaultModel });
   if (overwrite || !endpointEl.value.trim()) endpointEl.value = provider.defaultEndpoint;
   if (overwrite || !modelEl.value.trim()) modelEl.value = provider.defaultModel;
 }
@@ -2388,14 +2388,14 @@ function renderStats(analysis) {
       const count = buckets[i];
       const bar = createElement('div', 'bar');
       bar.style.height = `${maxCount ? Math.round((count / maxCount) * 100) : 0}%`;
-      const label = `${count} ${pluralPL(count, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`;
+      const label = `${count} ${i18n.plural(uiLang, count, EVENT_FORMS)}`;
       const range = bucketTimeRange(min, bucketMs, i, buckets.length, max);
       if (min === max) {
         bar.title = `${formatTime(min, uiLang)} · ${label}`;
       } else {
         bar.title = `${formatTime(range.fromMs, uiLang)} – ${formatTime(range.toMs, uiLang)} · ${label}`;
       }
-      bar.title += ' · kliknij, żeby zawęzić zakres czasu';
+      bar.title += i18n.t('stats.clickHint', uiLang);
       bar.addEventListener('click', () => {
         filterState.fromMs = range.fromMs;
         filterState.toMs = range.toMs;
@@ -2542,7 +2542,7 @@ function translateInput() {
 function readFileIntoTextarea(file) {
   const status = document.getElementById('file-status');
   const lower = file.name.toLowerCase();
-  const tooBig = checkLogSize(file.size);
+  const tooBig = checkLogSize(file.size, MAX_LOG_FILE_BYTES, uiLang);
   if (tooBig) {
     if (status) status.textContent = tooBig;
     return;
@@ -2556,27 +2556,27 @@ function readFileIntoTextarea(file) {
         if (lower.endsWith('.gz')) {
           text = await gunzipText(reader.result);
           if (looksBinary(text)) {
-            throw new Error('to wygląda na archiwum binarne (np. .tar.gz) - rozpakuj je najpierw i wczytaj plik tekstowy');
+            throw new Error(i18n.t('input.binaryArchive', uiLang));
           }
         } else {
-          const entries = await extractZipEntries(reader.result);
-          if (!entries.length) throw new Error('brak plików tekstowych w archiwum');
+          const entries = await extractZipEntries(reader.result, uiLang);
+          if (!entries.length) throw new Error(i18n.t('input.zipNoText', uiLang));
           text = entries.map((entry) => entry.text).join('\n');
         }
-        const tooBigAfter = checkLogSize(text.length);
+        const tooBigAfter = checkLogSize(text.length, MAX_LOG_FILE_BYTES, uiLang);
         if (tooBigAfter) {
-          status.textContent = `Nie udało się wczytać archiwum: ${tooBigAfter}`;
+          status.textContent = i18n.t('input.archiveFailed', uiLang, { message: tooBigAfter });
           return;
         }
         showInputText(text);
         translateInput();
-        status.textContent = `Wczytano archiwum: ${file.name}`;
+        status.textContent = i18n.t('input.archiveLoaded', uiLang, { name: file.name });
       } catch (err) {
-        status.textContent = `Nie udało się wczytać archiwum: ${err.message}`;
+        status.textContent = i18n.t('input.archiveFailed', uiLang, { message: err.message });
       }
     };
     reader.onerror = () => {
-      status.textContent = `Nie udało się wczytać pliku: ${file.name}`;
+      status.textContent = i18n.t('input.fileFailed', uiLang, { name: file.name });
     };
     reader.readAsArrayBuffer(file);
     return;
@@ -2586,10 +2586,10 @@ function readFileIntoTextarea(file) {
   reader.onload = () => {
     showInputText(reader.result);
     translateInput();
-    if (status) status.textContent = `Wczytano: ${file.name}`;
+    if (status) status.textContent = i18n.t('input.fileLoaded', uiLang, { name: file.name });
   };
   reader.onerror = () => {
-    if (status) status.textContent = `Nie udało się wczytać pliku: ${file.name}`;
+    if (status) status.textContent = i18n.t('input.fileFailed', uiLang, { name: file.name });
   };
   reader.readAsText(file);
 }
@@ -2827,23 +2827,23 @@ function renderMaskingPanel() {
   if (list) {
     list.innerHTML = '';
     if (!s.customPatterns.length) {
-      list.append(createElement('p', 'rules-empty', 'Brak własnych wzorców.'));
+      list.append(createElement('p', 'rules-empty', i18n.t('masking.noPatterns', uiLang)));
     } else {
       s.customPatterns.forEach((entry, index) => {
         const chip = createElement('span', 'custom-rule-chip');
-        chip.append(createElement('b', null, entry.label || 'WŁASNE'));
+        chip.append(createElement('b', null, entry.label || i18n.t('masking.customLabel', uiLang)));
         chip.append(document.createTextNode(`: ${entry.pattern} `));
         const remove = createElement('button', 'custom-rule-delete', '×');
         remove.type = 'button';
-        remove.title = 'Usuń wzorzec';
-        remove.setAttribute('aria-label', 'Usuń wzorzec');
+        remove.title = i18n.t('masking.deletePattern', uiLang);
+        remove.setAttribute('aria-label', i18n.t('masking.deletePattern', uiLang));
         remove.disabled = !s.enabled;
         remove.addEventListener('click', () => {
           const next = {
             ...maskingSettings,
             customPatterns: maskingSettings.customPatterns.filter((_, i) => i !== index),
           };
-          commitMaskingSettings(next, 'Usunięto wzorzec.');
+          commitMaskingSettings(next, i18n.t('masking.patternDeleted', uiLang));
         });
         chip.append(remove);
         list.append(chip);
@@ -2879,14 +2879,14 @@ function initMaskingPanel() {
   enabledEl.addEventListener('change', () => {
     commitMaskingSettings(
       { ...maskingSettings, enabled: enabledEl.checked },
-      enabledEl.checked ? 'Włączono maskowanie.' : 'Wyłączono maskowanie.',
+      enabledEl.checked ? i18n.t('masking.enabledOn', uiLang) : i18n.t('masking.enabledOff', uiLang),
     );
   });
   for (const [key, id] of MASKING_CATEGORY_INPUTS) {
     const el = document.getElementById(id);
     if (!el) continue;
     el.addEventListener('change', () => {
-      commitMaskingSettings({ ...maskingSettings, [key]: el.checked }, 'Zapisano ustawienia.');
+      commitMaskingSettings({ ...maskingSettings, [key]: el.checked }, i18n.t('masking.saved', uiLang));
     });
   }
 
@@ -2898,19 +2898,19 @@ function initMaskingPanel() {
     const pattern = patternInput.value.trim();
     const label = labelInput.value;
     if (!pattern) {
-      setMaskingStatus('Podaj wzorzec (regex).', true);
+      setMaskingStatus(i18n.t('masking.needPattern', uiLang), true);
       return;
     }
     if (!maskApi.isValidMaskingPattern(pattern)) {
-      setMaskingStatus('Niepoprawny wzorzec - sprawdź wyrażenie regularne (maks. 200 znaków).', true);
+      setMaskingStatus(i18n.t('masking.badPattern', uiLang), true);
       return;
     }
     if (maskingSettings.customPatterns.some((p) => p.pattern.toLowerCase() === pattern.toLowerCase())) {
-      setMaskingStatus('Taki wzorzec już jest na liście.', true);
+      setMaskingStatus(i18n.t('masking.duplicatePattern', uiLang), true);
       return;
     }
     if (maskingSettings.customPatterns.length >= maskApi.MAX_CUSTOM_PATTERNS) {
-      setMaskingStatus(`Limit to ${maskApi.MAX_CUSTOM_PATTERNS} własnych wzorców.`, true);
+      setMaskingStatus(i18n.t('masking.patternLimit', uiLang, { limit: maskApi.MAX_CUSTOM_PATTERNS }), true);
       return;
     }
     const next = {
