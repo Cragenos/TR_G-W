@@ -200,6 +200,40 @@ test('detectFormat recognizes access log lines', () => {
   assertEqual(detectFormat('127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /a HTTP/1.0" 200 1'), 'access-log');
 });
 
+test('json: generic json lines map common fields', () => {
+  const { events } = parseLogText('{"level":"error","msg":"boom","time":"2026-12-06T10:00:00Z","host":"web-01"}');
+  const ev = events[0];
+  assertEqual(ev.source, 'json');
+  assertEqual(ev.message, 'boom');
+  assertEqual(ev.host, 'web-01');
+  assertEqual(ev.severity, 'warning');
+  assertEqual(ev.time, '2026-12-06T10:00:00.000Z');
+});
+
+test('json: epoch timestamps work in seconds and milliseconds', () => {
+  const seconds = parseLogText('{"ts":1700000000,"msg":"a"}').events[0];
+  assertEqual(seconds.time, new Date(1700000000000).toISOString());
+  const millis = parseLogText('{"ts":1700000000000,"msg":"a"}').events[0];
+  assertEqual(millis.time, new Date(1700000000000).toISOString());
+});
+
+test('json: unknown json objects keep the raw line as the message', () => {
+  const ev = parseLogText('{"foo":1}').events[0];
+  assertEqual(ev.source, 'json');
+  assertEqual(ev.message, '{"foo":1}');
+  assertEqual(ev.raw, '{"foo":1}');
+});
+
+test('json: numeric priority maps to a severity and stays in the rule level', () => {
+  const ev = parseLogText('{"priority":5,"message":"x"}').events[0];
+  assertEqual(ev.severity, 'notice');
+  assertEqual(ev.rule.level, 5);
+});
+
+test('detectFormat recognizes generic json', () => {
+  assertEqual(detectFormat('{"foo":1}'), 'json');
+});
+
 test('gelf: invalid numeric timestamp does not throw', () => {
   const ev = parseGelfEvent({ version: '1.1', host: 'h', short_message: 'm', timestamp: 1e20 }, '{}');
   assertEqual(ev.source, 'gelf');

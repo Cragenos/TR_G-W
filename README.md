@@ -72,6 +72,9 @@ fragmenty są zastępowane placeholderami).
   np. `10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "GET / HTTP/1.1" 200 512`. Kod
   odpowiedzi ustawia wagę (4xx = uwaga, 5xx = ostrzeżenie), a adres klienta,
   czas i user-agent trafiają do faktów.
+- **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
+  `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
+  mapowane na wspólne pola; nieznane obiekty zachowują surową linię jako treść.
 - **Dowolny tekst** - nieznane linie dostają fakty + surową treść; nic nie ginie.
 
 Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń

@@ -222,6 +222,74 @@ function parsePlainLine(line) {
   return event;
 }
 
+const JSON_SEVERITY_BY_NAME = {
+  critical: 'critical', crit: 'critical', fatal: 'critical', emerg: 'critical', emergency: 'critical', alert: 'critical',
+  error: 'warning', err: 'warning', warn: 'warning', warning: 'warning', major: 'warning',
+  notice: 'notice',
+  info: 'info', information: 'info', debug: 'info', trace: 'info', minor: 'info',
+};
+
+function firstDefined(obj, keys) {
+  for (const key of keys) {
+    const value = obj[key];
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return null;
+}
+
+function firstString(obj, keys) {
+  const value = firstDefined(obj, keys);
+  if (value === null || typeof value === 'object') return null;
+  return String(value);
+}
+
+function jsonTimestamp(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    const ms = value >= 1e11 ? value : value * 1000; // epoch ms vs epoch seconds
+    const date = new Date(ms);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  }
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? value : new Date(parsed).toISOString();
+  }
+  return null;
+}
+
+function jsonSeverity(value) {
+  if (typeof value === 'number') {
+    return value >= 0 && value <= 7 ? severityFromSyslogLevel(value) : 'info';
+  }
+  if (typeof value === 'string') return JSON_SEVERITY_BY_NAME[value.trim().toLowerCase()] || 'info';
+  return 'info';
+}
+
+/**
+ * Best-effort mapping of an arbitrary JSON log object onto the common fields.
+ * Unknown shapes still become an event whose message is the raw line.
+ * @param {object} obj
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
+function parseGenericJsonEvent(obj, raw) {
+  const event = emptyEvent();
+  event.source = 'json';
+  event.time = jsonTimestamp(firstDefined(obj, ['timestamp', 'time', '@timestamp', 'ts', 'datetime', 'date']));
+  event.host = firstString(obj, ['host', 'hostname', 'server', 'node']);
+  event.user = firstString(obj, ['user', 'username', 'account', 'login']);
+  event.ip = firstString(obj, ['ip', 'remote_addr', 'client_ip', 'clientip', 'address']);
+  event.process = firstString(obj, ['process', 'program', 'logger', 'app', 'service']);
+  const level = firstDefined(obj, ['level', 'severity', 'loglevel', 'log_level', 'priority']);
+  if (typeof level === 'number') event.rule.level = level;
+  event.severity = jsonSeverity(level);
+  const message = firstDefined(obj, ['message', 'msg', 'text', 'event', 'description', 'log']);
+  if (message === null) event.message = raw;
+  else event.message = typeof message === 'string' ? message : JSON.stringify(message);
+  event.raw = raw;
+  return event;
+}
+
 /**
  * @param {string} line
  * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'}
@@ -234,6 +302,7 @@ function detectFormat(line) {
       if (obj && typeof obj === 'object') {
         if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return 'wazuh';
         if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return 'gelf';
+        return 'json';
       }
     } catch (e) { /* not JSON - fall through */ }
   }
@@ -283,7 +352,7 @@ function salvageJsonPrefix(text) {
 function eventFromJson(obj, raw) {
   if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
   if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);
-  return parsePlainLine(raw);
+  return parseGenericJsonEvent(obj, raw);
 }
 
 function parseTextLine(line) {
