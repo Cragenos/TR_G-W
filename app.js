@@ -1580,7 +1580,11 @@ function renderMore() {
 function renderResults(groups) {
   visibleGroups = groups;
   renderedCount = 0;
-  document.getElementById('results').innerHTML = '';
+  const results = document.getElementById('results');
+  results.innerHTML = '';
+  if (!groups.length && allEvents.length) {
+    results.append(createElement('p', 'results-empty', 'Brak zdarzeń pasujących do filtrów - zmień wyszukiwanie albo wyczyść filtry.'));
+  }
   renderMore();
   const exportActions = document.getElementById('export-actions');
   if (exportActions) exportActions.hidden = groups.length === 0;
@@ -1839,16 +1843,31 @@ function renderChips(analysis) {
   }
 }
 
-function updateSummary(events, unparsedRemaining, counts = summarize(events)) {
-  const summary = document.getElementById('summary');
+/**
+ * Text of the summary bar: totals, plus how many events are shown when the
+ * filters hide some, plus the remaining unparsed lines.
+ * @param {{total: number, important: number}} counts
+ * @param {number} [unparsedRemaining]
+ * @param {number|null} [shown]
+ * @returns {string}
+ */
+function summaryCountsText(counts, unparsedRemaining = 0, shown = null) {
   const parts = [
     `${counts.total} ${pluralPL(counts.total, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`,
     `${counts.important} ${pluralPL(counts.important, 'wymaga uwagi', 'wymagają uwagi', 'wymaga uwagi')}`,
   ];
+  if (shown !== null && shown !== counts.total) {
+    parts.push(`pokazano ${shown} z ${counts.total}`);
+  }
   if (unparsedRemaining) {
     parts.push(`${unparsedRemaining} ${pluralPL(unparsedRemaining, 'linia nierozpoznana', 'linie nierozpoznane', 'linii nierozpoznanych')}`);
   }
-  document.getElementById('summary-counts').textContent = parts.join(' · ');
+  return parts.join(' · ');
+}
+
+function updateSummary(events, unparsedRemaining, counts = summarize(events), shown = null) {
+  const summary = document.getElementById('summary');
+  document.getElementById('summary-counts').textContent = summaryCountsText(counts, unparsedRemaining, shown);
   summary.hidden = events.length === 0 && unparsedRemaining === 0;
 }
 
@@ -2198,7 +2217,7 @@ function refresh() {
     rulesPanelKey = rulesPanelViewKey;
   }
   renderChips(analysis);
-  updateSummary(view.events, view.remainingUnparsed.length, analysis.counts);
+  updateSummary(view.events, view.remainingUnparsed.length, analysis.counts, filtered.length);
 }
 
 function translateInput() {
@@ -2693,5 +2712,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText };
 }
