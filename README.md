@@ -29,7 +29,8 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
    Czasy pokazywane są w Twojej strefie czasowej (czas lokalny).
 4. Filtry nad wynikami: wyszukiwarka (słowa, frazy, wykluczanie, pola,
    wyrażenia regularne - opis niżej), "tylko ważne", chipy oraz zakres czasu
-   ("od"/"do" - pokazuje tylko zdarzenia z wybranego przedziału). Pole
+   ("od"/"do" - pokazuje tylko zdarzenia z wybranego przedziału; zakres ustawisz
+   też klikając słupek na wykresie "Zdarzenia w czasie"). Pole
    "grupuj powtórzenia" scala identyczne zdarzenia w jedną kartę z licznikiem
    ×N - wyłącz je, jeśli chcesz widzieć każdą linię osobno.
 5. Motyw jasny/ciemny przełączasz przyciskiem w nagłówku - wybór jest

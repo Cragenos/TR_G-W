@@ -944,6 +944,23 @@ function computeHistogram(events, bucketCount = 24) {
 }
 
 /**
+ * Time range covered by one histogram bar.
+ * @param {number} min
+ * @param {number} bucketMs
+ * @param {number} index
+ * @param {number} bucketCount
+ * @param {number} max
+ * @returns {{fromMs: number, toMs: number}}
+ */
+function bucketTimeRange(min, bucketMs, index, bucketCount, max) {
+  if (!bucketMs) return { fromMs: min, toMs: min };
+  return {
+    fromMs: min + bucketMs * index,
+    toMs: index === bucketCount - 1 ? max : min + bucketMs * (index + 1),
+  };
+}
+
+/**
  * Bucket events with a parseable time into N equal time slots.
  * @param {import('./parser.js').LogEvent[]} events
  * @param {number} bucketCount
@@ -2276,13 +2293,22 @@ function renderStats(analysis) {
       const bar = createElement('div', 'bar');
       bar.style.height = `${maxCount ? Math.round((count / maxCount) * 100) : 0}%`;
       const label = `${count} ${pluralPL(count, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`;
+      const range = bucketTimeRange(min, bucketMs, i, buckets.length, max);
       if (min === max) {
         bar.title = `${formatTime(min, uiLang)} · ${label}`;
       } else {
-        const start = min + bucketMs * i;
-        const end = i === buckets.length - 1 ? max : min + bucketMs * (i + 1);
-        bar.title = `${formatTime(start, uiLang)} – ${formatTime(end, uiLang)} · ${label}`;
+        bar.title = `${formatTime(range.fromMs, uiLang)} – ${formatTime(range.toMs, uiLang)} · ${label}`;
       }
+      bar.title += ' · kliknij, żeby zawęzić zakres czasu';
+      bar.addEventListener('click', () => {
+        filterState.fromMs = range.fromMs;
+        filterState.toMs = range.toMs;
+        const fromEl = document.getElementById('filter-from');
+        const toEl = document.getElementById('filter-to');
+        if (fromEl) fromEl.value = toDateTimeLocalValue(new Date(range.fromMs));
+        if (toEl) toEl.value = toDateTimeLocalValue(new Date(range.toMs));
+        refresh();
+      });
       bars.append(bar);
     }
     timeChart.append(bars);
@@ -2918,5 +2944,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange };
 }

@@ -648,6 +648,11 @@ mark {
   background: var(--accent);
   border-radius: 2px 2px 0 0;
   opacity: 0.8;
+  cursor: pointer;
+}
+
+.bar:hover {
+  opacity: 1;
 }
 
 .host-row {
