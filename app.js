@@ -615,6 +615,7 @@ function reportLabels(en) {
       confidence: CONFIDENCE_LABELS_EN,
       confidenceLabel: 'Confidence',
       severity: severityLabelsEn,
+      incidents: (count) => `Incidents (${count})`,
     }
     : {
       title: 'Raport z analizy logów',
@@ -624,6 +625,7 @@ function reportLabels(en) {
       confidence: CONFIDENCE_LABELS,
       confidenceLabel: 'Pewność',
       severity: severityLabels,
+      incidents: (count) => `Incydenty (${count})`,
     };
 }
 
@@ -647,6 +649,15 @@ function buildMarkdownReport(groups, explain, options = {}) {
   const totalEvents = groups.reduce((sum, g) => sum + g.items.length, 0);
   lines.push(labels.counts(totalEvents, groups.length));
   lines.push('');
+  const incidents = Array.isArray(options.incidents) ? options.incidents : [];
+  if (incidents.length) {
+    lines.push(`## ${labels.incidents(incidents.length)}`);
+    lines.push('');
+    for (const incident of incidents) {
+      lines.push(`- **${mask(incident.headline)}** - ${mask(incident.detail)}`);
+    }
+    lines.push('');
+  }
   for (const sev of SEVERITY_ORDER) {
     const inSeverity = groups.filter((g) => g.severity === sev);
     if (!inSeverity.length) continue;
@@ -1531,7 +1542,8 @@ function renderResults(groups) {
 function exportMarkdown() {
   if (!visibleGroups.length) return;
   const masker = currentMasker();
-  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled, lang: uiLang });
+  const incidents = getAnalysis(currentView()).incidents;
+  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled, lang: uiLang, incidents });
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -1592,6 +1604,17 @@ function fillPrintReport() {
   const container = document.getElementById('print-report');
   container.innerHTML = '';
   const masker = currentMasker();
+  const analysis = getAnalysis(currentView());
+  const en = uiLang === 'en';
+  const labels = reportLabels(en);
+  container.append(createElement('h2', null, labels.title));
+  container.append(createElement('p', null, labels.counts(analysis.events.length, visibleGroups.length)));
+  if (analysis.incidents.length) {
+    container.append(createElement('h3', null, labels.incidents(analysis.incidents.length)));
+    for (const incident of analysis.incidents) {
+      container.append(createElement('p', 'print-facts', `${masker.mask(incident.headline)} - ${masker.mask(incident.detail)}`));
+    }
+  }
   for (const group of visibleGroups) {
     const explanation = explainEvent(group.items[0], uiLang);
     container.append(createElement('h3', null, maskedHeadlineWithCount(group.headline, group.items.length, masker.mask)));

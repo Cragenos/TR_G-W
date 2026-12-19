@@ -639,6 +639,20 @@ test('extractZipEntries rejects data that is not a zip', async () => {
   assertMatch(err.message, /ZIP/);
 });
 
+test('markdown report includes detected incidents when provided', () => {
+  const groups = [{ key: 'k1', headline: 'X', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-1' })] }];
+  const explain = () => ({ headline: 'x', detail: 'd', confidence: 'certain', severity: 'info', facts: [] });
+  const incidents = [{ severity: 'critical', headline: 'Możliwy udany atak z 1.2.3.4', detail: 'Najpierw 2 nieudane próby, potem udane logowanie.' }];
+  const md = buildMarkdownReport(groups, explain, { incidents });
+  assertTrue(md.includes('## Incydenty (1)'));
+  assertTrue(md.includes('Możliwy udany atak z 1.2.3.4'));
+  assertTrue(md.includes('Najpierw 2 nieudane próby'));
+  const en = buildMarkdownReport(groups, explain, { incidents, lang: 'en' });
+  assertTrue(en.includes('## Incidents (1)'));
+  const none = buildMarkdownReport(groups, explain);
+  assertTrue(!none.includes('## Incydenty'));
+});
+
 test('markdown report contains severity sections, headlines and counts', () => {
   const groups = [
     { key: 'k1', headline: 'Nieudana próba logowania', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' }), makeEvent({ raw: 'RAW-2' })] },
