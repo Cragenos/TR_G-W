@@ -542,6 +542,71 @@ test('extractZipEntries reads text entries from a zip', async () => {
   assertTrue(a.text.includes('line A1'));
 });
 
+function buildTestZip({ entries = [{ name: 'z.log', data: Buffer.from('zip64 line') }], zip64 = false, encrypted = false } = {}) {
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name, 'utf8');
+    const data = entry.data;
+    const flags = encrypted ? 1 : 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    parts.push(local, name, data);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(flags, 8);
+    cd.writeUInt32LE(data.length, 20);
+    cd.writeUInt32LE(data.length, 24);
+    cd.writeUInt16LE(name.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    central.push(cd, name);
+    offset += local.length + name.length + data.length;
+  }
+  const cdBuf = Buffer.concat(central);
+  const out = Buffer.concat(parts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(zip64 ? 0xffff : entries.length, 8);
+  eocd.writeUInt16LE(zip64 ? 0xffff : entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(out.length, 16);
+  if (!zip64) return Buffer.concat([out, cdBuf, eocd]);
+  const z64 = Buffer.alloc(56);
+  z64.writeUInt32LE(0x06064b50, 0);
+  z64.writeBigUInt64LE(44n, 4);
+  z64.writeUInt16LE(45, 12);
+  z64.writeUInt16LE(45, 14);
+  z64.writeBigUInt64LE(BigInt(entries.length), 24);
+  z64.writeBigUInt64LE(BigInt(entries.length), 32);
+  z64.writeBigUInt64LE(BigInt(cdBuf.length), 40);
+  z64.writeBigUInt64LE(BigInt(out.length), 48);
+  const locator = Buffer.alloc(20);
+  locator.writeUInt32LE(0x07064b50, 0);
+  locator.writeBigUInt64LE(BigInt(out.length + cdBuf.length), 8);
+  locator.writeUInt32LE(1, 16);
+  return Buffer.concat([out, cdBuf, z64, locator, eocd]);
+}
+
+test('extractZipEntries reads ZIP64 archives (64-bit EOCD counts)', async () => {
+  const entries = await extractZipEntries(buildTestZip({ zip64: true }));
+  assertEqual(entries.length, 1);
+  assertEqual(entries[0].name, 'z.log');
+  assertEqual(entries[0].text, 'zip64 line');
+});
+
+test('extractZipEntries skips encrypted entries instead of returning garbage', async () => {
+  const entries = await extractZipEntries(buildTestZip({ encrypted: true }));
+  assertEqual(entries.length, 0);
+});
+
 test('extractZipEntries rejects data that is not a zip', async () => {
   let err = null;
   try {

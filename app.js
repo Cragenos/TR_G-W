@@ -793,7 +793,13 @@ async function gunzipText(buffer) {
  */
 async function extractZipEntries(buffer) {
   const bytes = new Uint8Array(buffer);
+  if (bytes.length < 22) throw new Error('to nie jest poprawny plik ZIP');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const readUint64 = (pos) => {
+    const value = view.getBigUint64(pos, true);
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('uszkodzony katalog ZIP');
+    return Number(value);
+  };
 
   let eocd = -1;
   const minPos = Math.max(0, bytes.length - 22 - 65535);
@@ -804,24 +810,72 @@ async function extractZipEntries(buffer) {
     }
   }
   if (eocd < 0) throw new Error('to nie jest poprawny plik ZIP');
+  if (view.getUint16(eocd + 4, true) !== 0 || view.getUint16(eocd + 6, true) !== 0) {
+    throw new Error('wieloczęściowe archiwa ZIP nie są obsługiwane');
+  }
 
-  const entryCount = view.getUint16(eocd + 10, true);
+  let entryCount = view.getUint16(eocd + 10, true);
+  let cdSize = view.getUint32(eocd + 12, true);
   let offset = view.getUint32(eocd + 16, true);
+  // ZIP64 archives put sentinels in the classic EOCD and the real counts,
+  // sizes and offset in a ZIP64 record right before it.
+  if (entryCount === 0xffff || cdSize === 0xffffffff || offset === 0xffffffff) {
+    const locatorPos = eocd - 20;
+    if (locatorPos >= 0 && view.getUint32(locatorPos, true) === 0x07064b50) {
+      const zip64Pos = readUint64(locatorPos + 8);
+      if (zip64Pos + 56 <= bytes.length && view.getUint32(zip64Pos, true) === 0x06064b50) {
+        entryCount = readUint64(zip64Pos + 32);
+        cdSize = readUint64(zip64Pos + 40);
+        offset = readUint64(zip64Pos + 48);
+      }
+    }
+  }
+  if (offset + cdSize > bytes.length) throw new Error('uszkodzony katalog ZIP');
+
   const out = [];
   for (let n = 0; n < entryCount; n++) {
-    if (view.getUint32(offset, true) !== 0x02014b50) throw new Error('uszkodzony katalog ZIP');
+    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('uszkodzony katalog ZIP');
+    const flags = view.getUint16(offset + 8, true);
     const method = view.getUint16(offset + 10, true);
-    const compressedSize = view.getUint32(offset + 20, true);
+    const uncompressedSize = view.getUint32(offset + 24, true);
+    let compressedSize = view.getUint32(offset + 20, true);
     const nameLen = view.getUint16(offset + 28, true);
     const extraLen = view.getUint16(offset + 30, true);
     const commentLen = view.getUint16(offset + 32, true);
-    const localOffset = view.getUint32(offset + 42, true);
+    let localOffset = view.getUint32(offset + 42, true);
     const name = new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLen));
+    // ZIP64 extra field (id 1) holds 64-bit values that were replaced by
+    // 0xFFFFFFFF in the classic header, in order: uncompressed, compressed,
+    // local header offset - only the ones actually replaced.
+    let extraPos = offset + 46 + nameLen;
+    const extraEnd = extraPos + extraLen;
+    while (extraPos + 4 <= extraEnd) {
+      const headerId = view.getUint16(extraPos, true);
+      const dataSize = view.getUint16(extraPos + 2, true);
+      if (headerId === 0x0001) {
+        let p = extraPos + 4;
+        const end = Math.min(p + dataSize, extraEnd);
+        if (uncompressedSize === 0xffffffff && p + 8 <= end) p += 8;
+        if (compressedSize === 0xffffffff && p + 8 <= end) {
+          compressedSize = readUint64(p);
+          p += 8;
+        }
+        if (localOffset === 0xffffffff && p + 8 <= end) {
+          localOffset = readUint64(p);
+          p += 8;
+        }
+      }
+      extraPos += 4 + dataSize;
+    }
     offset += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith('/')) continue;
+    // Encrypted entries (general purpose bit 0) cannot be read without the password.
+    if (flags & 1) continue;
+    if (localOffset + 30 > bytes.length) throw new Error('uszkodzony katalog ZIP');
     const localNameLen = view.getUint16(localOffset + 26, true);
     const localExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart + compressedSize > bytes.length) throw new Error('uszkodzony katalog ZIP');
     const data = bytes.subarray(dataStart, dataStart + compressedSize);
     let text = null;
     try {
