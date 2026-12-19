@@ -80,8 +80,9 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 - Logi większe niż ok. **1 MB** (1 mln znaków) nie są wyświetlane w polu
   tekstowym - w polu pojawia się krótka informacja z rozmiarem i liczbą linii,
   a treść jest trzymana w pamięci. Dzięki temu przeglądarka nie traci sekund
-  na przemalowywanie pola przy każdym filtrze. Wpisanie własnego tekstu w pole
-  albo "Wyczyść" wraca do zwykłego trybu.
+  na przemalowywanie pola przy każdym filtrze. Pole jest wtedy tylko do odczytu,
+  żeby nie zgubić wczytanej treści jednym naciśnięciem klawisza - kliknij
+  "Wyczyść", żeby wrócić do zwykłego trybu i wczytać inny log.
 - Parsowanie 100 tys. linii trwa zwykle 0,05-0,4 s (zależy od formatu i
   długości linii), a grupowanie i pierwsze karty pojawiają się od razu.
 - Wyniki pokazują się partiami: najpierw 100 grup (przycisk "Pokaż więcej"),
