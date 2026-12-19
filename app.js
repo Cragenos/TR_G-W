@@ -841,9 +841,14 @@ function buildMarkdownReport(groups, explain, options = {}) {
       lines.push('');
       lines.push(mask(explanation.detail));
       lines.push('');
-      lines.push('```');
-      lines.push(mask(group.items[0].raw).split('\n')[0].slice(0, 500));
-      lines.push('```');
+      // A fence longer than any backtick run in the content - a log line must
+      // not be able to close the code block and inject Markdown/HTML.
+      const rawFirst = mask(group.items[0].raw).split('\n')[0].slice(0, 500);
+      const longestRun = (rawFirst.match(/`+/g) || []).reduce((max, run) => Math.max(max, run.length), 0);
+      const fence = '`'.repeat(Math.max(3, longestRun + 1));
+      lines.push(fence);
+      lines.push(rawFirst);
+      lines.push(fence);
       lines.push('');
     }
   }
@@ -857,7 +862,11 @@ function buildMarkdownReport(groups, explain, options = {}) {
  * @returns {string}
  */
 function csvEscape(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // Spreadsheet formula injection: Excel/Sheets execute cells starting with
+  // = + - @ (a log line can carry an attacker-chosen value). A leading quote
+  // keeps them as text; plain numbers stay numbers.
+  if (/^[=+@\t\r]/.test(s) || (/^-/.test(s) && s.length > 1 && !/^-?[\d.]/.test(s))) s = "'" + s;
   if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
   return s;
 }
@@ -1041,13 +1050,53 @@ function topHosts(events, limit = 5) {
 }
 
 /**
- * Decompress gzip bytes to text using the browser's DecompressionStream.
- * @param {ArrayBuffer|Uint8Array|Buffer} buffer
+ * Read a byte stream as UTF-8 text, refusing to buffer more than `limit`
+ * bytes - a small compressed file can otherwise expand into gigabytes and
+ * freeze the tab.
+ * @param {ReadableStream<Uint8Array>} stream
+ * @param {number} limit
+ * @param {'pl'|'en'} [lang]
  * @returns {Promise<string>}
  */
-async function gunzipText(buffer) {
+async function readStreamWithLimit(stream, limit, lang = 'pl') {
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > limit) {
+        if (typeof reader.cancel === 'function') await reader.cancel();
+        const err = new Error(i18n.t('input.unpackedTooBig', lang, { limit: formatBytes(limit) }));
+        err.code = 'unpacked-too-big';
+        throw err;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    if (typeof reader.releaseLock === 'function') reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let pos = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, pos);
+    pos += chunk.length;
+  }
+  return new TextDecoder().decode(merged);
+}
+
+/**
+ * Decompress gzip bytes to text using the browser's DecompressionStream.
+ * @param {ArrayBuffer|Uint8Array|Buffer} buffer
+ * @param {number} [maxBytes]
+ * @param {'pl'|'en'} [lang]
+ * @returns {Promise<string>}
+ */
+async function gunzipText(buffer, maxBytes = MAX_LOG_FILE_BYTES, lang = 'pl') {
   const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).text();
+  return readStreamWithLimit(stream, maxBytes, lang);
 }
 
 /**
@@ -1055,7 +1104,7 @@ async function gunzipText(buffer) {
  * @param {ArrayBuffer|Uint8Array|Buffer} buffer
  * @returns {Promise<Array<{name: string, text: string}>>}
  */
-async function extractZipEntries(buffer, lang = 'pl') {
+async function extractZipEntries(buffer, lang = 'pl', maxBytes = MAX_LOG_FILE_BYTES) {
   const bytes = new Uint8Array(buffer);
   if (bytes.length < 22) throw new Error(i18n.t('input.zipInvalid', lang));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -1097,6 +1146,7 @@ async function extractZipEntries(buffer, lang = 'pl') {
   if (offset + cdSize > bytes.length) throw new Error(i18n.t('input.zipCorrupt', lang));
 
   const out = [];
+  let totalText = 0;
   for (let n = 0; n < entryCount; n++) {
     if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error(i18n.t('input.zipCorrupt', lang));
     const flags = view.getUint16(offset + 8, true);
@@ -1144,14 +1194,17 @@ async function extractZipEntries(buffer, lang = 'pl') {
     let text = null;
     try {
       if (method === 0) {
+        if (totalText + data.length > maxBytes) throw Object.assign(new Error(i18n.t('input.unpackedTooBig', lang, { limit: formatBytes(maxBytes) })), { code: 'unpacked-too-big' });
         text = new TextDecoder().decode(data);
       } else if (method === 8) {
         const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        text = await new Response(stream).text();
+        text = await readStreamWithLimit(stream, maxBytes - totalText, lang);
       }
     } catch (e) {
+      if (e && e.code === 'unpacked-too-big') throw e;
       text = null;
     }
+    if (text !== null) totalText += text.length;
     if (text !== null && !text.includes('\u0000')) out.push({ name, text });
   }
   return out;
@@ -2563,7 +2616,7 @@ function readFileIntoTextarea(file) {
       try {
         let text;
         if (lower.endsWith('.gz')) {
-          text = await gunzipText(reader.result);
+          text = await gunzipText(reader.result, MAX_LOG_FILE_BYTES, uiLang);
           if (looksBinary(text)) {
             throw new Error(i18n.t('input.binaryArchive', uiLang));
           }

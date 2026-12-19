@@ -641,6 +641,31 @@ test('gunzipText decompresses gzip data', async () => {
 
 const ZIP_FIXTURE_B64 = 'UEsDBBQAAAAIANS0kV2Wk9vsDwAAABEAAAAFAAAAYS5sb2fLycxLVXA05MoB00a8XABQSwMEFAAAAAgA1LSRXZqLjUULAAAACQAAAAUAAABiLmxvZ8vJzMtMVHDi5QIAUEsBAhQAFAAAAAgA1LSRXZaT2+wPAAAAEQAAAAUAAAAAAAAAAAAAAAAAAAAAAGEubG9nUEsBAhQAFAAAAAgA1LSRXZqLjUULAAAACQAAAAUAAAAAAAAAAAAAAAAAMgAAAGIubG9nUEsFBgAAAAACAAIAZgAAAGAAAAAAAA==';
 
+test('gunzipText refuses a decompressed payload over the limit', async () => {
+  const compressed = zlib.gzipSync(Buffer.from('x'.repeat(5000)));
+  let err = null;
+  try {
+    await gunzipText(compressed, 1000);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /rozpakowaniu/);
+  assertEqual(await gunzipText(compressed, 10000), 'x'.repeat(5000));
+});
+
+test('extractZipEntries refuses content over the limit', async () => {
+  const zip = buildTestZip({ entries: [{ name: 'big.log', data: Buffer.from('y'.repeat(500)) }] });
+  let err = null;
+  try {
+    await extractZipEntries(zip, 'pl', 100);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /rozpakowaniu/);
+});
+
 test('extractZipEntries reads text entries from a zip', async () => {
   const entries = await extractZipEntries(Buffer.from(ZIP_FIXTURE_B64, 'base64'));
   assertEqual(entries.length, 2);
@@ -835,6 +860,14 @@ test('buildCsvReport builds CSV rows for groups', () => {
   assertEqual(csv, 'severity,headline,host,events,confidence,detail\ncritical,Failed login,WEB-01,1,likely,"Szczegóły, pierwsze."\ninfo,"Other, thing",-,1,likely,"Szczegóły, pierwsze."');
 });
 
+test('buildCsvReport neutralizes formula-like cells', () => {
+  const groups = [{ key: 'k1', headline: '=HYPERLINK("http://x")', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW' })] }];
+  const explain = () => ({ headline: 'x', detail: '+cmd|calc', confidence: 'certain', severity: 'info', facts: [] });
+  const csv = buildCsvReport(groups, explain, {});
+  assertTrue(csv.includes('"\'=HYPERLINK(""http://x"")"'));
+  assertTrue(csv.includes("'+cmd|calc"));
+});
+
 test('buildJsonReport serializes the same rows as JSON', () => {
   const groups = [
     { key: 'k1', headline: 'Failed login', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' })] },
@@ -868,6 +901,15 @@ test('buildHtmlReport renders a standalone table with the same rows', () => {
   assertTrue(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   const en = buildHtmlReport(groups, explain, { lang: 'en' });
   assertTrue(en.includes('<html lang="en">'));
+});
+
+test('markdown report fence cannot be closed by log content', () => {
+  const groups = [{ key: 'k1', headline: 'H', severity: 'info', host: null, items: [makeEvent({ raw: 'evil ``` <img src=x>' })] }];
+  const explain = () => ({ headline: 'x', detail: 'd', confidence: 'certain', severity: 'info', facts: [] });
+  const md = buildMarkdownReport(groups, explain);
+  const fences = md.split('\n').filter((line) => /^`{3,}$/.test(line));
+  assertEqual(fences.length, 2);
+  assertTrue(fences.every((line) => line.length >= 4));
 });
 
 test('markdown report masks headline, host, detail and raw line on request', () => {
