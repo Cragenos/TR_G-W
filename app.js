@@ -627,30 +627,60 @@ function eventAddress(ev) {
   return match ? match[1] : null;
 }
 
+const BRUTE_FORCE_THRESHOLD = 5;
+const BRUTE_FORCE_WINDOW_MS = 5 * 60 * 1000;
+
+/**
+ * Largest number of timestamps inside any sliding window.
+ * @param {number[]} times
+ * @param {number} windowMs
+ * @returns {number}
+ */
+function maxInWindow(times, windowMs) {
+  const sorted = [...times].sort((a, b) => a - b);
+  let best = 0;
+  let left = 0;
+  for (let right = 0; right < sorted.length; right++) {
+    while (sorted[right] - sorted[left] > windowMs) left++;
+    best = Math.max(best, right - left + 1);
+  }
+  return best;
+}
+
 function detectIncidents(events) {
   const incidents = [];
+  // Address -> { count, times[] } so a long log does not turn scattered
+  // failures into a fake brute force.
   const failuresByIp = new Map();
   const reportedSuccess = new Set();
   for (const ev of events) {
     const address = eventAddress(ev);
     if (!address) continue;
     if (isAuthFailure(ev)) {
-      failuresByIp.set(address, (failuresByIp.get(address) || 0) + 1);
+      const entry = failuresByIp.get(address) || { count: 0, times: [] };
+      entry.count++;
+      const parsed = ev.time ? Date.parse(ev.time) : NaN;
+      if (!Number.isNaN(parsed)) entry.times.push(parsed);
+      failuresByIp.set(address, entry);
     } else if (isAuthSuccess(ev) && failuresByIp.has(address) && !reportedSuccess.has(address)) {
       reportedSuccess.add(address);
       incidents.push({
         severity: 'critical',
         headline: `Możliwy udany atak z ${address}`,
-        detail: `Najpierw było ${failuresByIp.get(address)} nieudanych prób logowania z adresu ${address}, potem udane logowanie. Sprawdź, czy to nie intruz.`,
+        detail: `Najpierw było ${failuresByIp.get(address).count} nieudanych prób logowania z adresu ${address}, potem udane logowanie. Sprawdź, czy to nie intruz.`,
       });
     }
   }
-  for (const [ip, count] of failuresByIp) {
-    if (count >= 5) {
+  for (const [ip, entry] of failuresByIp) {
+    const timed = entry.times.length > 0;
+    const hits = timed ? maxInWindow(entry.times, BRUTE_FORCE_WINDOW_MS) : entry.count;
+    if (hits >= BRUTE_FORCE_THRESHOLD) {
       incidents.push({
         severity: 'warning',
         headline: `Możliwy brute force z ${ip}`,
-        detail: `${count} nieudanych prób logowania z jednego adresu - ktoś może zgadywać hasła.`,
+        detail: timed
+          ? `${hits} nieudanych prób logowania z jednego adresu w krótkim czasie - ktoś może zgadywać hasła.`
+          : `${entry.count} nieudanych prób logowania z jednego adresu - ktoś może zgadywać hasła.`,
       });
     }
   }

@@ -329,6 +329,14 @@ test('masking changes do not rebuild the unparsed list and lose its state', () =
   assertEqual(unparsedNeedsRebuild(state, lines, '[{"match":"x"}]'), true);
 });
 
+test('detectIncidents uses a time window when timestamps exist', () => {
+  const at = (hour, minute) => new Date(Date.UTC(2026, 11, 6, hour, minute, 0)).toISOString();
+  const spread = Array.from({ length: 6 }, (_, i) => makeEvent({ ip: '9.9.9.9', time: at(10 + i, 0), rule: { groups: ['authentication_failed'] } }));
+  assertEqual(detectIncidents(spread).filter((i) => /brute force/.test(i.headline)).length, 0);
+  const burst = Array.from({ length: 6 }, (_, i) => makeEvent({ ip: '9.9.9.9', time: at(10, i), rule: { groups: ['authentication_failed'] } }));
+  assertEqual(detectIncidents(burst).filter((i) => /brute force/.test(i.headline)).length, 1);
+});
+
 test('detectIncidents reads the address from the message when the event has none', () => {
   const evs = Array.from({ length: 6 }, () => makeEvent({
     message: 'Failed password for root from 10.0.0.7 port 22 ssh2',
