@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -428,6 +428,14 @@ test('histogramByTime buckets timed events and skips untimed ones', () => {
 test('histogramByTime handles a single timestamp', () => {
   const buckets = histogramByTime([makeEvent({ time: '2026-12-06T10:00:00+00:00' })], 4);
   assertEqual(buckets.reduce((sum, b) => sum + b, 0), 1);
+});
+
+test('looksBinary spots decompressed archives instead of log text', () => {
+  assertEqual(looksBinary('Dec  6 21:52:49 web-01 sshd: ok'), false);
+  assertEqual(looksBinary(''), false);
+  assertEqual(looksBinary('log\u0000line'), true);
+  const tarLike = Buffer.from([0x6c, 0x6f, 0x67, 0x00, 0x00, 0x01, 0x02]).toString();
+  assertEqual(looksBinary(tarLike), true);
 });
 
 test('bucketTimeRange maps a histogram bar to a time filter range', () => {

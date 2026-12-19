@@ -77,6 +77,16 @@ function countLines(text) {
 }
 
 /**
+ * True when the text is really binary data (e.g. a tar inside a .gz) - the
+ * first NUL byte is enough of a signal for logs, which never contain one.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function looksBinary(text) {
+  return String(text ?? '').slice(0, 10000).includes('\u0000');
+}
+
+/**
  * Note shown in place of a huge log - keeping it out of the textarea avoids slow browser layout.
  * @param {string} text
  * @returns {string}
@@ -2458,6 +2468,9 @@ function readFileIntoTextarea(file) {
         let text;
         if (lower.endsWith('.gz')) {
           text = await gunzipText(reader.result);
+          if (looksBinary(text)) {
+            throw new Error('to wygląda na archiwum binarne (np. .tar.gz) - rozpakuj je najpierw i wczytaj plik tekstowy');
+          }
         } else {
           const entries = await extractZipEntries(reader.result);
           if (!entries.length) throw new Error('brak plików tekstowych w archiwum');
@@ -2944,5 +2957,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary };
 }

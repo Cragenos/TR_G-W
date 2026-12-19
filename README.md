@@ -23,6 +23,8 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 
 1. Wklej surowe logi do pola tekstowego (albo przeciągnij plik, albo użyj
    "Wczytaj plik" - `.log`, `.txt`, `.json`, `.jsonl`, `.gz`, `.zip`).
+   Archiwa binarne (np. `.tar.gz`) są odrzucane z czytelnym komunikatem -
+   rozpakuj je najpierw.
 2. Kliknij **Wyjaśnij**.
 3. Każde zdarzenie dostaje kartę: nagłówek po ludzku, krótkie wyjaśnienie,
    waga (kolor), najważniejsze fakty i rozwijane szczegóły techniczne.
