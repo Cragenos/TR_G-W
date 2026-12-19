@@ -223,6 +223,18 @@ test('ai: a server ignoring stream:true still returns the JSON answer', async ()
   assertEqual(answer, 'plain json');
 });
 
+test('ai: summarizeWithAI streams deltas when a callback is given', async () => {
+  const fakeFetch = sseFetch([
+    'data: {"choices":[{"delta":{"content":"Sum"}}]}\n\n',
+    'data: {"choices":[{"delta":{"content":"mary"}}]}\n\n',
+  ]);
+  const deltas = [];
+  const groups = [{ headline: 'h', host: null, items: [makeEvent({ raw: 'LINE-X' })] }];
+  const answer = await summarizeWithAI(groups, { endpoint: 'http://x/v1', model: 'm', onDelta: (d) => deltas.push(d) }, fakeFetch);
+  assertEqual(answer, 'Summary');
+  assertDeepEqual(deltas, ['Sum', 'mary']);
+});
+
 function abortableFetch(url, options) {
   return new Promise((resolve, reject) => {
     const fail = () => {

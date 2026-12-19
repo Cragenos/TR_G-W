@@ -2208,8 +2208,18 @@ function initAISummary() {
     button.disabled = true;
     result.textContent = 'Liczę...';
     result.classList.remove('ai-error');
+    let streamed = '';
     try {
-      const answer = await summarizeWithAI(visibleGroups, aiConfigFromForm());
+      const answer = await summarizeWithAI(visibleGroups, {
+        ...aiConfigFromForm(),
+        onDelta: (delta) => {
+          if (requestId !== summaryRequestId) return;
+          streamed += delta;
+          // Fresh masker per snapshot keeps placeholder numbering consistent.
+          const snapshot = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
+          result.textContent = snapshot.mask(streamed);
+        },
+      });
       if (requestId === summaryRequestId) result.textContent = currentMasker().mask(answer);
     } catch (err) {
       if (requestId === summaryRequestId) {
