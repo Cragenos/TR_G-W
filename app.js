@@ -702,10 +702,14 @@ function detectIncidents(events) {
       failuresByIp.set(address, entry);
     } else if (isAuthSuccess(ev) && failuresByIp.has(address) && !reportedSuccess.has(address)) {
       reportedSuccess.add(address);
+      const count = failuresByIp.get(address).count;
       incidents.push({
         severity: 'critical',
-        headline: `Możliwy udany atak z ${address}`,
-        detail: `Najpierw było ${failuresByIp.get(address).count} nieudanych prób logowania z adresu ${address}, potem udane logowanie. Sprawdź, czy to nie intruz.`,
+        kind: 'successAfterFailures',
+        ip: address,
+        count,
+        headline: i18n.t('incidents.successHeadline', 'pl', { ip: address }),
+        detail: i18n.t('incidents.successDetail', 'pl', { count, ip: address }),
       });
     }
   }
@@ -715,14 +719,41 @@ function detectIncidents(events) {
     if (hits >= BRUTE_FORCE_THRESHOLD) {
       incidents.push({
         severity: 'warning',
-        headline: `Możliwy brute force z ${ip}`,
+        kind: 'bruteForce',
+        ip,
+        count: timed ? hits : entry.count,
+        windowed: timed,
+        headline: i18n.t('incidents.bruteHeadline', 'pl', { ip }),
         detail: timed
-          ? `${hits} nieudanych prób logowania z jednego adresu w krótkim czasie - ktoś może zgadywać hasła.`
-          : `${entry.count} nieudanych prób logowania z jednego adresu - ktoś może zgadywać hasła.`,
+          ? i18n.t('incidents.bruteDetailWindowed', 'pl', { count: hits })
+          : i18n.t('incidents.bruteDetail', 'pl', { count: entry.count }),
       });
     }
   }
   return incidents;
+}
+
+/**
+ * Display text of an incident in the chosen language.
+ * @param {{kind: string, ip: string, count: number, windowed?: boolean, headline: string, detail: string}} incident
+ * @param {'pl'|'en'} [lang]
+ * @returns {{headline: string, detail: string}}
+ */
+function incidentText(incident, lang = 'pl') {
+  if (!incident) return { headline: '', detail: '' };
+  if (lang !== 'en' || (!incident.kind && incident.headline)) {
+    return { headline: incident.headline, detail: incident.detail };
+  }
+  if (incident.kind === 'successAfterFailures') {
+    return {
+      headline: i18n.t('incidents.successHeadline', lang, { ip: incident.ip }),
+      detail: i18n.t('incidents.successDetail', lang, { count: incident.count, ip: incident.ip }),
+    };
+  }
+  return {
+    headline: i18n.t('incidents.bruteHeadline', lang, { ip: incident.ip }),
+    detail: i18n.t(incident.windowed ? 'incidents.bruteDetailWindowed' : 'incidents.bruteDetail', lang, { count: incident.count }),
+  };
 }
 
 /**
@@ -791,7 +822,8 @@ function buildMarkdownReport(groups, explain, options = {}) {
     lines.push(`## ${labels.incidents(incidents.length)}`);
     lines.push('');
     for (const incident of incidents) {
-      lines.push(`- **${mask(incident.headline)}** - ${mask(incident.detail)}`);
+      const text = incidentText(incident, en ? 'en' : 'pl');
+      lines.push(`- **${mask(text.headline)}** - ${mask(text.detail)}`);
     }
     lines.push('');
   }
@@ -1912,7 +1944,8 @@ function printReportItems(analysis, groups, explain, options = {}) {
   if (incidents.length) {
     items.push({ tag: 'h3', text: labels.incidents(incidents.length) });
     for (const incident of incidents) {
-      items.push({ tag: 'p', className: 'print-facts', text: `${mask(incident.headline)} - ${mask(incident.detail)}` });
+      const text = incidentText(incident, lang);
+      items.push({ tag: 'p', className: 'print-facts', text: `${mask(text.headline)} - ${mask(text.detail)}` });
     }
   }
   for (const group of groups) {
@@ -2390,9 +2423,10 @@ function renderIncidents(incidents) {
   section.hidden = false;
   const masker = currentMasker();
   for (const inc of incidents) {
+    const text = incidentText(inc, uiLang);
     const item = createElement('div', `incident incident--${inc.severity}`);
-    item.append(createElement('b', null, masker.mask(inc.headline)));
-    item.append(document.createTextNode(` ${masker.mask(inc.detail)}`));
+    item.append(createElement('b', null, masker.mask(text.headline)));
+    item.append(document.createTextNode(` ${masker.mask(text.detail)}`));
     section.append(item);
   }
 }
@@ -3023,5 +3057,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText };
 }

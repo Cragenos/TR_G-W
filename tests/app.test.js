@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -327,6 +327,21 @@ test('masking changes do not rebuild the unparsed list and lose its state', () =
   assertEqual(unparsedNeedsRebuild(state, lines, '[]'), false);
   assertEqual(unparsedNeedsRebuild(state, ['other'], '[]'), true);
   assertEqual(unparsedNeedsRebuild(state, lines, '[{"match":"x"}]'), true);
+});
+
+test('incidents carry structured fields and translate to English', () => {
+  const evs = Array.from({ length: 6 }, () => makeEvent({ ip: '10.0.0.7', rule: { groups: ['authentication_failed'] } }));
+  evs.push(makeEvent({ ip: '10.0.0.7', rule: { groups: ['authentication_success'] } }));
+  const incidents = detectIncidents(evs);
+  const brute = incidents.find((i) => i.kind === 'bruteForce');
+  assertEqual(brute.ip, '10.0.0.7');
+  assertEqual(brute.count, 6);
+  const success = incidents.find((i) => i.kind === 'successAfterFailures');
+  assertEqual(success.count, 6);
+  assertTrue(incidentText(success, 'pl').headline.includes('Możliwy udany atak'));
+  assertTrue(incidentText(success, 'en').headline.includes('Possible successful attack'));
+  assertTrue(incidentText(brute, 'en').headline.includes('10.0.0.7'));
+  assertTrue(incidentText(brute, 'en').detail.includes('failed logins'));
 });
 
 test('detectIncidents uses a time window when timestamps exist', () => {
