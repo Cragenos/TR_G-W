@@ -78,9 +78,14 @@ function buildProviderRequest(messages, config) {
       .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
     const body = { contents };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
-    const key = resolved.apiKey ? `?key=${encodeURIComponent(resolved.apiKey)}` : '';
+    const streaming = typeof resolved.onDelta === 'function';
+    const params = [];
+    if (resolved.apiKey) params.push(`key=${encodeURIComponent(resolved.apiKey)}`);
+    if (streaming) params.push('alt=sse');
+    const query = params.length ? `?${params.join('&')}` : '';
+    const action = streaming ? 'streamGenerateContent' : 'generateContent';
     return {
-      url: `${resolved.endpoint}/models/${resolved.model}:generateContent${key}`,
+      url: `${resolved.endpoint}/models/${resolved.model}:${action}${query}`,
       options: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
     };
   }
@@ -131,6 +136,21 @@ function parseProviderResponse(provider, data) {
  * @param {Promise<never>} aborted - rejects when the request is aborted
  * @returns {Promise<{answer: string, raw: string}>}
  */
+/**
+ * Text carried by one SSE data payload (OpenAI-compatible or Gemini).
+ * @param {*} payload
+ * @returns {string}
+ */
+function streamDelta(payload) {
+  const openai = payload?.choices?.[0]?.delta?.content;
+  if (typeof openai === 'string' && openai) return openai;
+  const parts = payload?.candidates?.[0]?.content?.parts;
+  if (Array.isArray(parts)) {
+    return parts.map((part) => part?.text).filter((text) => typeof text === 'string').join('');
+  }
+  return '';
+}
+
 async function readStreamedAnswer(response, onDelta, aborted) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -152,8 +172,8 @@ async function readStreamedAnswer(response, onDelta, aborted) {
         const payload = line.slice(5).trim();
         if (!payload || payload === '[DONE]') continue;
         try {
-          const delta = JSON.parse(payload)?.choices?.[0]?.delta?.content;
-          if (typeof delta === 'string' && delta) {
+          const delta = streamDelta(JSON.parse(payload));
+          if (delta) {
             answer += delta;
             onDelta(delta);
           }
@@ -234,7 +254,7 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     }
 
     if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);
-    if (typeof resolved.onDelta === 'function' && resolved.provider !== 'gemini' && response.body) {
+    if (typeof resolved.onDelta === 'function' && response.body) {
       let streamed;
       try {
         streamed = await readStreamedAnswer(response, resolved.onDelta, aborted);

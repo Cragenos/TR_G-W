@@ -235,6 +235,35 @@ test('ai: summarizeWithAI streams deltas when a callback is given', async () => 
   assertDeepEqual(deltas, ['Sum', 'mary']);
 });
 
+test('ai: gemini streaming uses streamGenerateContent and joins text parts', async () => {
+  let captured = null;
+  const fakeFetch = async (url) => {
+    captured = url;
+    return {
+      ok: true,
+      status: 200,
+      body: new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          controller.enqueue(encoder.encode('data: {"candidates":[{"content":{"parts":[{"text":"Gem"}]}}]}\n\n'));
+          controller.enqueue(encoder.encode('data: {"candidates":[{"content":{"parts":[{"text":"ini"}]}}]}\n\n'));
+          controller.close();
+        },
+      }),
+    };
+  };
+  const ev = makeEvent({ raw: 'LINE-G3' });
+  const deltas = [];
+  const answer = await explainWithAI(ev, explainEvent(ev), {
+    provider: 'gemini', endpoint: 'http://x/v1beta', model: 'gemini-2.0-flash', apiKey: 'k', onDelta: (d) => deltas.push(d),
+  }, fakeFetch);
+  assertEqual(answer, 'Gemini');
+  assertDeepEqual(deltas, ['Gem', 'ini']);
+  assertTrue(captured.includes(':streamGenerateContent'));
+  assertTrue(captured.includes('alt=sse'));
+  assertTrue(captured.includes('key=k'));
+});
+
 function abortableFetch(url, options) {
   return new Promise((resolve, reject) => {
     const fail = () => {
