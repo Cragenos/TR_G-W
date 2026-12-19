@@ -64,6 +64,12 @@ function normalizeOffset(timestamp) {
   return timestamp.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
 }
 
+function isoFromEpochSeconds(seconds) {
+  if (!Number.isFinite(seconds)) return null;
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 /**
  * @param {object} obj - parsed Wazuh alert JSON
  * @param {string} raw - the original line
@@ -86,7 +92,9 @@ function parseWazuhEvent(obj, raw) {
     scale: 'wazuh',
   };
   event.severity = severityFromWazuhLevel(event.rule.level);
-  event.message = obj.full_log ?? rule.description ?? '';
+  // An empty full_log must not hide the rule description (incident detection
+  // and search both look at `message`).
+  event.message = obj.full_log || rule.description || '';
   if (typeof rule.firedtimes === 'number') event.extra.firedtimes = rule.firedtimes;
   if (obj.location) event.extra.location = obj.location;
   event.raw = raw;
@@ -104,7 +112,7 @@ function parseGelfEvent(obj, raw) {
   event.host = obj.host ?? null;
   event.message = obj.full_message ?? obj.short_message ?? obj.message ?? '';
   if (typeof obj.timestamp === 'number') {
-    event.time = new Date(obj.timestamp * 1000).toISOString();
+    event.time = isoFromEpochSeconds(obj.timestamp);
   } else if (typeof obj.timestamp === 'string') {
     event.time = normalizeOffset(obj.timestamp);
   }
@@ -197,6 +205,34 @@ function tryParseJson(text) {
   }
 }
 
+function salvageJsonPrefix(text) {
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+  let started = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (code === 92) escaped = true;
+      else if (code === 34) inString = false;
+      continue;
+    }
+    if (code === 34) { inString = true; started = true; continue; }
+    if (code === 123 || code === 91) { depth++; started = true; }
+    else if (code === 125 || code === 93) {
+      depth--;
+      if (started && depth === 0) {
+        const raw = text.slice(0, i + 1);
+        const value = tryParseJson(raw);
+        if (value) return { value, raw, rest: text.slice(i + 1) };
+      }
+      if (depth < 0) return null;
+    }
+  }
+  return null;
+}
+
 function eventFromJson(obj, raw) {
   if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
   if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);
@@ -212,7 +248,10 @@ function parseTextLine(line) {
   return parsePlainLine(line);
 }
 
-const MAX_JSON_ACCUMULATION = 5000;
+// Pretty-printed JSON alerts can easily exceed a few thousand lines. Keep a
+// generous cap so a single large document is not split into plaintext noise,
+// while still bounding how much garbage input one accumulation can consume.
+const MAX_JSON_ACCUMULATION = 100000;
 
 /**
  * Net count of `{`, `[`, `}`, `]` outside JSON strings.
@@ -313,6 +352,22 @@ function parseLogText(text) {
     let resolved = false;
     let consumed = i;
     const limit = Math.min(lines.length, i + MAX_JSON_ACCUMULATION);
+
+    // A single line may contain a valid JSON value followed by trailing junk.
+    // Salvage the JSON prefix so following log lines are not swallowed.
+    if (balance <= 0) {
+      const salvaged = salvageJsonPrefix(line);
+      if (salvaged) {
+        pushJsonValue(events, unparsed, salvaged.value, salvaged.raw);
+        if (salvaged.rest.trim()) unparsed.push(salvaged.rest);
+        continue;
+      }
+      // Lines like `[INFO] boot` balance to zero but are not JSON. Treat them
+      // as normal log lines instead of joining them with everything that follows.
+      events.push(parseTextLine(line));
+      continue;
+    }
+
     for (let j = i + 1; j < limit; j++) {
       const next = lines[j];
       // A fresh record starts at column 0 and parses on its own.
@@ -322,8 +377,17 @@ function parseLogText(text) {
       balance += jsonBalanceDelta(next);
       if (balance <= 0) {
         const parsed = tryParseJson(joined);
-        if (parsed) pushJsonValue(events, unparsed, parsed, joined);
-        else unparsed.push(joined);
+        if (parsed) {
+          pushJsonValue(events, unparsed, parsed, joined);
+        } else {
+          const salvaged = salvageJsonPrefix(joined);
+          if (salvaged) {
+            pushJsonValue(events, unparsed, salvaged.value, salvaged.raw);
+            if (salvaged.rest.trim()) unparsed.push(salvaged.rest);
+          } else {
+            unparsed.push(joined);
+          }
+        }
         resolved = true;
         break;
       }

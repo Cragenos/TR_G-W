@@ -1,7 +1,9 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS } = require('../app.js');
+const { parseLogText } = require('../parser.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild } = require('../app.js');
+const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: only important keeps warning and critical', () => {
   const evs = ['info', 'warning', 'critical', 'notice'].map((s) => makeEvent({ severity: s }));
@@ -217,6 +219,20 @@ test('groupEvents keeps first-seen order and different headlines apart', () => {
   assertEqual(groups[1].headline, 'Drugie');
 });
 
+test('groupEvents does not collide when a headline or host contains the key separator', () => {
+  const evs = [
+    makeEvent({ host: '', severity: 'info', raw: '1' }),
+    makeEvent({ host: 'B|', severity: 'info', raw: '2' }),
+  ];
+  const headlines = ['A|B', 'A'];
+  const explain = (ev) => ({ headline: headlines[evs.indexOf(ev)] });
+  const groups = groupEvents(evs, explain);
+  assertEqual(groups.length, 2);
+  assertEqual(groups[0].headline, 'A|B');
+  assertEqual(groups[1].headline, 'A');
+  assertEqual(groups[1].host, 'B|');
+});
+
 test('filter: severity, host and source chips', () => {
   const evs = [
     makeEvent({ severity: 'info', host: 'A', source: 'wazuh' }),
@@ -267,6 +283,32 @@ test('detectIncidents finds brute force and success after failures', () => {
   evs.push(makeEvent({ ip: '10.0.0.5', rule: { groups: ['authentication_success'] } }));
   const incidents = detectIncidents(evs);
   assertTrue(incidents.some((i) => /brute force/.test(i.headline)));
+  assertTrue(incidents.some((i) => /udany atak/.test(i.headline)));
+});
+
+test('hidden large log survives typing into the textarea', () => {
+  assertEqual(resolveInputText('BIG-LOG', ''), 'BIG-LOG');
+  assertEqual(resolveInputText('BIG-LOG', 'x'), 'BIG-LOG');
+  assertEqual(resolveInputText(null, 'new log'), 'new log');
+});
+
+test('masking changes do not rebuild the unparsed list and lose its state', () => {
+  const lines = ['line a', 'line b'];
+  const state = { lines, rulesKey: '[]', maskingKey: 'old' };
+  assertEqual(unparsedNeedsRebuild(state, lines, '[]'), false);
+  assertEqual(unparsedNeedsRebuild(state, ['other'], '[]'), true);
+  assertEqual(unparsedNeedsRebuild(state, lines, '[{"match":"x"}]'), true);
+});
+
+test('detectIncidents correlates Wazuh alerts with an empty full_log', () => {
+  const failed = parseLogText(JSON.stringify({
+    rule: { level: 3, description: 'Failed password for root' },
+    agent: { name: 'web-01' },
+    data: { srcip: '1.2.3.4' },
+    full_log: '',
+  })).events[0];
+  const success = makeEvent({ ip: '1.2.3.4', rule: { groups: ['authentication_success'] }, message: 'Accepted password' });
+  const incidents = detectIncidents([failed, success]);
   assertTrue(incidents.some((i) => /udany atak/.test(i.headline)));
 });
 
@@ -508,6 +550,109 @@ test('markdown report contains severity sections, headlines and counts', () => {
   assertTrue(!md.includes('RAW-3') || md.indexOf('RAW-3') > md.indexOf('RAW-1'));
 });
 
+test('search: quoted Windows paths keep backslashes', () => {
+  const ev = makeEvent({ raw: 'C:\\Windows\\System32 failed', message: 'C:\\Windows\\System32 failed' });
+  const query = '"C:\\Windows\\System32"';
+  assertEqual(parseSearchQuery(query).tokens[0].value, 'C:\\Windows\\System32');
+  assertEqual(filterEvents([ev], { query }).length, 1);
+  assertEqual(parseSearchQuery('"say \\"hi\\""').tokens[0].value, 'say "hi"');
+});
+
+test('markdown report uses the selected explanation language', () => {
+  const groups = [{
+    key: 'k1',
+    headline: 'Failed login attempt',
+    severity: 'info',
+    host: null,
+    items: [makeEvent({ raw: 'RAW-EN' })],
+  }];
+  let seenLang = null;
+  const explain = (event, lang) => {
+    seenLang = lang;
+    return {
+      headline: 'x',
+      detail: lang === 'en' ? 'Someone logged in.' : 'Ktoś się zalogował.',
+      confidence: 'certain',
+      severity: 'info',
+      facts: [],
+    };
+  };
+  const md = buildMarkdownReport(groups, explain, { lang: 'en' });
+  assertEqual(seenLang, 'en');
+  assertTrue(md.includes('Someone logged in.'));
+  assertTrue(!md.includes('Ktoś się zalogował.'));
+  assertTrue(md.startsWith('# Log analysis report'));
+  assertTrue(md.includes('Generated:'));
+  assertTrue(md.includes('Events: 1, grouped cards: 1'));
+  assertTrue(md.includes('- Confidence: certain'));
+  assertTrue(!md.includes('Raport z analizy'));
+  assertTrue(!md.includes('Wygenerowano:'));
+  assertTrue(!md.includes('Pewność:'));
+  assertTrue(!md.includes('Zdarzeń:'));
+});
+
+test('markdown report masks headline, host, detail and raw line on request', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  const groups = [{
+    key: 'k1',
+    headline: 'Login anna@example.com',
+    severity: 'critical',
+    host: 'anna@example.com',
+    items: [makeEvent({ raw: 'password=hunter2 from anna@example.com' })],
+  }];
+  const explain = () => ({
+    headline: 'x',
+    detail: 'Kontakt anna@example.com',
+    confidence: 'certain',
+    severity: 'critical',
+    facts: [],
+  });
+  const md = buildMarkdownReport(groups, explain, { maskText: masker.mask, masked: true });
+  assertTrue(!md.includes('hunter2'));
+  assertTrue(!md.includes('anna@example.com'));
+  assertMatch(md, /\[HASŁO-1\]/);
+  assertMatch(md, /\[E-MAIL-1\]/);
+  assertMatch(md, /Dane wrażliwe: zamaskowane/);
+});
+
+test('masking panel summary describes active categories', () => {
+  assertEqual(
+    maskingSummaryText({ ...MASKING_DEFAULTS }),
+    'Maskowanie danych wrażliwych (włączone: hasła, tokeny, e-maile)',
+  );
+  assertEqual(
+    maskingSummaryText({ ...MASKING_DEFAULTS, enabled: false }),
+    'Maskowanie danych wrażliwych (wyłączone)',
+  );
+  assertEqual(
+    maskingSummaryText({
+      ...MASKING_DEFAULTS,
+      ips: true,
+      customPatterns: [{ pattern: 'x', label: 'X' }],
+    }),
+    'Maskowanie danych wrażliwych (włączone: hasła, tokeny, e-maile, adresy IP, 1 wzorzec)',
+  );
+});
+
+test('masked headline count stays outside masking in reports', () => {
+  const masker = createMasker({
+    ...MASKING_DEFAULTS,
+    customPatterns: [{ pattern: '\\d+', label: 'NUM' }],
+  });
+  assertEqual(maskedHeadlineWithCount('Błąd 42', 2, masker.mask), 'Błąd [NUM-1] ×2');
+  assertEqual(maskedHeadlineWithCount('Błąd 42', 1, masker.mask), 'Błąd [NUM-1]');
+  const groups = [{
+    key: 'k1',
+    headline: 'Błąd 42',
+    severity: 'critical',
+    host: null,
+    items: [makeEvent({ raw: 'RAW-1' }), makeEvent({ raw: 'RAW-2' })],
+  }];
+  const explain = () => ({ headline: 'x', detail: 'Szczegóły.', confidence: 'certain', severity: 'critical', facts: [] });
+  const md = buildMarkdownReport(groups, explain, { maskText: masker.mask, masked: true });
+  assertMatch(md, /### Błąd \[NUM-1\] ×2/);
+});
+
 test('isInsecureApiUrl warns only for plain http to non-local hosts', () => {
   assertEqual(isInsecureApiUrl('http://localhost:9000'), false);
   assertEqual(isInsecureApiUrl('http://127.0.0.1:9200'), false);
@@ -579,6 +724,35 @@ test('fetchWithTimeout aborts a hanging API request with a readable error', asyn
   }
   assertTrue(err !== null);
   assertMatch(err.message, /nie odpowiedział w ciągu/);
+});
+
+test('fetchApiLogs times out while reading a stalled response body', async () => {
+  const stalled = async (url, options) => ({
+    ok: true,
+    status: 200,
+    json: () => new Promise((resolve, reject) => {
+      const fail = () => reject(new Error('aborted'));
+      if (options.signal.aborted) fail();
+      else options.signal.addEventListener('abort', fail, { once: true });
+    }),
+  });
+  const started = Date.now();
+  let err = null;
+  try {
+    await fetchApiLogs({
+      kind: 'graylog',
+      base: 'http://x',
+      limit: 10,
+      timeoutMs: 20,
+      range: { kind: 'relative', rangeSeconds: 900, fromMs: 1, toMs: 2 },
+      fetchImpl: stalled,
+    });
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /nie odpowiedział w ciągu/);
+  assertTrue(Date.now() - started < 500);
 });
 
 test('fetchApiLogs paginates graylog results until the limit is reached', async () => {

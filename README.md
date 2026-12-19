@@ -31,6 +31,9 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
    wyrażenia regularne - opis niżej), "tylko ważne" i chipy.
 5. Motyw jasny/ciemny przełączasz przyciskiem w nagłówku - wybór jest
    zapamiętywany.
+6. Panel **Maskowanie danych wrażliwych** (pod polem logów) pozwala ukryć
+   hasła, tokeny, e-maile (domyślnie) oraz adresy IP i własne wzorce. Wyniki,
+   eksport i zapytania do AI pokazują wtedy placeholdery, np. `[HASŁO-1]`.
 
 ## Wyszukiwanie i filtrowanie
 
@@ -54,7 +57,8 @@ pokazuje czytelny komunikat pod wyszukiwarką, a taki warunek jest wtedy pomijan
 Czasy w kartach, podpowiedziach słupków i na osi "Zdarzenia w czasie" są
 pokazywane w **czasie lokalnym** komputera (np. wpis Wazucha z `+0000` jest
 przeliczany na Twoją strefę czasową). Surowa treść logu w szczegółach zostaje
-bez zmian.
+bez zmian (chyba że włączone jest maskowanie danych wrażliwych - wtedy wrażliwe
+fragmenty są zastępowane placeholderami).
 
 ## Obsługiwane formaty logów
 
@@ -76,8 +80,9 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 - Logi większe niż ok. **1 MB** (1 mln znaków) nie są wyświetlane w polu
   tekstowym - w polu pojawia się krótka informacja z rozmiarem i liczbą linii,
   a treść jest trzymana w pamięci. Dzięki temu przeglądarka nie traci sekund
-  na przemalowywanie pola przy każdym filtrze. Wpisanie własnego tekstu w pole
-  albo "Wyczyść" wraca do zwykłego trybu.
+  na przemalowywanie pola przy każdym filtrze. Pole jest wtedy tylko do odczytu,
+  żeby nie zgubić wczytanej treści jednym naciśnięciem klawisza - kliknij
+  "Wyczyść", żeby wrócić do zwykłego trybu i wczytać inny log.
 - Parsowanie 100 tys. linii trwa zwykle 0,05-0,4 s (zależy od formatu i
   długości linii), a grupowanie i pierwsze karty pojawiają się od razu.
 - Wyniki pokazują się partiami: najpierw 100 grup (przycisk "Pokaż więcej"),
@@ -90,23 +95,60 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 - Przy setkach tysięcy linii najlepiej podzielić log na części albo użyć
   importu z API z limitem linii (maks. 10000).
 
+## Maskowanie danych wrażliwych
+
+- Panel **Maskowanie danych wrażliwych** jest domyślnie włączony dla **haseł,
+  tokenów i e-maili**. Maskowanie **adresów IP** jest opcjonalne (domyślnie
+  wyłączone), podobnie jak własne wzorce.
+- Zamiast wrażliwej wartości pokazywany jest **numerowany placeholder**:
+  `[HASŁO-1]`, `[TOKEN-1]`, `[E-MAIL-1]`, `[IP-1]` (po angielsku
+  `[PASSWORD-1]`, `[EMAIL-1]` itd.) albo `[WŁASNE-1]` dla własnego wzorca bez
+  etykiety (z etykietą `KARTA` byłoby to `[KARTA-1]`). Ten sam sekret w obrębie
+  jednego logu dostaje ten sam numer, więc widać powtórzenia; numeracja jest
+  stała w obrębie logu.
+- Maskowanie działa wszędzie tam, gdzie widać treść logu: w kartach zdarzeń,
+  incydentach, nierozpoznanych liniach, statystykach i chipach hostów,
+  eksporcie Markdown, wydruku/PDF oraz w odpowiedziach AI. **Wyszukiwarka,
+  filtry, sortowanie i analiza nadal pracują na oryginalnym logu** - możesz
+  szukać po ukrytym IP lub e-mailu.
+- **Własne wzorce** to wyrażenia regularne (regex) z krótką etykietą, np.
+  wzorzec `\b\d{16}\b` z etykietą `KARTA` zamieni numer karty na `[KARTA-1]`.
+  Błędny regex jest odrzucany z komunikatem, a na liście może być maksymalnie
+  20 wzorców.
+- Ustawienia maskowania zapisują się w tej przeglądarce (`localStorage`,
+  klucz `maskingSettings`); treść logów i odpowiedzi AI nigdy nie są
+  zapisywane.
+- **Ważne:** maskowanie jest filtrem **best-effort** - rozpoznaje typowe
+  wzorce (np. `password=...`, nagłówki `Authorization`, e-maile), ale nie
+  gwarantuje, że usunie każdy sekret z dowolnego tekstu. Przed udostępnieniem
+  raportu sprawdź, czy nic wrażliwego nie zostało.
+- Uwaga na własne reguły wyjaśnień: reguła zapisuje **oryginalny fragment
+  linii** (lokalnie, w `localStorage`) i trafia w tej postaci do pliku eksportu
+  reguł. Nie twórz reguł z linii zawierających sekrety - panel reguł pokazuje
+  o tym przypomnienie, gdy maskowanie jest włączone.
+
 ## AI (opcjonalnie)
 
 - Domyślnie **wyłączone**. Włączasz je w sekcji "Ustawienia AI (opcjonalne)".
 - Działa z lokalną Ollamą, dowolnym serwerem zgodnym z OpenAI oraz z
   Google Gemini (wybór dostawcy w ustawieniach; dla Gemini podaj klucz API).
 - Do modelu trafia **tylko pojedyncza linia logu**, którą klikniesz - nigdy
-  cały wklejony plik.
+  cały wklejony plik. Przy włączonym maskowaniu do modelu trafiają placeholdery
+  zamiast haseł, tokenów, e-maili (i IP, jeśli włączone); odpowiedź AI też jest
+  wyświetlana po zamaskowaniu. Gdy maskowanie jest wyłączone, nie wysyłaj
+  logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.
 - Zapytanie ma limit 60 s i można je w trakcie przerwać przyciskiem "Anuluj".
   Odpowiedzi AI są pamiętane do zmiany wczytanych logów (przetrwają zmianę
-  filtra, sortowania i języka).
+  filtra, sortowania i języka). Zmiana ustawień maskowania czyści zapamiętane
+  odpowiedzi AI i podsumowanie.
 - Wybrany język wyjaśnień (PL/EN) decyduje też o języku odpowiedzi modelu.
 - Klucz API trzymany jest wyłącznie w pamięci karty przeglądarki - nic nie
   jest zapisywane na dysku i po odświeżeniu strony wszystko znika.
-- W przeglądarce zapisywany jest tylko wybrany motyw (jasny/ciemny) oraz Twoje
-  własne reguły wyjaśnień - ani logi, ani klucz API nie są nigdzie zapisywane.
-- Jeśli nie ufasz endpointowi, nie wysyłaj do niego logów z danymi
-  wrażliwymi (adresy IP, nazwy użytkowników, hasła w treści).
+- W przeglądarce zapisywany jest tylko wybrany motyw (jasny/ciemny), Twoje
+  własne reguły wyjaśnień oraz ustawienia maskowania - ani logi, ani klucz API
+  nie są nigdzie zapisywane.
+- Jeśli wyłączysz maskowanie i nie ufasz endpointowi, nie wysyłaj do niego
+  logów z danymi wrażliwymi (adresy IP, nazwy użytkowników, hasła w treści).
 
 ## Import z Graylog / Wazuh API
 
@@ -157,6 +199,7 @@ katalogu `samples/`.
 index.html      # cały interfejs
 styles.css      # wygląd
 rules.js        # słownik wyjaśnień (reguły Wazuh, Windows, frazy)
+mask.js         # maskowanie danych wrażliwych (sekrety, tokeny, e-maile, IP, wzorce)
 parser.js       # rozpoznawanie formatów -> wspólny model zdarzenia
 explain.js      # silnik wyjaśnień po polsku
 ai.js           # opcjonalny klient AI (OpenAI-compatible)

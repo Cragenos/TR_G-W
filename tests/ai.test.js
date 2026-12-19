@@ -2,6 +2,7 @@ const { test, assertEqual, assertTrue, assertMatch } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
 const { explainEvent } = require('../explain.js');
 const { explainWithAI, buildAIMessages, summarizeWithAI, buildSummaryMessages, buildProviderRequest } = require('../ai.js');
+const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('ai: posts single log line to OpenAI-compatible endpoint', async () => {
   let captured = null;
@@ -90,6 +91,28 @@ test('ai: gemini provider builds the right request', async () => {
   assertTrue(captured.body.systemInstruction.parts[0].text.length > 0);
 });
 
+test('ai: gemini text is read from all parts, not only the first', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ candidates: [{ content: { parts: [{ thought: true }, { text: 'REAL' }, { text: ' ANSWER' }] } }] }),
+  });
+  const ev = makeEvent({ raw: 'LINE-G2' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { provider: 'gemini', endpoint: 'http://x/v1beta', model: 'gemini-2.0-flash' }, fakeFetch);
+  assertEqual(answer, 'REAL\n ANSWER');
+});
+
+test('ai: structured content blocks become readable text instead of a TypeError', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content: [{ type: 'text', text: 'block one' }, { type: 'text', text: 'block two' }] } }] }),
+  });
+  const ev = makeEvent({ raw: 'LINE-BLOCK' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
+  assertEqual(answer, 'block one\nblock two');
+});
+
 function abortableFetch(url, options) {
   return new Promise((resolve, reject) => {
     const fail = () => {
@@ -119,6 +142,52 @@ test('ai: user abort is reported as cancelled', async () => {
   let err = null;
   try {
     await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', signal: controller.signal }, abortableFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /Anulowano/);
+});
+
+function hangingBodyFetch(url, options) {
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => new Promise((resolve, reject) => {
+      const fail = () => {
+        const err = new Error('The operation was aborted');
+        err.name = 'AbortError';
+        reject(err);
+      };
+      if (options.signal.aborted) fail();
+      else options.signal.addEventListener('abort', fail, { once: true });
+    }),
+  });
+}
+
+test('ai: timeout also covers a stalled response body', async () => {
+  const started = Date.now();
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), {
+      endpoint: 'http://x/v1', model: 'm', timeoutMs: 20,
+    }, hangingBodyFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /na czas/);
+  assertTrue(Date.now() - started < 500);
+});
+
+test('ai: user abort also covers a stalled response body', async () => {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 10);
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), {
+      endpoint: 'http://x/v1', model: 'm', signal: controller.signal,
+    }, hangingBodyFetch);
   } catch (e) {
     err = e;
   }
@@ -160,4 +229,51 @@ test('ai: english language switches the prompt and summary language', async () =
   const summary = buildSummaryMessages([{ headline: 'H1', host: 'A', items: [ev] }], 'en');
   assertMatch(summary[0].content, /Answer in English/);
   assertMatch(summary[1].content, /Grouped events/);
+});
+
+test('ai: maskText hides secrets and emails in a single-event prompt', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  const ev = makeEvent({ raw: 'password=hunter2 from anna@example.com' });
+  const explanation = {
+    headline: 'Kontakt anna@example.com',
+    detail: '',
+    confidence: 'certain',
+    severity: 'info',
+    facts: [{ label: 'E-mail', value: 'anna@example.com' }],
+  };
+  const text = buildAIMessages(ev, explanation, 'pl', masker.mask).map((m) => m.content).join('\n');
+  assertTrue(!text.includes('hunter2'));
+  assertTrue(!text.includes('anna@example.com'));
+  assertMatch(text, /\[HASŁO-1\]/);
+  assertMatch(text, /\[E-MAIL-1\]/);
+});
+
+test('ai: summary masks the raw line before truncating it', () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  const raw = `password=hunter2 ${'x'.repeat(278)}anna@example.com`;
+  const groups = [{ headline: 'Login anna@example.com', host: '10.0.0.5', items: [makeEvent({ raw })] }];
+  const text = buildSummaryMessages(groups, 'pl', masker.mask).map((m) => m.content).join('\n');
+  assertTrue(!text.includes('hunter2'));
+  assertTrue(!text.includes('anna@'));
+  assertMatch(text, /\[HASŁO-1\]/);
+});
+
+test('ai: explainWithAI and summarizeWithAI pass config.maskText', async () => {
+  const masker = createMasker(MASKING_DEFAULTS);
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+  };
+  const ev = makeEvent({ raw: 'password=hunter2' });
+  await explainWithAI(ev, { headline: 'x', detail: '', confidence: 'certain', severity: 'info', facts: [] }, {
+    endpoint: 'http://x/v1', model: 'm', maskText: masker.mask,
+  }, fakeFetch);
+  assertTrue(!JSON.stringify(captured).includes('hunter2'));
+  assertMatch(JSON.stringify(captured), /\[HASŁO-1\]/);
+
+  await summarizeWithAI([{ headline: 'H', host: 'A', items: [makeEvent({ raw: 'password=hunter2' })] }], {
+    endpoint: 'http://x/v1', model: 'm', maskText: masker.mask,
+  }, fakeFetch);
+  assertTrue(!JSON.stringify(captured).includes('hunter2'));
 });

@@ -12,6 +12,18 @@ const severityLabelsEn = (typeof module !== 'undefined' && module.exports)
   ? require('./rules.js').SEVERITY_LABELS_EN
   : SEVERITY_LABELS_EN;
 
+const maskApi = (typeof module !== 'undefined' && module.exports)
+  ? require('./mask.js')
+  : {
+      MASKING_DEFAULTS,
+      MASKING_SETTINGS_KEY,
+      MAX_CUSTOM_PATTERNS,
+      sanitizeMaskingSettings,
+      maskingSettingsKey,
+      isValidMaskingPattern,
+      createMasker,
+    };
+
 const CUSTOM_RULES_KEY = 'customRules';
 const RULES_EXPORT_FORMAT = 'log-translator-rules';
 const RULES_EXPORT_VERSION = 1;
@@ -73,6 +85,29 @@ function largeInputNote(text) {
   const lines = countLines(text);
   const formattedLines = String(lines).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `Duży log (${formatBytes(String(text ?? '').length)}, ${formattedLines} ${pluralPL(lines, 'linia', 'linie', 'linii')}) - treść ukryta w polu tekstowym, żeby przeglądarka nie zwalniała. Kliknij „Wyczyść”, żeby wczytać inny log.`;
+}
+
+/**
+ * A hidden large log is the authoritative input until it is explicitly cleared.
+ * Typing into the (empty) textarea must not silently discard it.
+ * @param {string|null} hiddenText
+ * @param {string} typedValue
+ * @returns {string}
+ */
+function resolveInputText(hiddenText, typedValue) {
+  return hiddenText !== null && hiddenText !== undefined ? hiddenText : typedValue;
+}
+
+/**
+ * Masking changes only change how lines are displayed, so the expanded list and
+ * any typed explanations should survive them.
+ * @param {{lines: unknown, rulesKey?: string}} state
+ * @param {unknown} lines
+ * @param {string} rulesKey
+ * @returns {boolean}
+ */
+function unparsedNeedsRebuild(state, lines, rulesKey) {
+  return state.lines !== lines || state.rulesKey !== rulesKey;
 }
 
 function loadCustomRules() {
@@ -255,7 +290,7 @@ function groupEvents(events, explain) {
   const groups = new Map();
   for (const ev of events) {
     const headline = explain(ev).headline;
-    const key = `${headline}|${ev.host ?? ''}|${ev.severity}`;
+    const key = JSON.stringify([headline, ev.host ?? null, ev.severity]);
     if (!groups.has(key)) {
       groups.set(key, { key, headline, severity: ev.severity, host: ev.host, items: [] });
     }
@@ -323,7 +358,9 @@ function parseSearchQuery(input) {
       let buf = '';
       let closed = false;
       while (i < text.length) {
-        if (text[i] === '\\' && i + 1 < text.length) {
+        // Only \" and \\ are escapes; a lone backslash (e.g. in C:\Windows)
+        // is literal and must survive the query parser.
+        if (text[i] === '\\' && i + 1 < text.length && (text[i + 1] === '"' || text[i + 1] === '\\')) {
           buf += text[i + 1];
           i += 2;
           continue;
@@ -541,34 +578,72 @@ function detectIncidents(events) {
 }
 
 /**
+ * Mask the headline only; the "×N" item count is appended afterwards so numeric custom
+ * patterns cannot swallow it or consume numbering.
+ * @param {string} headline
+ * @param {number} count
+ * @param {(text: string) => string} [maskText]
+ * @returns {string}
+ */
+function maskedHeadlineWithCount(headline, count, maskText) {
+  const mask = typeof maskText === 'function' ? maskText : (text) => text;
+  return `${mask(String(headline ?? ''))}${count > 1 ? ` ×${count}` : ''}`;
+}
+
+/**
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
  * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
+ * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
  * @returns {string}
  */
-function buildMarkdownReport(groups, explain) {
+function buildMarkdownReport(groups, explain, options = {}) {
+  const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
+  const mask = (value) => maskText(String(value ?? ''));
+  const en = options.lang === 'en';
+  const labels = en
+    ? {
+      title: 'Log analysis report',
+      generated: 'Generated',
+      masked: 'Sensitive data: masked (placeholders, e.g. [IP-1]).',
+      counts: (events, cards) => `Events: ${events}, grouped cards: ${cards}`,
+      confidence: CONFIDENCE_LABELS_EN,
+      confidenceLabel: 'Confidence',
+      severity: severityLabelsEn,
+    }
+    : {
+      title: 'Raport z analizy logów',
+      generated: 'Wygenerowano',
+      masked: 'Dane wrażliwe: zamaskowane (placeholdery, np. [IP-1]).',
+      counts: (events, cards) => `Zdarzeń: ${events}, pogrupowanych kart: ${cards}`,
+      confidence: CONFIDENCE_LABELS,
+      confidenceLabel: 'Pewność',
+      severity: severityLabels,
+    };
   const lines = [];
-  lines.push('# Raport z analizy logów');
+  lines.push(`# ${labels.title}`);
   lines.push('');
-  lines.push(`Wygenerowano: ${new Date().toLocaleString('pl-PL')}`);
+  lines.push(`${labels.generated}: ${new Date().toLocaleString(en ? 'en-GB' : 'pl-PL')}`);
+  if (options.masked === true) lines.push(labels.masked);
   const totalEvents = groups.reduce((sum, g) => sum + g.items.length, 0);
-  lines.push(`Zdarzeń: ${totalEvents}, pogrupowanych kart: ${groups.length}`);
+  lines.push(labels.counts(totalEvents, groups.length));
   lines.push('');
   for (const sev of SEVERITY_ORDER) {
     const inSeverity = groups.filter((g) => g.severity === sev);
     if (!inSeverity.length) continue;
-    lines.push(`## ${severityLabels[sev]} (${inSeverity.length})`);
+    lines.push(`## ${labels.severity[sev]} (${inSeverity.length})`);
     lines.push('');
     for (const group of inSeverity) {
-      const explanation = explain(group.items[0]);
-      lines.push(`### ${group.headline}${group.items.length > 1 ? ` ×${group.items.length}` : ''}`);
-      lines.push(`- Host: ${group.host ?? '-'}`);
-      lines.push(`- Pewność: ${CONFIDENCE_LABELS[explanation.confidence] ?? explanation.confidence}`);
+      const explanation = explain(group.items[0], options.lang);
+      lines.push(`### ${maskedHeadlineWithCount(group.headline, group.items.length, maskText)}`);
+      const host = group.host === null || group.host === undefined ? '-' : mask(group.host);
+      lines.push(`- Host: ${host}`);
+      lines.push(`- ${labels.confidenceLabel}: ${labels.confidence[explanation.confidence] ?? explanation.confidence}`);
       lines.push('');
-      lines.push(explanation.detail);
+      lines.push(mask(explanation.detail));
       lines.push('');
       lines.push('```');
-      lines.push(String(group.items[0].raw).split('\n')[0].slice(0, 500));
+      lines.push(mask(group.items[0].raw).split('\n')[0].slice(0, 500));
       lines.push('```');
       lines.push('');
     }
@@ -840,19 +915,39 @@ function buildApiRequest(kind, base, range, offset, pageSize) {
  * @param {number} [timeoutMs]
  * @returns {Promise<Response>}
  */
-async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
+async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
   const controller = new AbortController();
+  const timeoutMessage = `serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`;
   const timer = timeoutMs > 0
     ? setTimeout(() => controller.abort(), timeoutMs)
     : null;
+  const aborted = new Promise((resolve, reject) => {
+    if (controller.signal.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
   try {
-    return await fetchImpl(url, Object.assign({}, options, { signal: controller.signal }));
+    const response = await Promise.race([
+      fetchImpl(url, Object.assign({}, options, { signal: controller.signal })),
+      aborted,
+    ]);
+    // The deadline must also cover reading the body: a server can send headers
+    // quickly and then stall forever.
+    const data = response.ok ? await Promise.race([response.json(), aborted]) : null;
+    return { response, data };
   } catch (err) {
-    if (controller.signal.aborted) throw new Error(`serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`);
+    if (controller.signal.aborted) throw new Error(timeoutMessage);
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
+  const { response } = await fetchJsonWithTimeout(url, options, fetchImpl, timeoutMs);
+  return response;
 }
 
 /**
@@ -887,12 +982,13 @@ async function fetchApiLogs({
     const options = Object.assign({}, request.options, {
       headers: Object.assign({}, auth, request.options.headers || {}),
     });
-    const response = await fetchWithTimeout(request.url, options, fetchImpl, timeoutMs);
-    if (!response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${response.status}`);
     let data;
     try {
-      data = await response.json();
+      const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs);
+      if (!result.response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${result.response.status}`);
+      data = result.data;
     } catch (e) {
+      if (/serwer nie odpowiedział w ciągu|serwer odpowiedział błędem HTTP/.test(e.message)) throw e;
       throw new Error('serwer zwrócił odpowiedź, której nie umiem odczytać (to nie JSON)');
     }
     pages++;
@@ -1017,6 +1113,8 @@ let renderedCount = 0;
 let visibleGroups = [];
 let lastTranslatedText = null;
 const aiAnswers = new Map();
+const activeAIControllers = new Set();
+let aiAnswersGeneration = 0;
 let summaryRequestId = 0;
 let editingRuleIndex = -1;
 
@@ -1027,10 +1125,13 @@ let searchDebounceTimer = null;
 let viewCache = null;
 let analysisCache = null;
 let lastRenderedAnalysis = null;
-let lastStatsLang = null;
-let unparsedState = { lines: null, rules: null, rendered: 0 };
+let lastStatsKey = null;
+let lastRenderedMaskingKey = null;
+let unparsedState = { lines: null, rules: null, rulesKey: null, maskingKey: null, rendered: 0 };
 let rulesPanelKey = null;
 let chipsKey = null;
+let maskingSettings = null;
+let masker = null;
 let hiddenLargeText = null;
 let defaultInputPlaceholder = '';
 const headlineCache = new WeakMap();
@@ -1053,10 +1154,12 @@ function showInputText(text) {
     hiddenLargeText = text;
     textarea.value = '';
     textarea.placeholder = largeInputNote(text);
+    textarea.readOnly = true;
   } else {
     hiddenLargeText = null;
     textarea.placeholder = defaultInputPlaceholder;
     textarea.value = text;
+    textarea.readOnly = false;
   }
 }
 
@@ -1065,6 +1168,7 @@ function resetInputField() {
   hiddenLargeText = null;
   textarea.value = '';
   textarea.placeholder = defaultInputPlaceholder;
+  textarea.readOnly = false;
 }
 
 function renderGroupCard(group) {
@@ -1072,22 +1176,24 @@ function renderGroupCard(group) {
   const explanation = explainEvent(first, uiLang);
   const labels = uiLang === 'en' ? severityLabelsEn : severityLabels;
   const confidenceLabels = uiLang === 'en' ? CONFIDENCE_LABELS_EN : CONFIDENCE_LABELS;
+  const masker = currentMasker();
+  const mask = (value) => masker.mask(String(value ?? ''));
   const card = createElement('article', `event-card severity--${group.severity}`);
 
   const top = createElement('div', 'event-card__top');
   top.append(createElement('span', `severity-badge severity-badge--${group.severity}`, labels[group.severity]));
-  top.append(createElement('h3', 'event-headline', group.headline));
+  top.append(createElement('h3', 'event-headline', mask(group.headline)));
   if (group.items.length > 1) top.append(createElement('span', 'group-count', `×${group.items.length}`));
   top.append(createElement('span', `confidence confidence--${explanation.confidence}`, confidenceLabels[explanation.confidence]));
   card.append(top);
 
-  card.append(createElement('p', 'event-detail', explanation.detail));
+  card.append(createElement('p', 'event-detail', mask(explanation.detail)));
 
   if (explanation.facts.length) {
     const facts = createElement('div', 'event-facts');
     for (const fact of explanation.facts) {
       const span = createElement('span', 'fact');
-      span.append(createElement('b', null, `${fact.label}: `), document.createTextNode(fact.value));
+      span.append(createElement('b', null, `${fact.label}: `), document.createTextNode(mask(fact.value)));
       facts.append(span);
     }
     card.append(facts);
@@ -1096,7 +1202,7 @@ function renderGroupCard(group) {
   const details = createElement('details', 'event-raw');
   details.append(createElement('summary', null, group.items.length > 1 ? `Pokaż ${group.items.length} szczegółów` : 'Pokaż szczegóły'));
   const shown = group.items.slice(0, 50);
-  for (const item of shown) details.append(createElement('pre', null, item.raw));
+  for (const item of shown) details.append(createElement('pre', null, mask(item.raw)));
   if (group.items.length > shown.length) {
     details.append(createElement('p', 'group-more', `… i ${group.items.length - shown.length} więcej`));
   }
@@ -1104,7 +1210,7 @@ function renderGroupCard(group) {
   if (extraKeys.length) {
     const list = createElement('ul', 'event-extra');
     for (const key of extraKeys) {
-      list.append(createElement('li', null, `${key}: ${first.extra[key]}`));
+      list.append(createElement('li', null, `${key}: ${mask(first.extra[key])}`));
     }
     details.append(list);
   }
@@ -1115,7 +1221,7 @@ function renderGroupCard(group) {
     const answerKey = aiAnswerKey(first);
     const stored = aiAnswers.get(answerKey);
     if (stored) {
-      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${stored}`));
+      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${masker.mask(stored)}`));
     } else {
       card.append(createAIButton(first, explanation, card, answerKey));
     }
@@ -1125,11 +1231,14 @@ function renderGroupCard(group) {
 }
 
 function aiAnswerKey(event) {
-  return `${uiLang}\n${event.raw}`;
+  return `${uiLang}\n${currentMasker().key}\n${event.raw}`;
 }
 
 function invalidateAIResults() {
+  aiAnswersGeneration++;
   aiAnswers.clear();
+  for (const controller of activeAIControllers) controller.abort();
+  activeAIControllers.clear();
   resetAISummary();
 }
 
@@ -1160,6 +1269,7 @@ function aiConfigFromForm() {
     model: document.getElementById('ai-model').value.trim(),
     apiKey: document.getElementById('ai-key').value || undefined,
     lang: uiLang,
+    maskText: currentMasker().mask,
   };
 }
 
@@ -1172,6 +1282,8 @@ function createAIButton(event, explanation, card, answerKey) {
       return;
     }
     controller = new AbortController();
+    activeAIControllers.add(controller);
+    const generation = aiAnswersGeneration;
     button.textContent = 'Anuluj';
     button.classList.add('ai-button--cancel');
     try {
@@ -1179,18 +1291,21 @@ function createAIButton(event, explanation, card, answerKey) {
         ...aiConfigFromForm(),
         signal: controller.signal,
       });
+      if (generation !== aiAnswersGeneration) return;
       aiAnswers.set(answerKey, answer);
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
-      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${answer}`));
+      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${currentMasker().mask(answer)}`));
       button.remove();
     } catch (err) {
+      if (generation !== aiAnswersGeneration) return;
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
       card.append(createElement('p', 'ai-error', `AI nie odpowiedziało: ${err.message}`));
       button.textContent = 'Wyjaśnij przez AI';
       button.classList.remove('ai-button--cancel');
     } finally {
+      activeAIControllers.delete(controller);
       controller = null;
     }
   });
@@ -1224,7 +1339,8 @@ function renderResults(groups) {
 
 function exportMarkdown() {
   if (!visibleGroups.length) return;
-  const md = buildMarkdownReport(visibleGroups, explainEvent);
+  const masker = currentMasker();
+  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled, lang: uiLang });
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -1239,12 +1355,13 @@ function exportMarkdown() {
 function fillPrintReport() {
   const container = document.getElementById('print-report');
   container.innerHTML = '';
+  const masker = currentMasker();
   for (const group of visibleGroups) {
     const explanation = explainEvent(group.items[0], uiLang);
-    container.append(createElement('h3', null, group.headline + (group.items.length > 1 ? ` ×${group.items.length}` : '')));
-    container.append(createElement('p', null, explanation.detail));
+    container.append(createElement('h3', null, maskedHeadlineWithCount(group.headline, group.items.length, masker.mask)));
+    container.append(createElement('p', null, masker.mask(explanation.detail)));
     if (explanation.facts.length) {
-      container.append(createElement('p', 'print-facts', explanation.facts.map((f) => `${f.label}: ${f.value}`).join(' · ')));
+      container.append(createElement('p', 'print-facts', explanation.facts.map((f) => `${f.label}: ${masker.mask(f.value)}`).join(' · ')));
     }
   }
 }
@@ -1345,7 +1462,8 @@ function toggleIn(list, value) {
 function renderChips(analysis) {
   const container = document.getElementById('chips');
   if (!container) return;
-  const key = `${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
+  const masker = currentMasker();
+  const key = `${masker.key}\u0001${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
   if (chipsKey === key && container.children.length) {
     // Same set of chips - only refresh the active highlight instead of rebuilding the DOM.
     const children = container.children;
@@ -1373,7 +1491,7 @@ function renderChips(analysis) {
     addChip(severityLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
   }
   for (const host of analysis.chipHosts) {
-    addChip(host, filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
+    addChip(masker.mask(host), filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
   }
   for (const src of analysis.chipSources) {
     addChip(src, filterState.sources.includes(src), () => toggleIn(filterState.sources, src));
@@ -1397,11 +1515,12 @@ function appendUnparsedBatch(lines, rules) {
   const list = document.getElementById('unparsed-list');
   const oldMore = document.getElementById('unparsed-more-btn');
   if (oldMore) oldMore.remove();
+  const masker = currentMasker();
   const end = Math.min(lines.length, unparsedState.rendered + UNPARSED_BATCH);
   for (let idx = unparsedState.rendered; idx < end; idx++) {
     const line = lines[idx];
     const item = createElement('li', 'unparsed-item');
-    item.append(createElement('pre', 'unparsed-raw', line));
+    item.append(createElement('pre', 'unparsed-raw', masker.mask(line)));
     const form = createElement('div', 'unparsed-form');
     const input = document.createElement('input');
     input.type = 'text';
@@ -1433,15 +1552,25 @@ function renderUnparsedSection(lines, rules) {
   const section = document.getElementById('unparsed-section');
   const list = document.getElementById('unparsed-list');
   section.hidden = lines.length === 0;
-  if (unparsedState.lines !== lines || unparsedState.rules !== rules) {
+  const maskingKey = currentMasker().key;
+  const rulesKey = JSON.stringify(rules);
+  if (unparsedNeedsRebuild(unparsedState, lines, rulesKey)) {
     const oldMore = document.getElementById('unparsed-more-btn');
     if (oldMore) oldMore.remove();
     list.innerHTML = '';
-    unparsedState = { lines, rules, rendered: 0 };
+    unparsedState = { lines, rules, rulesKey, maskingKey, rendered: 0 };
     if (lines.length) {
       document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
       appendUnparsedBatch(lines, rules);
     }
+  } else if (unparsedState.maskingKey !== maskingKey) {
+    // Only the display changed: update the visible raw lines in place so the
+    // expanded batch and any typed explanations are kept.
+    const mask = currentMasker().mask;
+    list.querySelectorAll('.unparsed-raw').forEach((pre, index) => {
+      if (lines[index] !== undefined) pre.textContent = mask(lines[index]);
+    });
+    unparsedState.maskingKey = maskingKey;
   }
 }
 
@@ -1628,13 +1757,14 @@ function renderStats(analysis) {
   }
 
   const maxHost = hosts.length ? hosts[0].count : 1;
+  const masker = currentMasker();
   for (const { host, count } of hosts) {
     const row = createElement('div', 'host-row');
     const barWrap = createElement('div', 'host-bar-wrap');
     const bar = createElement('div', 'host-bar');
     bar.style.width = `${Math.round((count / maxHost) * 100)}%`;
     barWrap.append(bar);
-    row.append(createElement('span', 'host-name', host), barWrap, createElement('span', 'host-count', String(count)));
+    row.append(createElement('span', 'host-name', masker.mask(host)), barWrap, createElement('span', 'host-count', String(count)));
     hostChart.append(row);
   }
 }
@@ -1648,10 +1778,11 @@ function renderIncidents(incidents) {
     return;
   }
   section.hidden = false;
+  const masker = currentMasker();
   for (const inc of incidents) {
     const item = createElement('div', `incident incident--${inc.severity}`);
-    item.append(createElement('b', null, inc.headline));
-    item.append(document.createTextNode(` ${inc.detail}`));
+    item.append(createElement('b', null, masker.mask(inc.headline)));
+    item.append(document.createTextNode(` ${masker.mask(inc.detail)}`));
     section.append(item);
   }
 }
@@ -1685,6 +1816,7 @@ function refresh() {
   }
   const view = currentView();
   const analysis = getAnalysis(view);
+  const maskKey = currentMasker().key;
   const onlyImportantEl = document.getElementById('only-important');
   const queryEl = document.getElementById('query');
   const aiEnabledEl = document.getElementById('ai-enabled');
@@ -1703,15 +1835,16 @@ function refresh() {
   const sorted = sortEvents(filtered, filterState.sort);
   renderResults(groupEvents(sorted, (ev) => ({ headline: headlineFor(ev) })));
   // Whole-file analysis only changes when the loaded log or rules change - skip DOM work on filter edits.
-  if (analysis !== lastRenderedAnalysis) {
+  if (analysis !== lastRenderedAnalysis || maskKey !== lastRenderedMaskingKey) {
     renderIncidents(analysis.incidents);
     renderUnparsedSection(view.remainingUnparsed, view.rules);
     lastRenderedAnalysis = analysis;
-    lastStatsLang = null;
+    lastRenderedMaskingKey = maskKey;
+    lastStatsKey = null;
   }
-  if (uiLang !== lastStatsLang) {
+  if (maskKey !== lastStatsKey) {
     renderStats(analysis);
-    lastStatsLang = uiLang;
+    lastStatsKey = maskKey;
   }
   // The rules panel depends only on saved rules and the inline editor state - keep typed edits
   // in the editor intact when the search box triggers a refresh.
@@ -1726,10 +1859,8 @@ function refresh() {
 
 function translateInput() {
   const textarea = document.getElementById('log-input');
-  let text = textarea.value;
-  if (hiddenLargeText !== null && text === '') {
-    text = hiddenLargeText;
-  } else if (text.length > LARGE_TEXT_CHARS) {
+  let text = resolveInputText(hiddenLargeText, textarea.value);
+  if (hiddenLargeText === null && text.length > LARGE_TEXT_CHARS) {
     // A huge pasted log is moved out of the textarea so later renders do not relayout it.
     showInputText(text);
     text = hiddenLargeText;
@@ -1740,6 +1871,7 @@ function translateInput() {
   if (text !== lastTranslatedText) {
     lastTranslatedText = text;
     invalidateAIResults();
+    resetMasker();
   }
   refresh();
 }
@@ -1800,7 +1932,9 @@ function initAISummary() {
   const button = document.getElementById('ai-summary-btn');
   button.addEventListener('click', async () => {
     if (!visibleGroups.length) return;
-    const confirmed = window.confirm('To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. Kontynuować?');
+    const masker = currentMasker();
+    const maskingNote = masker.enabled ? 'Dane wrażliwe są maskowane przed wysłaniem.' : 'Dane nie są maskowane.';
+    const confirmed = window.confirm(`To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. ${maskingNote} Kontynuować?`);
     if (!confirmed) return;
     const result = document.getElementById('ai-summary-result');
     const requestId = ++summaryRequestId;
@@ -1809,7 +1943,7 @@ function initAISummary() {
     result.classList.remove('ai-error');
     try {
       const answer = await summarizeWithAI(visibleGroups, aiConfigFromForm());
-      if (requestId === summaryRequestId) result.textContent = answer;
+      if (requestId === summaryRequestId) result.textContent = currentMasker().mask(answer);
     } catch (err) {
       if (requestId === summaryRequestId) {
         result.textContent = `AI nie odpowiedziało: ${err.message}`;
@@ -1889,15 +2023,202 @@ async function fetchFromApi() {
   }
 }
 
+function loadMaskingSettings() {
+  try {
+    const raw = localStorage.getItem(maskApi.MASKING_SETTINGS_KEY);
+    return maskApi.sanitizeMaskingSettings(raw ? JSON.parse(raw) : null);
+  } catch (e) {
+    return maskApi.sanitizeMaskingSettings(null);
+  }
+}
+
+function saveMaskingSettings(settings) {
+  try {
+    localStorage.setItem(maskApi.MASKING_SETTINGS_KEY, JSON.stringify(maskApi.sanitizeMaskingSettings(settings)));
+  } catch (e) { /* storage may be blocked */ }
+}
+
+/**
+ * @param {*} settings
+ * @returns {string} summary shown in the masking panel header
+ */
+function maskingSummaryText(settings) {
+  const s = maskApi.sanitizeMaskingSettings(settings);
+  if (!s.enabled) return 'Maskowanie danych wrażliwych (wyłączone)';
+  const parts = [];
+  if (s.secrets) parts.push('hasła');
+  if (s.tokens) parts.push('tokeny');
+  if (s.emails) parts.push('e-maile');
+  if (s.ips) parts.push('adresy IP');
+  if (s.customPatterns.length) {
+    parts.push(`${s.customPatterns.length} ${pluralPL(s.customPatterns.length, 'wzorzec', 'wzorce', 'wzorców')}`);
+  }
+  if (!parts.length) return 'Maskowanie danych wrażliwych (włączone, brak kategorii)';
+  return `Maskowanie danych wrażliwych (włączone: ${parts.join(', ')})`;
+}
+
+function currentMasker() {
+  if (!maskingSettings) maskingSettings = loadMaskingSettings();
+  const key = `${maskApi.maskingSettingsKey(maskingSettings)}|${uiLang}`;
+  if (!masker || masker.key !== key) masker = maskApi.createMasker(maskingSettings, uiLang);
+  return masker;
+}
+
+function resetMasker() {
+  masker = null;
+}
+
+function setMaskingStatus(message, isError = false) {
+  const status = document.getElementById('masking-status');
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle('rules-status--error', isError);
+}
+
+const MASKING_CATEGORY_INPUTS = [
+  ['secrets', 'masking-secrets'],
+  ['tokens', 'masking-tokens'],
+  ['emails', 'masking-emails'],
+  ['ips', 'masking-ips'],
+];
+
+function renderMaskingPanel() {
+  if (!maskingSettings) maskingSettings = loadMaskingSettings();
+  const s = maskingSettings;
+  const enabledEl = document.getElementById('masking-enabled');
+  if (!enabledEl) return;
+  enabledEl.checked = s.enabled;
+  for (const [key, id] of MASKING_CATEGORY_INPUTS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.checked = s[key];
+    el.disabled = !s.enabled;
+  }
+  const summary = document.getElementById('masking-summary');
+  if (summary) summary.textContent = maskingSummaryText(s);
+
+  const list = document.getElementById('masking-patterns-list');
+  if (list) {
+    list.innerHTML = '';
+    if (!s.customPatterns.length) {
+      list.append(createElement('p', 'rules-empty', 'Brak własnych wzorców.'));
+    } else {
+      s.customPatterns.forEach((entry, index) => {
+        const chip = createElement('span', 'custom-rule-chip');
+        chip.append(createElement('b', null, entry.label || 'WŁASNE'));
+        chip.append(document.createTextNode(`: ${entry.pattern} `));
+        const remove = createElement('button', 'custom-rule-delete', '×');
+        remove.type = 'button';
+        remove.title = 'Usuń wzorzec';
+        remove.setAttribute('aria-label', 'Usuń wzorzec');
+        remove.disabled = !s.enabled;
+        remove.addEventListener('click', () => {
+          const next = {
+            ...maskingSettings,
+            customPatterns: maskingSettings.customPatterns.filter((_, i) => i !== index),
+          };
+          commitMaskingSettings(next, 'Usunięto wzorzec.');
+        });
+        chip.append(remove);
+        list.append(chip);
+      });
+    }
+  }
+
+  const patternInput = document.getElementById('masking-pattern');
+  const labelInput = document.getElementById('masking-label');
+  const addButton = document.getElementById('masking-add-pattern');
+  if (patternInput) patternInput.disabled = !s.enabled;
+  if (labelInput) labelInput.disabled = !s.enabled;
+  if (addButton) addButton.disabled = !s.enabled;
+
+  const note = document.getElementById('rules-mask-note');
+  if (note) note.hidden = !s.enabled;
+}
+
+function commitMaskingSettings(next, message) {
+  maskingSettings = maskApi.sanitizeMaskingSettings(next);
+  saveMaskingSettings(maskingSettings);
+  resetMasker();
+  invalidateAIResults();
+  renderMaskingPanel();
+  refresh();
+  setMaskingStatus(message || '');
+}
+
+function initMaskingPanel() {
+  maskingSettings = loadMaskingSettings();
+  const enabledEl = document.getElementById('masking-enabled');
+  if (!enabledEl) return;
+  enabledEl.addEventListener('change', () => {
+    commitMaskingSettings(
+      { ...maskingSettings, enabled: enabledEl.checked },
+      enabledEl.checked ? 'Włączono maskowanie.' : 'Wyłączono maskowanie.',
+    );
+  });
+  for (const [key, id] of MASKING_CATEGORY_INPUTS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener('change', () => {
+      commitMaskingSettings({ ...maskingSettings, [key]: el.checked }, 'Zapisano ustawienia.');
+    });
+  }
+
+  const patternInput = document.getElementById('masking-pattern');
+  const labelInput = document.getElementById('masking-label');
+  const addButton = document.getElementById('masking-add-pattern');
+  const addPattern = () => {
+    if (!maskingSettings.enabled) return;
+    const pattern = patternInput.value.trim();
+    const label = labelInput.value;
+    if (!pattern) {
+      setMaskingStatus('Podaj wzorzec (regex).', true);
+      return;
+    }
+    if (!maskApi.isValidMaskingPattern(pattern)) {
+      setMaskingStatus('Niepoprawny wzorzec - sprawdź wyrażenie regularne (maks. 200 znaków).', true);
+      return;
+    }
+    if (maskingSettings.customPatterns.some((p) => p.pattern.toLowerCase() === pattern.toLowerCase())) {
+      setMaskingStatus('Taki wzorzec już jest na liście.', true);
+      return;
+    }
+    if (maskingSettings.customPatterns.length >= maskApi.MAX_CUSTOM_PATTERNS) {
+      setMaskingStatus(`Limit to ${maskApi.MAX_CUSTOM_PATTERNS} własnych wzorców.`, true);
+      return;
+    }
+    const next = {
+      ...maskingSettings,
+      customPatterns: maskingSettings.customPatterns.concat([{ pattern, label }]),
+    };
+    patternInput.value = '';
+    labelInput.value = '';
+    commitMaskingSettings(next, 'Dodano wzorzec.');
+  };
+  if (addButton) addButton.addEventListener('click', addPattern);
+  for (const input of [patternInput, labelInput]) {
+    if (!input) continue;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addPattern();
+      }
+    });
+  }
+  renderMaskingPanel();
+}
+
 function init() {
   const textarea = document.getElementById('log-input');
   defaultInputPlaceholder = textarea.placeholder;
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   textarea.addEventListener('input', () => {
+    // Defensive: the textarea is read-only while a large log is hidden, but a
+    // programmatic edit must not replace the loaded log either.
     if (hiddenLargeText !== null && textarea.value !== '') {
-      hiddenLargeText = null;
-      textarea.placeholder = defaultInputPlaceholder;
+      textarea.value = '';
+      textarea.placeholder = largeInputNote(hiddenLargeText);
     }
   });
   document.getElementById('query').addEventListener('input', scheduleQueryRefresh);
@@ -1962,6 +2283,7 @@ function init() {
     unparsedLines = [];
     lastTranslatedText = '';
     invalidateAIResults();
+    resetMasker();
     resetFilters();
     document.getElementById('file-status').textContent = '';
     document.getElementById('api-status').textContent = '';
@@ -1978,6 +2300,7 @@ function init() {
     const file = e.dataTransfer.files[0];
     if (file) readFileIntoTextarea(file);
   });
+  initMaskingPanel();
   refresh();
 }
 
@@ -1986,5 +2309,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild };
 }

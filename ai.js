@@ -39,14 +39,18 @@ function resolveAIConfig(config = {}) {
  * @param {import('./parser.js').LogEvent} event
  * @param {import('./explain.js').Explanation} explanation
  * @param {'pl'|'en'} [lang]
+ * @param {(text: string) => string} [maskText]
  * @returns {Array<{role: 'system'|'user', content: string}>}
  */
-function buildAIMessages(event, explanation, lang = 'pl') {
+function buildAIMessages(event, explanation, lang = 'pl', maskText = (text) => text) {
   const isEn = lang === 'en';
-  const facts = explanation.facts.map((f) => `${f.label}: ${f.value}`).join('\n');
+  const mask = typeof maskText === 'function' ? maskText : (text) => text;
+  const raw = mask(String(event.raw ?? ''));
+  const headline = mask(String(explanation.headline ?? ''));
+  const facts = explanation.facts.map((f) => `${f.label}: ${mask(String(f.value ?? ''))}`).join('\n');
   let userContent = isEn
-    ? `Raw log:\n${event.raw}\n\nInitial explanation: ${explanation.headline}`
-    : `Surowy log:\n${event.raw}\n\nWstępne wyjaśnienie: ${explanation.headline}`;
+    ? `Raw log:\n${raw}\n\nInitial explanation: ${headline}`
+    : `Surowy log:\n${raw}\n\nWstępne wyjaśnienie: ${headline}`;
   if (facts) userContent += isEn ? `\n\nFacts:\n${facts}` : `\n\nFakty:\n${facts}`;
   return [
     { role: 'system', content: isEn ? AI_SYSTEM_PROMPTS.en : AI_SYSTEM_PROMPTS.pl },
@@ -89,9 +93,29 @@ function buildProviderRequest(messages, config) {
   };
 }
 
+function responseText(value) {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value.map((part) => {
+      if (typeof part === 'string') return part;
+      if (part && typeof part.text === 'string') return part.text;
+      return '';
+    }).filter(Boolean).join('\n');
+  }
+  return '';
+}
+
 function parseProviderResponse(provider, data) {
-  if (provider === 'gemini') return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-  return data?.choices?.[0]?.message?.content ?? '';
+  if (provider === 'gemini') {
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts)) return '';
+    // Thinking/safety parts can come before the actual text; keep every text
+    // part, not just the first one.
+    return responseText(parts.map((part) => part?.text).filter((text) => typeof text === 'string'));
+  }
+  // Some OpenAI-compatible endpoints return content as text blocks instead of
+  // a plain string.
+  return responseText(data?.choices?.[0]?.message?.content);
 }
 
 /**
@@ -126,40 +150,56 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     : null;
   options.signal = controller.signal;
 
-  let response;
+  // Keep one rejection pending for the whole request - including reading the
+  // response body. Browser fetch aborts the body with the signal, but racing
+  // also covers implementations that never settle after an abort.
+  const aborted = new Promise((resolve, reject) => {
+    if (controller.signal.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
+  const abortError = () => timedOut
+    ? new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model')
+    : new Error('Anulowano zapytanie do AI');
+
   try {
-    response = await fetchImpl(url, options);
-  } catch (err) {
-    if (externalAborted) throw new Error('Anulowano zapytanie do AI');
-    if (timedOut) throw new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model');
-    throw new Error('Nie udało się połączyć z modelem - sprawdź adres endpointu i czy model działa');
+    let response;
+    try {
+      response = await Promise.race([fetchImpl(url, options), aborted]);
+    } catch (err) {
+      if (timedOut || externalAborted) throw abortError();
+      throw new Error('Nie udało się połączyć z modelem - sprawdź adres endpointu i czy model działa');
+    }
+
+    if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);
+    let data;
+    try {
+      data = await Promise.race([response.json(), aborted]);
+    } catch (err) {
+      if (timedOut || externalAborted) throw abortError();
+      throw new Error('Model zwrócił odpowiedź, której nie umiem odczytać (to nie JSON) - sprawdź adres endpointu');
+    }
+    const content = parseProviderResponse(resolved.provider, data);
+    if (!content) throw new Error('Model zwrócił pustą odpowiedź');
+    return content.trim();
   } finally {
     if (timer) clearTimeout(timer);
     if (resolved.signal) resolved.signal.removeEventListener('abort', onExternalAbort);
   }
-
-  if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);
-  let data;
-  try {
-    data = await response.json();
-  } catch (err) {
-    throw new Error('Model zwrócił odpowiedź, której nie umiem odczytać (to nie JSON) - sprawdź adres endpointu');
-  }
-  const content = parseProviderResponse(resolved.provider, data);
-  if (!content) throw new Error('Model zwrócił pustą odpowiedź');
-  return content.trim();
 }
 
 /**
  * Ask the configured model to explain one event.
  * @param {import('./parser.js').LogEvent} event
  * @param {import('./explain.js').Explanation} explanation
- * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string}} config
+ * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string, maskText?: (text: string) => string}} config
  * @param {Function} [fetchImpl]
  * @returns {Promise<string>}
  */
 async function explainWithAI(event, explanation, config, fetchImpl = fetch) {
-  return chatCompletion(buildAIMessages(event, explanation, config.lang), config, fetchImpl);
+  return chatCompletion(buildAIMessages(event, explanation, config.lang, config.maskText), config, fetchImpl);
 }
 
 /**
@@ -167,13 +207,18 @@ async function explainWithAI(event, explanation, config, fetchImpl = fetch) {
  * Only the first raw line of each group is sent - never the whole file.
  * @param {Array<{headline: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
  * @param {'pl'|'en'} [lang]
+ * @param {(text: string) => string} [maskText]
  * @returns {Array<{role: 'system'|'user', content: string}>}
  */
-function buildSummaryMessages(groups, lang = 'pl') {
+function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text) {
   const isEn = lang === 'en';
+  const mask = typeof maskText === 'function' ? maskText : (text) => text;
   const digest = groups.map((group) => {
-    const first = String(group.items[0].raw).split('\n')[0].slice(0, 300);
-    return `- ${group.headline} (${group.items.length}×, host: ${group.host ?? '?'}): ${first}`;
+    const maskedRaw = mask(String(group.items[0].raw ?? ''));
+    const first = maskedRaw.split('\n')[0].slice(0, 300);
+    const headline = mask(String(group.headline ?? ''));
+    const host = group.host === null || group.host === undefined ? '?' : mask(String(group.host));
+    return `- ${headline} (${group.items.length}×, host: ${host}): ${first}`;
   }).join('\n');
   return [
     { role: 'system', content: isEn ? AI_SUMMARY_PROMPTS.en : AI_SUMMARY_PROMPTS.pl },
@@ -188,12 +233,12 @@ function buildSummaryMessages(groups, lang = 'pl') {
 
 /**
  * @param {Array<{headline: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
- * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string}} config
+ * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string, maskText?: (text: string) => string}} config
  * @param {Function} [fetchImpl]
  * @returns {Promise<string>}
  */
 async function summarizeWithAI(groups, config, fetchImpl = fetch) {
-  return chatCompletion(buildSummaryMessages(groups, config.lang), config, fetchImpl);
+  return chatCompletion(buildSummaryMessages(groups, config.lang, config.maskText), config, fetchImpl);
 }
 
 if (typeof module !== 'undefined' && module.exports) {

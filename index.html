@@ -31,6 +31,28 @@
         <span class="file-status">Plik do 50 MB</span>
       </div>
     </section>
+    <details id="masking-settings">
+      <summary id="masking-summary">Maskowanie danych wrażliwych</summary>
+      <div class="masking-grid">
+        <label class="ai-toggle"><input type="checkbox" id="masking-enabled"> ukrywaj dane wrażliwe w kartach, eksporcie i AI</label>
+        <label><input type="checkbox" id="masking-secrets"> hasła i sekretne pola</label>
+        <label><input type="checkbox" id="masking-tokens"> tokeny i klucze</label>
+        <label><input type="checkbox" id="masking-emails"> e-maile</label>
+        <label><input type="checkbox" id="masking-ips"> adresy IP</label>
+      </div>
+      <p class="masking-hint">Wyszukiwarka nadal działa na oryginalnym logu - możesz szukać po ukrytym IP lub e-mailu. Placeholdery są numerowane, np. [IP-1], więc widać powtórzenia tej samej wartości.</p>
+      <div class="masking-patterns">
+        <h4>Własne wzorce</h4>
+        <div id="masking-patterns-list" class="custom-rules-list"></div>
+        <div class="masking-pattern-form">
+          <input type="text" id="masking-pattern" placeholder="Wzorzec (regex), np. \b\d{16}\b" aria-label="Wzorzec (regex)" spellcheck="false">
+          <input type="text" id="masking-label" placeholder="Etykieta, np. KARTA" aria-label="Etykieta wzorca" maxlength="24">
+          <button id="masking-add-pattern" type="button">Dodaj wzorzec</button>
+          <span id="masking-status" class="rules-status" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+      <p class="ai-privacy">Maskowanie jest filtrem best-effort - przed udostępnieniem raportu sprawdź, czy nic wrażliwego nie zostało. Ustawienia zapisują się w tej przeglądarce; treść logów nie.</p>
+    </details>
     <details id="ai-settings">
       <summary>Ustawienia AI (opcjonalne)</summary>
       <div class="ai-settings-grid">
@@ -40,7 +62,7 @@
         <label>Model <input type="text" id="ai-model" spellcheck="false"></label>
         <label>Klucz API <input type="password" id="ai-key" placeholder="klucz API (opcjonalnie)"></label>
       </div>
-      <p class="ai-privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
+      <p class="ai-privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Gdy maskowanie jest włączone, do modelu trafiają placeholdery zamiast haseł, tokenów i e-maili. Gdy maskowanie jest wyłączone, nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
     </details>
     <details id="api-import">
       <summary>Import z Graylog / Wazuh API</summary>
@@ -119,6 +141,7 @@
     <details id="rules-panel" class="rules-panel">
       <summary id="rules-summary">Własne reguły wyjaśnień (0)</summary>
       <p class="rules-hint">Reguła zamienia nierozpoznaną linię w czytelne wyjaśnienie, gdy w linii logu pojawi się podany tekst. Reguły zapisują się w tej przeglądarce - zrób eksport, żeby ich nie stracić.</p>
+      <p id="rules-mask-note" class="rules-hint" hidden>Przy włączonym maskowaniu reguła i tak zapisze oryginalny fragment linii (lokalnie) - nie twórz reguł z linii zawierających sekrety.</p>
       <div id="custom-rules-list" class="custom-rules-list"></div>
       <div class="rules-actions">
         <button id="export-rules-btn" type="button">Eksportuj reguły</button>
@@ -128,6 +151,7 @@
     </details>
   </main>
   <script src="rules.js"></script>
+  <script src="mask.js"></script>
   <script src="parser.js"></script>
   <script src="explain.js"></script>
   <script src="ai.js"></script>
