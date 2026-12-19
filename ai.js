@@ -93,9 +93,29 @@ function buildProviderRequest(messages, config) {
   };
 }
 
+function responseText(value) {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value.map((part) => {
+      if (typeof part === 'string') return part;
+      if (part && typeof part.text === 'string') return part.text;
+      return '';
+    }).filter(Boolean).join('\n');
+  }
+  return '';
+}
+
 function parseProviderResponse(provider, data) {
-  if (provider === 'gemini') return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-  return data?.choices?.[0]?.message?.content ?? '';
+  if (provider === 'gemini') {
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts)) return '';
+    // Thinking/safety parts can come before the actual text; keep every text
+    // part, not just the first one.
+    return responseText(parts.map((part) => part?.text).filter((text) => typeof text === 'string'));
+  }
+  // Some OpenAI-compatible endpoints return content as text blocks instead of
+  // a plain string.
+  return responseText(data?.choices?.[0]?.message?.content);
 }
 
 /**

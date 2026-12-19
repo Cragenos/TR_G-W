@@ -91,6 +91,28 @@ test('ai: gemini provider builds the right request', async () => {
   assertTrue(captured.body.systemInstruction.parts[0].text.length > 0);
 });
 
+test('ai: gemini text is read from all parts, not only the first', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ candidates: [{ content: { parts: [{ thought: true }, { text: 'REAL' }, { text: ' ANSWER' }] } }] }),
+  });
+  const ev = makeEvent({ raw: 'LINE-G2' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { provider: 'gemini', endpoint: 'http://x/v1beta', model: 'gemini-2.0-flash' }, fakeFetch);
+  assertEqual(answer, 'REAL\n ANSWER');
+});
+
+test('ai: structured content blocks become readable text instead of a TypeError', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content: [{ type: 'text', text: 'block one' }, { type: 'text', text: 'block two' }] } }] }),
+  });
+  const ev = makeEvent({ raw: 'LINE-BLOCK' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
+  assertEqual(answer, 'block one\nblock two');
+});
+
 function abortableFetch(url, options) {
   return new Promise((resolve, reject) => {
     const fail = () => {
