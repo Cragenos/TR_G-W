@@ -6,6 +6,7 @@ const {
   sanitizeMaskingSettings,
   maskingSettingsKey,
   isValidMaskingPattern,
+  hasNestedQuantifiers,
   createMasker,
 } = require('../mask.js');
 
@@ -127,6 +128,19 @@ test('mask: card masking skips digit runs that fail the Luhn check', () => {
   const masker = createMasker({ ...MASKING_DEFAULTS, cards: true });
   assertEqual(masker.mask('id 1234 5678 9012 3456'), 'id 1234 5678 9012 3456');
   assertEqual(masker.mask('epoch 1700000000000000000'), 'epoch 1700000000000000000');
+});
+
+test('mask: patterns with nested repetitions are rejected as unsafe', () => {
+  assertEqual(hasNestedQuantifiers('(a+)+'), true);
+  assertEqual(hasNestedQuantifiers('(\\d+)*'), true);
+  assertEqual(hasNestedQuantifiers('((ab)*)+'), true);
+  assertEqual(hasNestedQuantifiers('(a{2,})*'), true);
+  assertEqual(hasNestedQuantifiers('(https?://)+'), false);
+  assertEqual(hasNestedQuantifiers('\\b\\d{16}\\b'), false);
+  assertEqual(hasNestedQuantifiers('[a+]+'), false);
+  assertEqual(hasNestedQuantifiers('\\(a+\\)+'), false);
+  assertEqual(isValidMaskingPattern('(a+)+'), false);
+  assertEqual(isValidMaskingPattern('(https?://)+'), true);
 });
 
 test('mask: custom patterns take precedence over built-in categories', () => {

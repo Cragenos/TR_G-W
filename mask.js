@@ -134,10 +134,59 @@ function normalizeMaskLabel(label) {
  * @param {*} pattern
  * @returns {boolean}
  */
+/**
+ * Heuristic guard against catastrophic backtracking: a group that contains an
+ * unbounded quantifier and is itself repeated unboundedly, e.g. `(a+)+` or
+ * `(\d+)*`. Bounded inner quantifiers (`(https?://)+`) stay allowed.
+ * @param {string} pattern
+ * @returns {boolean}
+ */
+function hasNestedQuantifiers(pattern) {
+  const text = String(pattern ?? '');
+  const groups = [];
+  const isUnboundedAt = (index) => {
+    const ch = text[index];
+    if (ch === '+' || ch === '*') return true;
+    return ch === '{' && /^\{\d+,\}/.test(text.slice(index));
+  };
+  let inClass = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (inClass) {
+      if (ch === ']') inClass = false;
+      continue;
+    }
+    if (ch === '[') {
+      inClass = true;
+      continue;
+    }
+    if (ch === '(') {
+      groups.push({ hasUnbounded: false });
+      continue;
+    }
+    if (ch === ')') {
+      const group = groups.pop() || { hasUnbounded: false };
+      const outerUnbounded = isUnboundedAt(i + 1);
+      if (group.hasUnbounded && outerUnbounded) return true;
+      if (groups.length && (group.hasUnbounded || outerUnbounded)) {
+        groups[groups.length - 1].hasUnbounded = true;
+      }
+      continue;
+    }
+    if (isUnboundedAt(i) && groups.length) groups[groups.length - 1].hasUnbounded = true;
+  }
+  return false;
+}
+
 function isValidMaskingPattern(pattern) {
   if (typeof pattern !== 'string') return false;
   const trimmed = pattern.trim();
   if (!trimmed || trimmed.length > MAX_MASK_PATTERN_LENGTH) return false;
+  if (hasNestedQuantifiers(trimmed)) return false;
   try {
     new RegExp(trimmed, 'gi');
     return true;
@@ -588,6 +637,7 @@ if (typeof module !== 'undefined' && module.exports) {
     MAX_MASK_LABEL_LENGTH,
     normalizeMaskLabel,
     isValidMaskingPattern,
+    hasNestedQuantifiers,
     isValidIPv6,
     sanitizeMaskingSettings,
     maskingSettingsKey,

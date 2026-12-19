@@ -1,4 +1,7 @@
 const RENDER_BATCH = 100;
+// User regexes run on the main thread: cap the text they see so one huge line
+// cannot turn a slow pattern into a frozen tab.
+const MAX_REGEX_INPUT = 100000;
 
 const parsePlainLineFn = (typeof module !== 'undefined' && module.exports)
   ? require('./parser.js').parsePlainLine
@@ -21,6 +24,7 @@ const maskApi = (typeof module !== 'undefined' && module.exports)
       sanitizeMaskingSettings,
       maskingSettingsKey,
       isValidMaskingPattern,
+      hasNestedQuantifiers,
       createMasker,
     };
 
@@ -528,8 +532,9 @@ function highlightSegments(text, tokens) {
       } catch (e) {
         continue;
       }
+      const scanSource = source.length > MAX_REGEX_INPUT ? source.slice(0, MAX_REGEX_INPUT) : source;
       let m;
-      while ((m = regex.exec(source))) {
+      while ((m = regex.exec(scanSource))) {
         if (m[0] === '') {
           regex.lastIndex += 1;
           continue;
@@ -600,6 +605,7 @@ function filterEvents(events, options = {}) {
   const fromMs = Number.isFinite(options.fromMs) ? options.fromMs : null;
   const toMs = Number.isFinite(options.toMs) ? options.toMs : null;
   const hasTimeRange = fromMs !== null || toMs !== null;
+  const capRegexInput = (text) => (text.length > MAX_REGEX_INPUT ? text.slice(0, MAX_REGEX_INPUT) : text);
   return events.filter((ev) => {
     if (onlyImportant && ev.severity !== 'warning' && ev.severity !== 'critical') return false;
     if (hasTimeRange) {
@@ -620,10 +626,10 @@ function filterEvents(events, options = {}) {
       let matched;
       if (token.field) {
         const fieldText = fieldTextForSearch(ev, token.field);
-        matched = token.regex ? token.regex.test(fieldText) : fieldText.toLowerCase().includes(token.needle);
+        matched = token.regex ? token.regex.test(capRegexInput(fieldText)) : fieldText.toLowerCase().includes(token.needle);
       } else if (token.regex) {
         if (rawHaystack === null) rawHaystack = searchHaystack(ev);
-        matched = token.regex.test(rawHaystack);
+        matched = token.regex.test(capRegexInput(rawHaystack));
       } else {
         if (lowerHaystack === null) lowerHaystack = lowerSearchHaystack(ev);
         matched = lowerHaystack.includes(token.needle);
@@ -2964,7 +2970,7 @@ function initMaskingPanel() {
       return;
     }
     if (!maskApi.isValidMaskingPattern(pattern)) {
-      setMaskingStatus(i18n.t('masking.badPattern', uiLang), true);
+      setMaskingStatus(i18n.t(maskApi.hasNestedQuantifiers(pattern) ? 'masking.slowPattern' : 'masking.badPattern', uiLang), true);
       return;
     }
     if (maskingSettings.customPatterns.some((p) => p.pattern.toLowerCase() === pattern.toLowerCase())) {

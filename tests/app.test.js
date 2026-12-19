@@ -143,6 +143,12 @@ test('search: slash without closing slash and unknown fields stay literal', () =
   assertEqual(filterEvents(evs, { query: '/var/log/' }).length, 1);
 });
 
+test('search: regex matching is capped on very long lines', () => {
+  const long = makeEvent({ raw: 'x'.repeat(200000) + ' needle' });
+  assertEqual(filterEvents([long], { query: 're:needle' }).length, 0);
+  assertEqual(filterEvents([long], { query: 'needle' }).length, 1);
+});
+
 test('search: invalid patterns are reported and ignored while filtering', () => {
   const badRegex = parseSearchQuery('/[/');
   assertEqual(badRegex.errors.length, 1);

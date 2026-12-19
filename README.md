@@ -102,7 +102,8 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 - Wyniki pokazują się partiami: najpierw 100 grup (przycisk "Pokaż więcej"),
   a lista nierozpoznanych linii po 50 pozycji.
 - Wyszukiwarka filtruje 150 ms po ostatnim wpisanym znaku (Enter działa od
-  razu). Analiza całego pliku (podsumowanie, incydenty, wykresy, chipy)
+  razu). Wyrażenia regularne patrzą na pierwsze 100 000 znaków linii -
+  chroni to kartę przed zawieszeniem na jednej ogromnej linii. Analiza całego pliku (podsumowanie, incydenty, wykresy, chipy)
   liczy się raz i jest pamiętana do zmiany wczytanych logów lub reguł -
   kolejne filtry i sortowania przeliczają tylko widok. Nagłówki wyjaśnień
   i tekst do wyszukiwania też są pamiętane per zdarzenie.
@@ -125,6 +126,9 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   eksporcie Markdown, CSV, JSON, HTML, surowych linii, wydruku/PDF oraz w odpowiedziach AI. **Wyszukiwarka,
   filtry, sortowanie i analiza nadal pracują na oryginalnym logu** - możesz
   szukać po ukrytym IP lub e-mailu.
+- Wzorce z zagnieżdżonymi powtórzeniami (np. `(a+)+`), które mogą zawiesić
+  przeglądarkę, są odrzucane z wyjaśnieniem; bezpieczne wzorce jak
+  `(https?://)+` działają normalnie.
 - **Własne wzorce** to wyrażenia regularne (regex) z krótką etykietą, np.
   wzorzec `\b\d{16}\b` z etykietą `KARTA` zamieni numer karty na `[KARTA-1]`.
   Błędny regex jest odrzucany z komunikatem, a na liście może być maksymalnie
