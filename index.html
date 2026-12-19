@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src *; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src *; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; manifest-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <title>Translator logów Graylog / Wazuh</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -62,7 +63,7 @@
         <label><span data-i18n="ai.provider">Dostawca</span> <select id="ai-provider"></select></label>
         <label><span data-i18n="ai.endpoint">Endpoint</span> <input type="text" id="ai-endpoint" spellcheck="false"></label>
         <label><span data-i18n="ai.model">Model</span> <input type="text" id="ai-model" spellcheck="false"></label>
-        <label><span data-i18n="ai.key">Klucz API</span> <input type="password" id="ai-key" placeholder="klucz API (opcjonalnie)" data-i18n-placeholder="ai.keyPlaceholder"></label>
+        <label><span data-i18n="ai.key">Klucz API</span> <input type="password" id="ai-key" autocomplete="off" placeholder="klucz API (opcjonalnie)" data-i18n-placeholder="ai.keyPlaceholder"></label>
       </div>
       <p class="ai-privacy" data-i18n="ai.privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Gdy maskowanie jest włączone, do modelu trafiają placeholdery zamiast haseł, tokenów i e-maili. Gdy maskowanie jest wyłączone, nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
     </details>
@@ -77,7 +78,7 @@
         </label>
         <label><span data-i18n="api.address">Adres</span> <input type="text" id="api-url" placeholder="http://localhost:9000" spellcheck="false"></label>
         <label><span data-i18n="api.user">Użytkownik</span> <input type="text" id="api-user" spellcheck="false"></label>
-        <label><span data-i18n="api.pass">Hasło</span> <input type="password" id="api-pass"></label>
+        <label><span data-i18n="api.pass">Hasło</span> <input type="password" id="api-pass" autocomplete="off"></label>
         <label><span data-i18n="api.range">Zakres czasu</span>
           <select id="api-range">
             <option value="900" data-i18n="api.range15m">Ostatnie 15 minut</option>
