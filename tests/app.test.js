@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -984,6 +984,15 @@ test('masked headline count stays outside masking in reports', () => {
   const explain = () => ({ headline: 'x', detail: 'Szczegóły.', confidence: 'certain', severity: 'critical', facts: [] });
   const md = buildMarkdownReport(groups, explain, { maskText: masker.mask, masked: true });
   assertMatch(md, /### Błąd \[NUM-1\] ×2/);
+});
+
+test('httpBlocked blocks plain http to remote hosts unless allowed', () => {
+  assertEqual(httpBlocked('http://192.168.1.5:9000', false), true);
+  assertEqual(httpBlocked('http://192.168.1.5:9000', true), false);
+  assertEqual(httpBlocked('http://localhost:9000', false), false);
+  assertEqual(httpBlocked('http://127.0.0.1:9000', false), false);
+  assertEqual(httpBlocked('https://example.com', false), false);
+  assertEqual(httpBlocked('', false), false);
 });
 
 test('isInsecureApiUrl warns only for plain http to non-local hosts', () => {

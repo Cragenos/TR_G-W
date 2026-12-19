@@ -65,6 +65,8 @@
         <label><span data-i18n="ai.model">Model</span> <input type="text" id="ai-model" spellcheck="false"></label>
         <label><span data-i18n="ai.key">Klucz API</span> <input type="password" id="ai-key" autocomplete="off" placeholder="klucz API (opcjonalnie)" data-i18n-placeholder="ai.keyPlaceholder"></label>
       </div>
+      <p id="ai-http-warning" class="api-warning" hidden data-i18n="ai.httpWarning">Uwaga: endpoint używa http://, więc klucz API i logi są przesyłane jawnym tekstem. W sieci używaj https:// - http:// na localhost jest w porządku.</p>
+      <label id="ai-allow-http-label" class="api-warning" hidden><input type="checkbox" id="ai-allow-http"> <span data-i18n="ai.allowHttp">pozwól na http</span></label>
       <p class="ai-privacy" data-i18n="ai.privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Gdy maskowanie jest włączone, do modelu trafiają placeholdery zamiast haseł, tokenów i e-maili. Gdy maskowanie jest wyłączone, nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
     </details>
     <details id="api-import">
@@ -97,6 +99,7 @@
         <label><span data-i18n="api.limit">Limit</span> <input type="number" id="api-limit" value="100" min="1" max="10000"></label>
       </div>
       <p id="api-http-warning" class="api-warning" hidden data-i18n="api.httpWarning">Uwaga: adres używa http://, więc hasło i logi są przesyłane jawnym tekstem. W sieci używaj https:// - http:// na localhost jest w porządku.</p>
+      <label id="api-allow-http-label" class="api-warning" hidden><input type="checkbox" id="api-allow-http"> <span data-i18n="api.allowHttp">pozwól na http (hasło i logi jawnym tekstem)</span></label>
       <div class="api-actions">
         <button id="api-fetch" type="button" data-i18n="api.fetch">Pobierz logi</button>
         <button id="api-cancel" type="button" hidden data-i18n="api.cancel">Anuluj</button>

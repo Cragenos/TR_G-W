@@ -1290,6 +1290,17 @@ function isInsecureApiUrl(url) {
 }
 
 /**
+ * True when the URL is plain http to a remote host and the user has not
+ * explicitly allowed it - sending credentials or logs in clear text.
+ * @param {string} url
+ * @param {boolean} allowHttp
+ * @returns {boolean}
+ */
+function httpBlocked(url, allowHttp) {
+  return !allowHttp && isInsecureApiUrl(url);
+}
+
+/**
  * Translate the chosen range (relative seconds or custom datetime-local bounds) into absolute times.
  * @param {string} rangeValue
  * @param {string} customFrom
@@ -1809,9 +1820,14 @@ function applyAIProviderDefaults(providerId, overwrite = false) {
 function aiConfigFromForm() {
   const providerId = document.getElementById('ai-provider').value || AI_DEFAULTS.provider;
   applyAIProviderDefaults(providerId, false);
+  const endpoint = document.getElementById('ai-endpoint').value.trim();
+  const allowHttpEl = document.getElementById('ai-allow-http');
+  if (httpBlocked(endpoint, allowHttpEl && allowHttpEl.checked)) {
+    throw new Error(i18n.t('ai.httpBlocked', uiLang));
+  }
   return {
     provider: providerId,
-    endpoint: document.getElementById('ai-endpoint').value.trim(),
+    endpoint,
     model: document.getElementById('ai-model').value.trim(),
     apiKey: document.getElementById('ai-key').value || undefined,
     lang: uiLang,
@@ -2716,10 +2732,30 @@ function toDateTimeLocalValue(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function updateAiHttpWarning() {
+  const warning = document.getElementById('ai-http-warning');
+  if (!warning) return;
+  const insecure = isInsecureApiUrl(document.getElementById('ai-endpoint').value.trim());
+  warning.hidden = !insecure;
+  const allow = document.getElementById('ai-allow-http-label');
+  if (allow) allow.hidden = !insecure;
+  if (!insecure) {
+    const box = document.getElementById('ai-allow-http');
+    if (box) box.checked = false;
+  }
+}
+
 function updateApiHttpWarning() {
   const warning = document.getElementById('api-http-warning');
   if (!warning) return;
-  warning.hidden = !isInsecureApiUrl(document.getElementById('api-url').value.trim());
+  const insecure = isInsecureApiUrl(document.getElementById('api-url').value.trim());
+  warning.hidden = !insecure;
+  const allow = document.getElementById('api-allow-http-label');
+  if (allow) allow.hidden = !insecure;
+  if (!insecure) {
+    const box = document.getElementById('api-allow-http');
+    if (box) box.checked = false;
+  }
 }
 
 async function fetchFromApi() {
@@ -2732,6 +2768,11 @@ async function fetchFromApi() {
   const button = document.getElementById('api-fetch');
   if (!base) {
     status.textContent = i18n.t('api.needAddress', uiLang);
+    return;
+  }
+  const allowHttpEl = document.getElementById('api-allow-http');
+  if (httpBlocked(base, allowHttpEl && allowHttpEl.checked)) {
+    status.textContent = i18n.t('api.httpBlocked', uiLang);
     return;
   }
   let range;
@@ -3084,6 +3125,7 @@ function init() {
     }
   });
   document.getElementById('api-url').addEventListener('input', updateApiHttpWarning);
+  document.getElementById('ai-endpoint').addEventListener('input', updateAiHttpWarning);
   updateApiHttpWarning();
   document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
   document.getElementById('api-cancel').addEventListener('click', () => {
@@ -3140,5 +3182,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked };
 }

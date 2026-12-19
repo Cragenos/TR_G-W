@@ -189,8 +189,9 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   skończą się logi. Każda strona ma limit 30 s, a w trakcie pobierania widać
   postęp (`Pobieram... 500/1000`); pobieranie można przerwać przyciskiem
   „Anuluj”.
-- Adres `http://` spoza localhosta pokazuje ostrzeżenie - hasło i logi idą
-  wtedy jawnym tekstem. Do zdalnych serwerów używaj `https://`.
+- Adres `http://` spoza localhosta jest domyślnie **zablokowany** - hasło i logi
+  szłyby jawnym tekstem. Świadomie zaznacz „pozwól na http”, jeśli to Twoja
+  zaufana sieć; do zdalnych serwerów używaj `https://`.
 - Zapytanie idzie wprost z przeglądarki; jeśli serwer nie zezwala na
   połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.
 
