@@ -812,6 +812,7 @@ test('summary counts text shows a filtered count when filters hide events', () =
   assertTrue(summaryCountsText(counts, 2, 1).includes('pokazano 1 z 3'));
   assertTrue(!summaryCountsText(counts, 0, 3).includes('pokazano'));
   assertTrue(summaryCountsText(counts, 2, 1).includes('2 linie nierozpoznane'));
+  assertEqual(summaryCountsText(counts, 2, 1, 'en'), '3 events · 1 needs attention · showing 1 of 3 · 2 unparsed lines');
 });
 
 test('raw lines export joins visible events and can mask them', () => {

@@ -180,18 +180,18 @@ function sanitizeCustomRules(value) {
  * @param {string} text
  * @returns {Array<{match: string, headline: string}>}
  */
-function parseCustomRulesFile(text) {
+function parseCustomRulesFile(text, lang = 'pl') {
   let data;
   try {
     data = JSON.parse(text);
   } catch (e) {
-    throw new Error('to nie jest poprawny plik JSON');
+    throw new Error(i18n.t('rules.badJson', lang));
   }
   if (!Array.isArray(data) && !(data && typeof data === 'object' && Array.isArray(data.rules))) {
-    throw new Error('plik nie zawiera listy reguł');
+    throw new Error(i18n.t('rules.noList', lang));
   }
   const rules = sanitizeCustomRules(data);
-  if (!rules.length) throw new Error('w pliku nie ma żadnych poprawnych reguł');
+  if (!rules.length) throw new Error(i18n.t('rules.noValid', lang));
   return rules;
 }
 
@@ -1675,17 +1675,19 @@ function renderGroupCard(group) {
   }
 
   const details = createElement('details', 'event-raw');
-  details.append(createElement('summary', null, group.items.length > 1 ? `Pokaż ${group.items.length} szczegółów` : 'Pokaż szczegóły'));
+  details.append(createElement('summary', null, group.items.length > 1
+    ? i18n.t('card.showDetailsCount', uiLang, { count: group.items.length })
+    : i18n.t('card.showDetails', uiLang)));
   const shown = group.items.slice(0, 50);
   for (const item of shown) {
     const rawLine = createElement('pre');
     appendHighlighted(rawLine, mask(item.raw), lastQueryTokens);
-    rawLine.title = 'Kliknij, żeby zaznaczyć całą linię';
+    rawLine.title = i18n.t('card.selectHint', uiLang);
     rawLine.addEventListener('click', () => selectNodeContents(rawLine));
     details.append(rawLine);
   }
   if (group.items.length > shown.length) {
-    details.append(createElement('p', 'group-more', `… i ${group.items.length - shown.length} więcej`));
+    details.append(createElement('p', 'group-more', i18n.t('card.moreItems', uiLang, { count: group.items.length - shown.length })));
   }
   const extraKeys = group.items.length === 1 ? Object.keys(first.extra) : [];
   if (extraKeys.length) {
@@ -1829,7 +1831,7 @@ function renderResults(groups) {
   const results = document.getElementById('results');
   results.innerHTML = '';
   if (!groups.length && allEvents.length) {
-    results.append(createElement('p', 'results-empty', 'Brak zdarzeń pasujących do filtrów - zmień wyszukiwanie albo wyczyść filtry.'));
+    results.append(createElement('p', 'results-empty', i18n.t('results.empty', uiLang)));
   }
   renderMore();
   const exportActions = document.getElementById('export-actions');
@@ -2125,23 +2127,33 @@ function renderChips(analysis) {
  * @param {number|null} [shown]
  * @returns {string}
  */
-function summaryCountsText(counts, unparsedRemaining = 0, shown = null) {
+const EVENT_FORMS = {
+  pl: { one: 'zdarzenie', few: 'zdarzenia', many: 'zdarzeń' },
+  en: { one: 'event', other: 'events' },
+};
+
+const UNPARSED_FORMS = {
+  pl: { one: 'linia nierozpoznana', few: 'linie nierozpoznane', many: 'linii nierozpoznanych' },
+  en: { one: 'unparsed line', other: 'unparsed lines' },
+};
+
+function summaryCountsText(counts, unparsedRemaining = 0, shown = null, lang = 'pl') {
   const parts = [
-    `${counts.total} ${pluralPL(counts.total, 'zdarzenie', 'zdarzenia', 'zdarzeń')}`,
-    `${counts.important} ${pluralPL(counts.important, 'wymaga uwagi', 'wymagają uwagi', 'wymaga uwagi')}`,
+    `${counts.total} ${i18n.plural(lang, counts.total, EVENT_FORMS)}`,
+    `${counts.important} ${i18n.t('summary.important', lang)}`,
   ];
   if (shown !== null && shown !== counts.total) {
-    parts.push(`pokazano ${shown} z ${counts.total}`);
+    parts.push(i18n.t('summary.shown', lang, { shown, total: counts.total }));
   }
   if (unparsedRemaining) {
-    parts.push(`${unparsedRemaining} ${pluralPL(unparsedRemaining, 'linia nierozpoznana', 'linie nierozpoznane', 'linii nierozpoznanych')}`);
+    parts.push(`${unparsedRemaining} ${i18n.plural(lang, unparsedRemaining, UNPARSED_FORMS)}`);
   }
   return parts.join(' · ');
 }
 
 function updateSummary(events, unparsedRemaining, counts = summarize(events), shown = null) {
   const summary = document.getElementById('summary');
-  document.getElementById('summary-counts').textContent = summaryCountsText(counts, unparsedRemaining, shown);
+  document.getElementById('summary-counts').textContent = summaryCountsText(counts, unparsedRemaining, shown, uiLang);
   summary.hidden = events.length === 0 && unparsedRemaining === 0;
 }
 
@@ -2158,13 +2170,13 @@ function appendUnparsedBatch(lines, rules) {
     const form = createElement('div', 'unparsed-form');
     const input = document.createElement('input');
     input.type = 'text';
-    input.placeholder = 'Co ta linia znaczy po ludzku?';
-    const save = createElement('button', 'save-rule-btn', 'Zapisz regułę');
+    input.placeholder = i18n.t('unparsed.explainPlaceholder', uiLang);
+    const save = createElement('button', 'save-rule-btn', i18n.t('unparsed.saveRule', uiLang));
     save.addEventListener('click', () => {
       const headline = input.value.trim();
       if (!headline) return;
       saveCustomRules(rules.concat([{ match: line.trim().slice(0, 120), headline }]));
-      setRulesStatus('Dodano regułę.');
+      setRulesStatus(i18n.t('unparsed.ruleAdded', uiLang));
       invalidateAIResults();
       refresh();
     });
@@ -2174,7 +2186,7 @@ function appendUnparsedBatch(lines, rules) {
   }
   unparsedState.rendered = end;
   if (end < lines.length) {
-    const more = createElement('button', 'more-btn', `Pokaż więcej nierozpoznanych (${lines.length - end})`);
+    const more = createElement('button', 'more-btn', i18n.t('unparsed.more', uiLang, { count: lines.length - end }));
     more.id = 'unparsed-more-btn';
     more.type = 'button';
     more.addEventListener('click', () => appendUnparsedBatch(lines, rules));
@@ -2187,14 +2199,17 @@ function renderUnparsedSection(lines, rules) {
   const list = document.getElementById('unparsed-list');
   section.hidden = lines.length === 0;
   const maskingKey = currentMasker().key;
-  const rulesKey = JSON.stringify(rules);
+  // The language is part of the key: switching it re-renders the section's
+  // texts (accepted trade-off: a typed explanation is discarded, like in the
+  // rules editor).
+  const rulesKey = `${JSON.stringify(rules)}|${uiLang}`;
   if (unparsedNeedsRebuild(unparsedState, lines, rulesKey)) {
     const oldMore = document.getElementById('unparsed-more-btn');
     if (oldMore) oldMore.remove();
     list.innerHTML = '';
     unparsedState = { lines, rules, rulesKey, maskingKey, rendered: 0 };
     if (lines.length) {
-      document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
+      document.getElementById('unparsed-title').textContent = i18n.t('unparsed.title', uiLang, { count: lines.length });
       appendUnparsedBatch(lines, rules);
     }
   } else if (unparsedState.maskingKey !== maskingKey) {
@@ -2222,12 +2237,12 @@ function renderRulesPanel(rules) {
   rulesList.innerHTML = '';
 
   const heading = document.getElementById('rules-summary');
-  if (heading) heading.textContent = `Własne reguły wyjaśnień (${rules.length})`;
+  if (heading) heading.textContent = i18n.t('rules.summary', uiLang, { count: rules.length });
   const exportBtn = document.getElementById('export-rules-btn');
   if (exportBtn) exportBtn.disabled = rules.length === 0;
 
   if (!rules.length) {
-    rulesList.append(createElement('p', 'rules-empty', 'Brak własnych reguł. Dodasz je pod nierozpoznaną linią logu albo zaimportujesz z pliku.'));
+    rulesList.append(createElement('p', 'rules-empty', i18n.t('rules.empty', uiLang)));
     return;
   }
 
@@ -2241,19 +2256,19 @@ function renderRulesPanel(rules) {
     chip.append(document.createTextNode(` ← "${rule.match}" `));
     const edit = createElement('button', 'custom-rule-edit-btn', 'Edytuj');
     edit.type = 'button';
-    edit.title = 'Edytuj regułę';
+    edit.title = i18n.t('rules.edit', uiLang);
     edit.addEventListener('click', () => {
       editingRuleIndex = index;
       refresh();
     });
     const remove = createElement('button', 'custom-rule-delete', '×');
     remove.type = 'button';
-    remove.title = 'Usuń regułę';
-    remove.setAttribute('aria-label', 'Usuń regułę');
+    remove.title = i18n.t('rules.delete', uiLang);
+    remove.setAttribute('aria-label', i18n.t('rules.delete', uiLang));
     remove.addEventListener('click', () => {
       editingRuleIndex = -1;
       saveCustomRules(rules.filter((r) => r !== rule));
-      setRulesStatus('Usunięto regułę.');
+      setRulesStatus(i18n.t('rules.deleted', uiLang));
       invalidateAIResults();
       refresh();
     });
@@ -2265,7 +2280,7 @@ function renderRulesPanel(rules) {
 function renderRuleEditor(rule, index, rules) {
   const form = createElement('div', 'custom-rule-edit');
 
-  const matchLabel = createElement('label', null, 'Tekst w logu ');
+  const matchLabel = createElement('label', null, i18n.t('rules.matchLabel', uiLang));
   const matchInput = document.createElement('input');
   matchInput.type = 'text';
   matchInput.className = 'rule-match-input';
@@ -2273,7 +2288,7 @@ function renderRuleEditor(rule, index, rules) {
   matchInput.maxLength = MAX_RULE_MATCH_LENGTH;
   matchLabel.append(matchInput);
 
-  const headlineLabel = createElement('label', null, 'Wyjaśnienie ');
+  const headlineLabel = createElement('label', null, i18n.t('rules.headlineLabel', uiLang));
   const headlineInput = document.createElement('input');
   headlineInput.type = 'text';
   headlineInput.className = 'rule-headline-input';
@@ -2292,12 +2307,12 @@ function renderRuleEditor(rule, index, rules) {
     const match = matchInput.value.trim();
     const headline = headlineInput.value.trim();
     if (!match || !headline) {
-      error.textContent = 'Wypełnij oba pola.';
+      error.textContent = i18n.t('rules.fillBoth', uiLang);
       return;
     }
     const duplicate = rules.some((r, i) => i !== index && r.match.toLowerCase() === match.toLowerCase());
     if (duplicate) {
-      error.textContent = 'Inna reguła ma już taki tekst w logu.';
+      error.textContent = i18n.t('rules.duplicate', uiLang);
       return;
     }
     const next = rules.slice();
@@ -2305,7 +2320,7 @@ function renderRuleEditor(rule, index, rules) {
     saveCustomRules(next);
     editingRuleIndex = -1;
     invalidateAIResults();
-    setRulesStatus('Zapisano zmianę reguły.');
+    setRulesStatus(i18n.t('rules.saved', uiLang));
     refresh();
   });
 
@@ -2342,12 +2357,12 @@ function importCustomRulesFile(file) {
       editingRuleIndex = -1;
       invalidateAIResults();
       refresh();
-      setRulesStatus(`Zaimportowano reguły: ${merged.added} nowych, ${merged.updated} zaktualizowanych.`);
+      setRulesStatus(i18n.t('rules.importOk', uiLang, { added: merged.added, updated: merged.updated }));
     } catch (err) {
-      setRulesStatus(`Nie udało się zaimportować: ${err.message}.`, true);
+      setRulesStatus(i18n.t('rules.importFailed', uiLang, { message: err.message }), true);
     }
   };
-  reader.onerror = () => setRulesStatus(`Nie udało się wczytać pliku: ${file.name}.`, true);
+  reader.onerror = () => setRulesStatus(i18n.t('rules.fileFailed', uiLang, { name: file.name }), true);
   reader.readAsText(file);
 }
 
@@ -2496,7 +2511,7 @@ function refresh() {
   }
   // The rules panel depends only on saved rules and the inline editor state - keep typed edits
   // in the editor intact when the search box triggers a refresh.
-  const rulesPanelViewKey = `${view.rulesKey}|${editingRuleIndex}`;
+  const rulesPanelViewKey = `${view.rulesKey}|${editingRuleIndex}|${uiLang}`;
   if (rulesPanelKey !== rulesPanelViewKey) {
     renderRulesPanel(view.rules);
     rulesPanelKey = rulesPanelViewKey;
