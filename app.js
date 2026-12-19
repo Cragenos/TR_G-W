@@ -559,20 +559,33 @@ function isAuthSuccess(event) {
  * @param {import('./parser.js').LogEvent[]} events
  * @returns {Array<{severity: 'warning'|'critical', headline: string, detail: string}>}
  */
+/**
+ * Client address of an event: the parsed field, or the first `from <IP>`
+ * found in the message (sshd-style plaintext logs).
+ * @param {import('./parser.js').LogEvent} ev
+ * @returns {string|null}
+ */
+function eventAddress(ev) {
+  if (ev.ip) return ev.ip;
+  const match = /from (\d{1,3}(?:\.\d{1,3}){3})\b/.exec(ev.message || '');
+  return match ? match[1] : null;
+}
+
 function detectIncidents(events) {
   const incidents = [];
   const failuresByIp = new Map();
   const reportedSuccess = new Set();
   for (const ev of events) {
-    if (!ev.ip) continue;
+    const address = eventAddress(ev);
+    if (!address) continue;
     if (isAuthFailure(ev)) {
-      failuresByIp.set(ev.ip, (failuresByIp.get(ev.ip) || 0) + 1);
-    } else if (isAuthSuccess(ev) && failuresByIp.has(ev.ip) && !reportedSuccess.has(ev.ip)) {
-      reportedSuccess.add(ev.ip);
+      failuresByIp.set(address, (failuresByIp.get(address) || 0) + 1);
+    } else if (isAuthSuccess(ev) && failuresByIp.has(address) && !reportedSuccess.has(address)) {
+      reportedSuccess.add(address);
       incidents.push({
         severity: 'critical',
-        headline: `Możliwy udany atak z ${ev.ip}`,
-        detail: `Najpierw było ${failuresByIp.get(ev.ip)} nieudanych prób logowania z adresu ${ev.ip}, potem udane logowanie. Sprawdź, czy to nie intruz.`,
+        headline: `Możliwy udany atak z ${address}`,
+        detail: `Najpierw było ${failuresByIp.get(address)} nieudanych prób logowania z adresu ${address}, potem udane logowanie. Sprawdź, czy to nie intruz.`,
       });
     }
   }

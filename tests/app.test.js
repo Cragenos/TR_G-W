@@ -329,6 +329,17 @@ test('masking changes do not rebuild the unparsed list and lose its state', () =
   assertEqual(unparsedNeedsRebuild(state, lines, '[{"match":"x"}]'), true);
 });
 
+test('detectIncidents reads the address from the message when the event has none', () => {
+  const evs = Array.from({ length: 6 }, () => makeEvent({
+    message: 'Failed password for root from 10.0.0.7 port 22 ssh2',
+    rule: { groups: [] },
+  }));
+  evs.push(makeEvent({ message: 'Accepted password for root from 10.0.0.7 port 23 ssh2', rule: { groups: [] } }));
+  const incidents = detectIncidents(evs);
+  assertTrue(incidents.some((i) => /brute force/.test(i.headline) && i.headline.includes('10.0.0.7')));
+  assertTrue(incidents.some((i) => /udany atak/.test(i.headline) && i.headline.includes('10.0.0.7')));
+});
+
 test('detectIncidents correlates Wazuh alerts with an empty full_log', () => {
   const failed = parseLogText(JSON.stringify({
     rule: { level: 3, description: 'Failed password for root' },
