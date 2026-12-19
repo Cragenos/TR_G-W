@@ -1829,29 +1829,52 @@ function exportRawLines() {
   URL.revokeObjectURL(url);
 }
 
+/**
+ * Content of the print/PDF report as plain item descriptors.
+ * @param {{counts: {total: number}, incidents: Array<{headline: string, detail: string}>}} analysis
+ * @param {Array<{headline: string, items: import('./parser.js').LogEvent[]}>} groups
+ * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, facts: Array<{label: string, value: string}>}} explain
+ * @param {{lang?: 'pl'|'en', maskText?: (text: string) => string}} [options]
+ * @returns {Array<{tag: string, className?: string, text: string}>}
+ */
+function printReportItems(analysis, groups, explain, options = {}) {
+  const lang = options.lang === 'en' ? 'en' : 'pl';
+  const mask = typeof options.maskText === 'function' ? options.maskText : (text) => text;
+  const labels = reportLabels(lang === 'en');
+  const items = [];
+  items.push({ tag: 'h2', text: labels.title });
+  items.push({ tag: 'p', text: labels.counts(analysis.counts.total, groups.length) });
+  const incidents = analysis.incidents || [];
+  if (incidents.length) {
+    items.push({ tag: 'h3', text: labels.incidents(incidents.length) });
+    for (const incident of incidents) {
+      items.push({ tag: 'p', className: 'print-facts', text: `${mask(incident.headline)} - ${mask(incident.detail)}` });
+    }
+  }
+  for (const group of groups) {
+    const explanation = explain(group.items[0], lang);
+    items.push({ tag: 'h3', text: maskedHeadlineWithCount(group.headline, group.items.length, mask) });
+    items.push({ tag: 'p', text: mask(explanation.detail) });
+    if (explanation.facts.length) {
+      items.push({
+        tag: 'p',
+        className: 'print-facts',
+        text: explanation.facts.map((fact) => `${fact.label}: ${mask(fact.value)}`).join(' · '),
+      });
+    }
+  }
+  return items;
+}
+
 function fillPrintReport() {
   const container = document.getElementById('print-report');
   container.innerHTML = '';
   const masker = currentMasker();
-  const analysis = getAnalysis(currentView());
-  const en = uiLang === 'en';
-  const labels = reportLabels(en);
-  container.append(createElement('h2', null, labels.title));
-  container.append(createElement('p', null, labels.counts(analysis.counts.total, visibleGroups.length)));
-  if (analysis.incidents.length) {
-    container.append(createElement('h3', null, labels.incidents(analysis.incidents.length)));
-    for (const incident of analysis.incidents) {
-      container.append(createElement('p', 'print-facts', `${masker.mask(incident.headline)} - ${masker.mask(incident.detail)}`));
-    }
-  }
-  for (const group of visibleGroups) {
-    const explanation = explainEvent(group.items[0], uiLang);
-    container.append(createElement('h3', null, maskedHeadlineWithCount(group.headline, group.items.length, masker.mask)));
-    container.append(createElement('p', null, masker.mask(explanation.detail)));
-    if (explanation.facts.length) {
-      container.append(createElement('p', 'print-facts', explanation.facts.map((f) => `${f.label}: ${masker.mask(f.value)}`).join(' · ')));
-    }
-  }
+  const items = printReportItems(getAnalysis(currentView()), visibleGroups, explainEvent, {
+    lang: uiLang,
+    maskText: masker.mask,
+  });
+  for (const item of items) container.append(createElement(item.tag, item.className, item.text));
 }
 
 function printReport() {
@@ -2885,5 +2908,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems };
 }

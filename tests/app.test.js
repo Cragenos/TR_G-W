@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -505,6 +505,25 @@ test('countLines and largeInputNote describe huge logs for the hidden-textarea n
   assertMatch(one, /2 KB/);
   const many = largeInputNote(Array.from({ length: 12000 }, () => 'line').join('\n'));
   assertMatch(many, /12 000 linii\)/);
+});
+
+test('print report items cover the title, counts, incidents and groups', () => {
+  const analysis = { counts: { total: 2, important: 1 }, incidents: [{ severity: 'critical', headline: 'Atak', detail: 'opis' }] };
+  const groups = [{ headline: 'H', severity: 'info', host: 'web-01', items: [makeEvent({ raw: 'RAW' })] }];
+  const explain = () => ({
+    headline: 'x', detail: 'D', confidence: 'certain', severity: 'info',
+    facts: [{ label: 'Host', value: 'web-01' }],
+  });
+  const items = printReportItems(analysis, groups, explain, {});
+  assertEqual(items[0].text, 'Raport z analizy logów');
+  assertTrue(items.some((i) => i.text.includes('Zdarzeń: 2')));
+  assertTrue(items.some((i) => i.text === 'Incydenty (1)'));
+  assertTrue(items.some((i) => i.text === 'Atak - opis'));
+  assertTrue(items.some((i) => i.tag === 'p' && i.text === 'D'));
+  assertTrue(items.some((i) => i.className === 'print-facts' && i.text.includes('Host: web-01')));
+  const en = printReportItems(analysis, groups, explain, { lang: 'en' });
+  assertEqual(en[0].text, 'Log analysis report');
+  assertTrue(en.some((i) => i.text === 'Incidents (1)'));
 });
 
 test('buildEventGroups groups repeats or keeps every event apart', () => {
