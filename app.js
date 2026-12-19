@@ -658,6 +658,9 @@ function buildMarkdownReport(groups, explain, options = {}) {
  * @returns {{buckets: number[], min: number|null, max: number|null, bucketMs: number}}
  */
 function computeHistogram(events, bucketCount = 24) {
+  // Guard against 0/negative/NaN bucket counts: at least one bucket is
+  // needed, otherwise assignments to buckets[-1] would be lost.
+  const n = Math.max(1, Math.floor(bucketCount) || 1);
   const times = [];
   let min = Infinity;
   let max = -Infinity;
@@ -670,17 +673,17 @@ function computeHistogram(events, bucketCount = 24) {
     if (t > max) max = t;
   }
   if (!times.length) return { buckets: [], min: null, max: null, bucketMs: 0 };
-  const buckets = Array.from({ length: bucketCount }, () => 0);
+  const buckets = Array.from({ length: n }, () => 0);
   if (max === min) {
     buckets[0] = times.length;
     return { buckets, min, max, bucketMs: 0 };
   }
   const span = max - min;
   for (const t of times) {
-    const index = Math.min(bucketCount - 1, Math.floor(((t - min) / span) * bucketCount));
+    const index = Math.min(n - 1, Math.floor(((t - min) / span) * n));
     buckets[index]++;
   }
-  return { buckets, min, max, bucketMs: span / bucketCount };
+  return { buckets, min, max, bucketMs: span / n };
 }
 
 /**
@@ -821,7 +824,11 @@ function extractGraylogLines(data) {
  */
 function extractWazuhIndexerLines(data) {
   const hits = Array.isArray(data?.hits?.hits) ? data.hits.hits : [];
-  return hits.map((hit) => JSON.stringify(hit._source ?? hit));
+  // Hits without a usable _source carry no log data - skip them instead of
+  // emitting a literal "null" line.
+  return hits
+    .filter((hit) => hit && typeof hit._source === 'object' && hit._source !== null)
+    .map((hit) => JSON.stringify(hit._source));
 }
 
 const API_TIMEOUT_MS = 30000;

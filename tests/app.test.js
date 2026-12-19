@@ -351,6 +351,13 @@ test('extractWazuhIndexerLines returns one json line per hit', () => {
   assertMatch(lines[0], /"rule"/);
 });
 
+test('extractWazuhIndexerLines skips hits without a source', () => {
+  const data = { hits: { hits: [{}, { _source: null }, { _source: { rule: { level: 3 } } }] } };
+  const lines = extractWazuhIndexerLines(data);
+  assertEqual(lines.length, 1);
+  assertMatch(lines[0], /"rule"/);
+});
+
 test('basicAuth encodes credentials including polish characters', () => {
   const header = basicAuth('admin', 'hasło');
   assertEqual(header, 'Basic ' + Buffer.from('admin:hasło', 'utf8').toString('base64'));
@@ -387,6 +394,17 @@ test('computeHistogram returns buckets together with the time span', () => {
   assertEqual(h.max, Date.parse('2026-12-06T12:00:00+00:00'));
   assertEqual(h.bucketMs, (h.max - h.min) / 4);
   assertDeepEqual(h.buckets, [2, 0, 0, 1]);
+});
+
+test('computeHistogram clamps a non-positive bucket count to one bucket', () => {
+  const evs = [
+    makeEvent({ time: '2026-12-06T10:00:00+00:00' }),
+    makeEvent({ time: '2026-12-06T10:05:00+00:00' }),
+  ];
+  const h = computeHistogram(evs, 0);
+  assertEqual(h.buckets.length, 1);
+  assertEqual(h.buckets.reduce((sum, b) => sum + b, 0), 2);
+  assertEqual(Number.isFinite(h.bucketMs), true);
 });
 
 test('computeHistogram handles empty and single-timestamp input', () => {
