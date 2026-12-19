@@ -41,6 +41,8 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
    hasła, tokeny, e-maile (domyślnie) oraz adresy IP, numery kart płatniczych
    (tylko liczby przechodzące sumę kontrolną Luhn) i własne wzorce. Wyniki,
    eksport i zapytania do AI pokazują wtedy placeholdery, np. `[HASŁO-1]`.
+   Przycisk "Włącz wszystkie kategorie" przygotowuje bezpieczny eksport do
+   udostępnienia, a eksport przy wyłączonym maskowaniu wymaga potwierdzenia.
 
 ## Wyszukiwanie i filtrowanie
 

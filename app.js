@@ -1925,9 +1925,19 @@ function flushPendingRefresh() {
   if (searchDebounceTimer !== null) refresh();
 }
 
+/**
+ * Ask before writing an unmasked export to disk - it may contain secrets.
+ * @returns {boolean}
+ */
+function confirmExport() {
+  if (currentMasker().enabled) return true;
+  return window.confirm(i18n.t('export.unmaskedConfirm', uiLang));
+}
+
 function exportMarkdown() {
   flushPendingRefresh();
   if (!visibleGroups.length) return;
+  if (!confirmExport()) return;
   const masker = currentMasker();
   const incidents = getAnalysis(currentView()).incidents;
   const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled, lang: uiLang, incidents });
@@ -1945,6 +1955,7 @@ function exportMarkdown() {
 function exportCsv() {
   flushPendingRefresh();
   if (!visibleGroups.length) return;
+  if (!confirmExport()) return;
   const masker = currentMasker();
   const csv = buildCsvReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -1961,6 +1972,7 @@ function exportCsv() {
 function exportJson() {
   flushPendingRefresh();
   if (!visibleGroups.length) return;
+  if (!confirmExport()) return;
   const masker = currentMasker();
   const json = buildJsonReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
@@ -1977,6 +1989,7 @@ function exportJson() {
 function exportHtml() {
   flushPendingRefresh();
   if (!visibleGroups.length) return;
+  if (!confirmExport()) return;
   const masker = currentMasker();
   const html = buildHtmlReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -1993,6 +2006,7 @@ function exportHtml() {
 function exportRawLines() {
   flushPendingRefresh();
   if (!lastVisibleEvents.length) return;
+  if (!confirmExport()) return;
   const masker = currentMasker();
   const text = buildRawLinesExport(lastVisibleEvents, masker.mask);
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -2057,6 +2071,7 @@ function fillPrintReport() {
 
 function printReport() {
   flushPendingRefresh();
+  if (!confirmExport()) return;
   fillPrintReport();
   window.print();
 }
@@ -2850,6 +2865,16 @@ function saveMaskingSettings(settings) {
   } catch (e) { /* storage may be blocked */ }
 }
 
+/**
+ * Every masking category on - a one-click safe mode before sharing a report.
+ * @param {*} settings
+ * @returns {object}
+ */
+function maskAllCategories(settings) {
+  const s = maskApi.sanitizeMaskingSettings(settings);
+  return { ...s, enabled: true, secrets: true, tokens: true, emails: true, ips: true, cards: true };
+}
+
 const MASK_PATTERN_FORMS = {
   pl: { one: 'wzorzec', few: 'wzorce', many: 'wzorców' },
   en: { one: 'pattern', other: 'patterns' },
@@ -2923,6 +2948,12 @@ function renderMaskingPanel() {
   const enabledEl = document.getElementById('masking-enabled');
   if (!enabledEl) return;
   enabledEl.checked = s.enabled;
+  const maskAllBtn = document.getElementById('masking-all');
+  if (maskAllBtn) {
+    maskAllBtn.addEventListener('click', () => {
+      commitMaskingSettings(maskAllCategories(maskingSettings), i18n.t('masking.allEnabled', uiLang));
+    });
+  }
   for (const [key, id] of MASKING_CATEGORY_INPUTS) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -3182,5 +3213,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories };
 }
