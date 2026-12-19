@@ -32,7 +32,8 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 5. Motyw jasny/ciemny przełączasz przyciskiem w nagłówku - wybór jest
    zapamiętywany.
 6. Panel **Maskowanie danych wrażliwych** (pod polem logów) pozwala ukryć
-   hasła, tokeny, e-maile (domyślnie) oraz adresy IP i własne wzorce. Wyniki,
+   hasła, tokeny, e-maile (domyślnie) oraz adresy IP, numery kart płatniczych
+   (tylko liczby przechodzące sumę kontrolną Luhn) i własne wzorce. Wyniki,
    eksport i zapytania do AI pokazują wtedy placeholdery, np. `[HASŁO-1]`.
 
 ## Wyszukiwanie i filtrowanie

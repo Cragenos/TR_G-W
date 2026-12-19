@@ -17,6 +17,7 @@ test('mask: defaults match the agreed privacy settings', () => {
     tokens: true,
     emails: true,
     ips: false,
+    cards: false,
     customPatterns: [],
   });
   assertDeepEqual(sanitizeMaskingSettings(null), MASKING_DEFAULTS);
@@ -112,6 +113,20 @@ test('mask: IPs are off by default and validate IPv4/IPv6 when enabled', () => {
   const ipv6 = createMasker({ ...MASKING_DEFAULTS, ips: true });
   assertEqual(ipv6.mask('host fe80::1 and 2001:db8::1'), 'host [IP-1] and [IP-2]');
   assertEqual(ipv6.mask('full 2001:0db8:0000:0000:0000:0000:0000:0001'), 'full [IP-3]');
+});
+
+test('mask: card numbers are off by default and masked with stable numbering when enabled', () => {
+  assertEqual(createMasker(MASKING_DEFAULTS).mask('card 4111 1111 1111 1111'), 'card 4111 1111 1111 1111');
+  const masker = createMasker({ ...MASKING_DEFAULTS, cards: true });
+  assertEqual(masker.mask('card 4111 1111 1111 1111'), 'card [KARTY-1]');
+  assertEqual(masker.mask('again 4111111111111111 and 5500-0000-0000-0004'), 'again [KARTY-1] and [KARTY-2]');
+  assertEqual(createMasker({ ...MASKING_DEFAULTS, cards: true }, 'en').mask('card 4111 1111 1111 1111'), 'card [CARDS-1]');
+});
+
+test('mask: card masking skips digit runs that fail the Luhn check', () => {
+  const masker = createMasker({ ...MASKING_DEFAULTS, cards: true });
+  assertEqual(masker.mask('id 1234 5678 9012 3456'), 'id 1234 5678 9012 3456');
+  assertEqual(masker.mask('epoch 1700000000000000000'), 'epoch 1700000000000000000');
 });
 
 test('mask: custom patterns take precedence over built-in categories', () => {

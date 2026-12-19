@@ -2165,6 +2165,7 @@ function maskingSummaryText(settings) {
   if (s.tokens) parts.push('tokeny');
   if (s.emails) parts.push('e-maile');
   if (s.ips) parts.push('adresy IP');
+  if (s.cards) parts.push('numery kart');
   if (s.customPatterns.length) {
     parts.push(`${s.customPatterns.length} ${pluralPL(s.customPatterns.length, 'wzorzec', 'wzorce', 'wzorców')}`);
   }
@@ -2195,6 +2196,7 @@ const MASKING_CATEGORY_INPUTS = [
   ['tokens', 'masking-tokens'],
   ['emails', 'masking-emails'],
   ['ips', 'masking-ips'],
+  ['cards', 'masking-cards'],
 ];
 
 function renderMaskingPanel() {

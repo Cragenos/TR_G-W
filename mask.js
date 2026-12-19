@@ -9,12 +9,13 @@ const MASKING_DEFAULTS = Object.freeze({
   tokens: true,
   emails: true,
   ips: false,
+  cards: false,
   customPatterns: Object.freeze([]),
 });
 
 const MASK_LABELS = {
-  pl: { secrets: 'HASŁO', tokens: 'TOKEN', emails: 'E-MAIL', ips: 'IP', custom: 'WŁASNE' },
-  en: { secrets: 'PASSWORD', tokens: 'TOKEN', emails: 'EMAIL', ips: 'IP', custom: 'CUSTOM' },
+  pl: { secrets: 'HASŁO', tokens: 'TOKEN', emails: 'E-MAIL', ips: 'IP', cards: 'KARTY', custom: 'WŁASNE' },
+  en: { secrets: 'PASSWORD', tokens: 'TOKEN', emails: 'EMAIL', ips: 'IP', cards: 'CARDS', custom: 'CUSTOM' },
 };
 
 const PLACEHOLDER_RE = /^\[[^\]\n]+-\d+\]$/;
@@ -62,6 +63,7 @@ const EMAIL_RE = new RegExp(
 const IPV4_OCTET_SRC = String.raw`(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`;
 const IPV4_RE = new RegExp(`\\b(?:${IPV4_OCTET_SRC}\\.){3}${IPV4_OCTET_SRC}\\b`, 'g');
 const IPV4_EXACT_RE = new RegExp(`^(?:${IPV4_OCTET_SRC}\\.){3}${IPV4_OCTET_SRC}$`);
+const CREDIT_CARD_RE = /\b(?:\d[ -]?){12,18}\d\b/g;
 const IPV6_CANDIDATE_RE = /[0-9A-Fa-f:]+(?:\.[0-9]{1,3})*/g;
 const IPV6_GROUP_RE = /^[0-9A-Fa-f]{1,4}$/;
 const IPV6_ZONE_RE = /^%[A-Za-z0-9_.~%-]+/;
@@ -178,6 +180,7 @@ function sanitizeMaskingSettings(value) {
     tokens: flag('tokens', true),
     emails: flag('emails', true),
     ips: flag('ips', false),
+    cards: flag('cards', false),
     customPatterns: sanitizeCustomPatterns(src.customPatterns),
   };
 }
@@ -207,6 +210,7 @@ function createMasker(settings, lang = 'pl') {
     || normalized.tokens
     || normalized.emails
     || normalized.ips
+    || normalized.cards
     || normalized.customPatterns.length > 0
   );
 
@@ -354,6 +358,7 @@ function createMasker(settings, lang = 'pl') {
       }
       IPV6_CANDIDATE_RE.lastIndex = 0;
     }
+    if (normalized.cards) scanWhole(CREDIT_CARD_RE);
     return regions;
   }
 
@@ -490,7 +495,43 @@ function createMasker(settings, lang = 'pl') {
     return out + text.slice(last);
   }
 
-  function maskIpv4Text(text) {
+  function luhnValid(digits) {
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = digits.charCodeAt(i) - 48;
+    if (double) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+function maskCardsText(text) {
+  const spans = placeholderSpans(text);
+  let out = '';
+  let last = 0;
+  CREDIT_CARD_RE.lastIndex = 0;
+  let m;
+  while ((m = CREDIT_CARD_RE.exec(text))) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (spans.some(([s, e]) => start < e && end > s)) continue;
+    // Spaced, dashed and plain forms of one card share a placeholder, and a
+    // digit run that fails Luhn is almost certainly not a card number.
+    const digits = m[0].replace(/[ -]/g, '');
+    if (digits.length < 13 || digits.length > 19 || !luhnValid(digits)) continue;
+    out += text.slice(last, start) + tokenFor('cards', digits);
+    last = end;
+    CREDIT_CARD_RE.lastIndex = end;
+  }
+  return out + text.slice(last);
+}
+
+function maskIpv4Text(text) {
     const spans = placeholderSpans(text);
     let out = '';
     let last = 0;
@@ -530,6 +571,7 @@ function createMasker(settings, lang = 'pl') {
       out = replaceStartingInsideSpans(out, EMAIL_RE, (match) => (match ? tokenFor('emails', match) : match));
     }
     if (normalized.ips) out = maskIps(out);
+    if (normalized.cards) out = maskCardsText(out);
     return out;
   }
 
