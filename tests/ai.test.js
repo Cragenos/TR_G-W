@@ -19,6 +19,16 @@ test('ai: posts single log line to OpenAI-compatible endpoint', async () => {
   assertTrue(userMsg.includes('{"single":"line"}'));
 });
 
+test('ai: very long raw lines are truncated in the prompt', () => {
+  const ev = makeEvent({ raw: 'x'.repeat(50000) + ' SECRET-AT-END' });
+  const msgs = buildAIMessages(ev, explainEvent(ev));
+  const text = msgs.map((m) => m.content).join('\n');
+  assertTrue(text.length < 10000);
+  assertTrue(!text.includes('SECRET-AT-END'));
+  const short = buildAIMessages(makeEvent({ raw: 'short line' }), explainEvent(makeEvent({ raw: 'short line' })));
+  assertTrue(short.map((m) => m.content).join('\n').includes('short line'));
+});
+
 test('ai: messages contain only the one event, never a whole file', () => {
   const ev = makeEvent({ raw: 'LINE-A' });
   const msgs = buildAIMessages(ev, explainEvent(ev));

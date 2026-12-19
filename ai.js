@@ -11,6 +11,8 @@ const AI_PROVIDERS = {
 };
 
 const AI_TIMEOUT_MS = 60000;
+// One huge raw line must not send megabytes to the model.
+const AI_MAX_RAW_CHARS = 4000;
 const AI_RETRY_ATTEMPTS = 3;
 const AI_RETRY_DELAY_MS = 1000;
 
@@ -54,7 +56,7 @@ function resolveAIConfig(config = {}) {
 function buildAIMessages(event, explanation, lang = 'pl', maskText = (text) => text) {
   const isEn = lang === 'en';
   const mask = typeof maskText === 'function' ? maskText : (text) => text;
-  const raw = mask(String(event.raw ?? ''));
+  const raw = mask(String(event.raw ?? '')).slice(0, AI_MAX_RAW_CHARS);
   const headline = mask(String(explanation.headline ?? ''));
   const facts = explanation.facts.map((f) => `${f.label}: ${mask(String(f.value ?? ''))}`).join('\n');
   let userContent = isEn

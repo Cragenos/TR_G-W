@@ -1306,6 +1306,35 @@ function httpBlocked(url, allowHttp) {
 }
 
 /**
+ * True when the endpoint stays on this machine (localhost/loopback).
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isLocalEndpoint(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(host);
+  } catch (e) {
+    return true; // empty or unparseable - the default endpoint is local
+  }
+}
+
+/**
+ * Confirmation text before sending log data to AI, or null when nothing can
+ * leave the machine unmasked.
+ * @param {{endpoint: string, maskingEnabled: boolean, lang?: 'pl'|'en'}} params
+ * @returns {string|null}
+ */
+function aiSendWarning({ endpoint, maskingEnabled, lang = 'pl' }) {
+  const remote = !isLocalEndpoint(endpoint);
+  const host = remote ? new URL(endpoint).host : '';
+  if (!maskingEnabled && remote) return i18n.t('ai.guardUnmaskedRemote', lang, { host });
+  if (!maskingEnabled) return i18n.t('ai.guardUnmasked', lang);
+  if (remote) return i18n.t('ai.guardRemote', lang, { host });
+  return null;
+}
+
+/**
  * Translate the chosen range (relative seconds or custom datetime-local bounds) into absolute times.
  * @param {string} rangeValue
  * @param {string} customFrom
@@ -1859,6 +1888,17 @@ function createAIButton(event, explanation, card, answerKey) {
     card.append(answerEl);
     let streamed = '';
     try {
+      const warning = aiSendWarning({
+        endpoint: aiConfigFromForm().endpoint,
+        maskingEnabled: currentMasker().enabled,
+        lang: uiLang,
+      });
+      if (warning && !window.confirm(warning)) {
+        answerEl.remove();
+        button.textContent = i18n.t('ai.explain', uiLang);
+        button.classList.remove('ai-button--cancel');
+        return;
+      }
       const answer = await explainWithAI(event, explanation, {
         ...aiConfigFromForm(),
         signal: controller.signal,
@@ -2709,7 +2749,12 @@ function initAISummary() {
     }
     if (!visibleGroups.length) return;
     const masker = currentMasker();
-    const maskingNote = i18n.t(masker.enabled ? 'ai.confirmMasked' : 'ai.confirmUnmasked', uiLang);
+    let maskingNote = i18n.t(masker.enabled ? 'ai.confirmMasked' : 'ai.confirmUnmasked', uiLang);
+    const endpoint = document.getElementById('ai-endpoint').value.trim()
+      || (AI_PROVIDERS[document.getElementById('ai-provider').value] || AI_PROVIDERS[AI_DEFAULTS.provider]).defaultEndpoint;
+    if (!isLocalEndpoint(endpoint)) {
+      maskingNote += ' ' + i18n.t('ai.confirmRemote', uiLang, { host: new URL(endpoint).host });
+    }
     const confirmed = window.confirm(i18n.t('ai.confirm', uiLang, { masking: maskingNote }));
     if (!confirmed) return;
     const result = document.getElementById('ai-summary-result');
@@ -3218,5 +3263,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning };
 }
