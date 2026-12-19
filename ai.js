@@ -34,6 +34,7 @@ function resolveAIConfig(config = {}) {
     lang: config.lang === 'en' ? 'en' : 'pl',
     timeoutMs: config.timeoutMs,
     retryDelayMs: config.retryDelayMs,
+    onDelta: config.onDelta,
     signal: config.signal,
   };
 }
@@ -91,7 +92,7 @@ function buildProviderRequest(messages, config) {
     options: {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model: resolved.model, messages, temperature: 0.2, max_tokens: 300 }),
+      body: JSON.stringify({ model: resolved.model, messages, temperature: 0.2, max_tokens: 300, ...(resolved.onDelta ? { stream: true } : {}) }),
     },
   };
 }
@@ -119,6 +120,50 @@ function parseProviderResponse(provider, data) {
   // Some OpenAI-compatible endpoints return content as text blocks instead of
   // a plain string.
   return responseText(data?.choices?.[0]?.message?.content);
+}
+
+/**
+ * Read an SSE stream of chat deltas, reporting each text piece to onDelta.
+ * Also returns the raw body so a server that ignores `stream: true` can still
+ * be handled as plain JSON.
+ * @param {Response} response
+ * @param {(delta: string) => void} onDelta
+ * @param {Promise<never>} aborted - rejects when the request is aborted
+ * @returns {Promise<{answer: string, raw: string}>}
+ */
+async function readStreamedAnswer(response, onDelta, aborted) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let raw = '';
+  let answer = '';
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), aborted]);
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      raw += chunk;
+      buffer += chunk;
+      let newline;
+      while ((newline = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const delta = JSON.parse(payload)?.choices?.[0]?.delta?.content;
+          if (typeof delta === 'string' && delta) {
+            answer += delta;
+            onDelta(delta);
+          }
+        } catch (e) { /* keep-alive or non-JSON data line */ }
+      }
+    }
+  } finally {
+    if (typeof reader.releaseLock === 'function') reader.releaseLock();
+  }
+  return { answer, raw };
 }
 
 /**
@@ -189,6 +234,24 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     }
 
     if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);
+    if (typeof resolved.onDelta === 'function' && resolved.provider !== 'gemini' && response.body) {
+      let streamed;
+      try {
+        streamed = await readStreamedAnswer(response, resolved.onDelta, aborted);
+      } catch (err) {
+        if (timedOut || externalAborted) throw abortError();
+        throw new Error('Model zwrócił odpowiedź, której nie umiem odczytać (to nie JSON) - sprawdź adres endpointu');
+      }
+      if (streamed.answer) return streamed.answer.trim();
+      // The server ignored stream:true and sent one plain JSON body.
+      let data = null;
+      try {
+        data = JSON.parse(streamed.raw);
+      } catch (e) { /* not JSON either */ }
+      const content = parseProviderResponse(resolved.provider, data);
+      if (!content) throw new Error('Model zwrócił pustą odpowiedź');
+      return content.trim();
+    }
     let data;
     try {
       data = await Promise.race([response.json(), aborted]);

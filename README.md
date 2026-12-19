@@ -138,6 +138,9 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   zamiast haseł, tokenów, e-maili (i IP, jeśli włączone); odpowiedź AI też jest
   wyświetlana po zamaskowaniu. Gdy maskowanie jest wyłączone, nie wysyłaj
   logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.
+- Odpowiedź modelu pojawia się na żywo (streaming), więc dłuższe wyjaśnienie
+  widać od razu, a nie dopiero po zakończeniu. Wyświetlany tekst jest maskowany
+  na bieżąco, tak jak cała reszta odpowiedzi.
 - Zapytanie ma limit 60 s i można je w trakcie przerwać przyciskiem "Anuluj".
   Przejściowy błąd sieci jest ponawiany (do 3 prób z krótkim odstępem), więc
   chwilowa niedostępność modelu nie kończy się od razu błędem.

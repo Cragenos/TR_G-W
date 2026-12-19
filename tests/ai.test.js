@@ -1,4 +1,4 @@
-const { test, assertEqual, assertTrue, assertMatch } = require('./assert.js');
+const { test, assertEqual, assertDeepEqual, assertTrue, assertMatch } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
 const { explainEvent } = require('../explain.js');
 const { explainWithAI, buildAIMessages, summarizeWithAI, buildSummaryMessages, buildProviderRequest } = require('../ai.js');
@@ -154,6 +154,73 @@ test('ai: structured content blocks become readable text instead of a TypeError'
   const ev = makeEvent({ raw: 'LINE-BLOCK' });
   const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm' }, fakeFetch);
   assertEqual(answer, 'block one\nblock two');
+});
+
+function sseFetch(chunks) {
+  return async () => ({
+    ok: true,
+    status: 200,
+    body: new ReadableStream({
+      start(controller) {
+        const encoder = new TextEncoder();
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    }),
+  });
+}
+
+test('ai: streaming deltas are reported and joined into the answer', async () => {
+  const fakeFetch = sseFetch([
+    'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
+    'data: {"choices":[{"delta":{"content":"lo"}}]}\n\n',
+    'data: [DONE]\n\n',
+  ]);
+  const deltas = [];
+  const ev = makeEvent({ raw: 'LINE-S' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm', onDelta: (d) => deltas.push(d) }, fakeFetch);
+  assertEqual(answer, 'Hello');
+  assertEqual(deltas.join(''), 'Hello');
+});
+
+test('ai: streaming buffer handles an SSE event split across chunks', async () => {
+  const fakeFetch = sseFetch([
+    'data: {"choices":[{"delta":{"content":"par',
+    'tial"}}]}\n\ndata: {"choices":[{"delta":{"content":" done"}}]}\n\n',
+  ]);
+  const deltas = [];
+  const ev = makeEvent({ raw: 'LINE-S2' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm', onDelta: (d) => deltas.push(d) }, fakeFetch);
+  assertEqual(answer, 'partial done');
+  assertDeepEqual(deltas, ['partial', ' done']);
+});
+
+test('ai: streaming requests set stream:true in the body', async () => {
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = JSON.parse(options.body);
+    return sseFetch(['data: {"choices":[{"delta":{"content":"x"}}]}\n\n'])();
+  };
+  const ev = makeEvent({ raw: 'LINE-S3' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm', onDelta: () => {} }, fakeFetch);
+  assertEqual(captured.stream, true);
+  assertEqual(answer, 'x');
+});
+
+test('ai: a server ignoring stream:true still returns the JSON answer', async () => {
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ choices: [{ message: { content: 'plain json' } }] })));
+        controller.close();
+      },
+    }),
+  });
+  const ev = makeEvent({ raw: 'LINE-S4' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { endpoint: 'http://x/v1', model: 'm', onDelta: () => {} }, fakeFetch);
+  assertEqual(answer, 'plain json');
 });
 
 function abortableFetch(url, options) {

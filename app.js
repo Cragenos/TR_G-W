@@ -1452,19 +1452,33 @@ function createAIButton(event, explanation, card, answerKey) {
     const generation = aiAnswersGeneration;
     button.textContent = 'Anuluj';
     button.classList.add('ai-button--cancel');
+    const answerEl = createElement('p', 'ai-explanation', 'Wyjaśnienie AI: ');
+    const answerText = document.createElement('span');
+    answerEl.append(answerText);
+    card.append(answerEl);
+    let streamed = '';
     try {
       const answer = await explainWithAI(event, explanation, {
         ...aiConfigFromForm(),
         signal: controller.signal,
+        onDelta: (delta) => {
+          if (generation !== aiAnswersGeneration) return;
+          streamed += delta;
+          // A fresh masker per snapshot keeps placeholder numbering consistent;
+          // masking partial text with the shared masker could pollute it.
+          const snapshot = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
+          answerText.textContent = snapshot.mask(streamed);
+        },
       });
       if (generation !== aiAnswersGeneration) return;
       aiAnswers.set(answerKey, answer);
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
-      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${currentMasker().mask(answer)}`));
+      answerText.textContent = currentMasker().mask(answer);
       button.remove();
     } catch (err) {
       if (generation !== aiAnswersGeneration) return;
+      answerEl.remove();
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
       card.append(createElement('p', 'ai-error', `AI nie odpowiedziało: ${err.message}`));
