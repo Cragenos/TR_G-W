@@ -264,6 +264,18 @@ test('ai: gemini streaming uses streamGenerateContent and joins text parts', asy
   assertTrue(captured.includes('key=k'));
 });
 
+test('ai: english config gets english error messages', async () => {
+  const fakeFetch = async () => { throw new TypeError('fetch failed'); };
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), { endpoint: 'http://x/v1', model: 'm', lang: 'en', retryDelayMs: 0 }, fakeFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /Could not reach the model/);
+});
+
 function abortableFetch(url, options) {
   return new Promise((resolve, reject) => {
     const fail = () => {
