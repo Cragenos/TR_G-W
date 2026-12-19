@@ -671,18 +671,47 @@ function csvEscape(value) {
  * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
  * @returns {string}
  */
-function buildCsvReport(groups, explain, options = {}) {
+function buildCsvReportRows(groups, explain, options = {}) {
   const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
-  const lines = ['severity,headline,host,events,confidence,detail'];
+  const rows = [];
   for (const group of groups) {
     const explanation = explain(group.items[0], options.lang);
     const headline = maskedHeadlineWithCount(group.headline, group.items.length, maskText);
     const host = group.host === null || group.host === undefined ? '-' : maskText(String(group.host));
     const detail = maskText(explanation.detail);
-    const row = [group.severity, headline, host, String(group.items.length), explanation.confidence ?? '', detail];
-    lines.push(row.map(csvEscape).join(','));
+    rows.push({
+      severity: group.severity,
+      headline,
+      host,
+      events: group.items.length,
+      confidence: explanation.confidence ?? '',
+      detail,
+    });
+  }
+  return rows;
+}
+
+function buildCsvReport(groups, explain, options = {}) {
+  const rows = buildCsvReportRows(groups, explain, options);
+  const lines = ['severity,headline,host,events,confidence,detail'];
+  for (const row of rows) {
+    const values = [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail];
+    lines.push(values.map(csvEscape).join(','));
   }
   return lines.join('\n');
+}
+
+function buildJsonReport(groups, explain, options = {}) {
+  return JSON.stringify(buildCsvReportRows(groups, explain, options), null, 2);
+}
+
+function buildHtmlReport(groups, explain, options = {}) {
+  const rows = buildCsvReportRows(groups, explain, options);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const header = ['severity', 'headline', 'host', 'events', 'confidence', 'detail'];
+  const headerCells = header.map((h) => `<th>${esc(h)}</th>`);
+  const bodyRows = rows.map((row) => '<tr>' + [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail].map((v) => `<td>${esc(v)}</td>`).join('') + '</tr>');
+  return `<table><thead><tr>${headerCells.join('')}</tr></thead><tbody>${bodyRows.join('')}</tbody></table>`;
 }
 
 /**
@@ -1402,6 +1431,36 @@ function exportCsv() {
   const link = document.createElement('a');
   link.href = url;
   link.download = 'raport-logow.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportJson() {
+  if (!visibleGroups.length) return;
+  const masker = currentMasker();
+  const json = buildJsonReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'raport-logow.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportHtml() {
+  if (!visibleGroups.length) return;
+  const masker = currentMasker();
+  const html = buildHtmlReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'raport-logow.html';
   document.body.append(link);
   link.click();
   link.remove();
@@ -2320,6 +2379,8 @@ function init() {
   document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
   document.getElementById('export-md').addEventListener('click', exportMarkdown);
   document.getElementById('export-csv').addEventListener('click', exportCsv);
+  document.getElementById('export-json').addEventListener('click', exportJson);
+  document.getElementById('export-html').addEventListener('click', exportHtml);
   document.getElementById('export-pdf').addEventListener('click', printReport);
   document.getElementById('export-rules-btn').addEventListener('click', () => {
     exportCustomRules(loadCustomRules());
@@ -2366,5 +2427,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild };
 }

@@ -108,7 +108,7 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   stała w obrębie logu.
 - Maskowanie działa wszędzie tam, gdzie widać treść logu: w kartach zdarzeń,
   incydentach, nierozpoznanych liniach, statystykach i chipach hostów,
-  eksporcie Markdown, CSV, wydruku/PDF oraz w odpowiedziach AI. **Wyszukiwarka,
+  eksporcie Markdown, CSV, JSON, HTML, wydruku/PDF oraz w odpowiedziach AI. **Wyszukiwarka,
   filtry, sortowanie i analiza nadal pracują na oryginalnym logu** - możesz
   szukać po ukrytym IP lub e-mailu.
 - **Własne wzorce** to wyrażenia regularne (regex) z krótką etykietą, np.

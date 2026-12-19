@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: only important keeps warning and critical', () => {
@@ -617,6 +617,33 @@ test('buildCsvReport builds CSV rows for groups', () => {
   const explain = () => ({ headline: 'x', detail: 'Szczegóły, pierwsze.', confidence: 'likely', severity: 'critical', facts: [] });
   const csv = buildCsvReport(groups, explain, {});
   assertEqual(csv, 'severity,headline,host,events,confidence,detail\ncritical,Failed login,WEB-01,1,likely,"Szczegóły, pierwsze."\ninfo,"Other, thing",-,1,likely,"Szczegóły, pierwsze."');
+});
+
+test('buildJsonReport serializes the same rows as JSON', () => {
+  const groups = [
+    { key: 'k1', headline: 'Failed login', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' })] },
+    { key: 'k2', headline: 'Other, thing', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-2' })] },
+  ];
+  const explain = () => ({ headline: 'x', detail: 'Szczegóły, pierwsze.', confidence: 'likely', severity: 'critical', facts: [] });
+  const json = buildJsonReport(groups, explain, {});
+  const parsed = JSON.parse(json);
+  assertEqual(parsed.length, 2);
+  assertEqual(parsed[0].severity, 'critical');
+  assertEqual(parsed[1].headline, 'Other, thing');
+  assertTrue(parsed[0].detail.includes('Szczegóły, pierwsze.'));
+});
+
+test('buildHtmlReport renders a table with the same rows', () => {
+  const groups = [
+    { key: 'k1', headline: 'Failed login', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' })] },
+  ];
+  const explain = () => ({ headline: 'x', detail: 'Szczegóły, pierwsze.', confidence: 'likely', severity: 'critical', facts: [] });
+  const html = buildHtmlReport(groups, explain, {});
+  assertTrue(html.includes('<table>'));
+  assertTrue(html.includes('<th>severity</th>'));
+  assertTrue(html.includes('<th>headline</th>'));
+  assertTrue(html.includes('Failed login'));
+  assertTrue(html.includes('Szczegóły, pierwsze.'));
 });
 
 test('markdown report masks headline, host, detail and raw line on request', () => {
