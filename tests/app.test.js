@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -507,11 +507,21 @@ test('countLines and largeInputNote describe huge logs for the hidden-textarea n
   assertMatch(many, /12 000 linii\)/);
 });
 
+test('buildEventGroups groups repeats or keeps every event apart', () => {
+  const evs = [makeEvent({ raw: 'a' }), makeEvent({ raw: 'a' }), makeEvent({ raw: 'b' })];
+  const explain = () => ({ headline: 'To samo' });
+  assertEqual(buildEventGroups(evs, explain, true).length, 1);
+  const flat = buildEventGroups(evs, explain, false);
+  assertEqual(flat.length, 3);
+  assertEqual(flat[0].items.length, 1);
+  assertTrue(new Set(flat.map((g) => g.key)).size === 3);
+});
+
 test('resetFilterState clears chips and restores default sort', () => {
   const state = { severities: ['critical'], hosts: ['A'], sources: ['gelf'], sort: 'severity', fromMs: 1, toMs: 2 };
   const returned = resetFilterState(state);
   assertTrue(returned === state);
-  assertDeepEqual(state, { severities: [], hosts: [], sources: [], sort: 'original', fromMs: null, toMs: null });
+  assertDeepEqual(state, { severities: [], hosts: [], sources: [], sort: 'original', fromMs: null, toMs: null, grouped: true });
 });
 
 test('sanitizeCustomRules trims, drops invalid entries and dedupes matches', () => {

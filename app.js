@@ -299,6 +299,23 @@ function groupEvents(events, explain) {
   return [...groups.values()];
 }
 
+/**
+ * Build the displayed groups: grouped repeats, or one group per event.
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {(event: import('./parser.js').LogEvent) => {headline: string}} explain
+ * @param {boolean} [grouped]
+ */
+function buildEventGroups(events, explain, grouped = true) {
+  if (grouped) return groupEvents(events, explain);
+  return events.map((ev, index) => ({
+    key: `event-${index}`,
+    headline: explain(ev).headline,
+    severity: ev.severity,
+    host: ev.host,
+    items: [ev],
+  }));
+}
+
 const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'rule', 'message', 'raw', 'time', 'level'];
 
 function compileSearchRegex(pattern, flags = '') {
@@ -1889,7 +1906,7 @@ function scheduleQueryRefresh() {
   }, SEARCH_DEBOUNCE_MS);
 }
 
-const filterState = { severities: [], hosts: [], sources: [], sort: 'original', fromMs: null, toMs: null };
+const filterState = { severities: [], hosts: [], sources: [], sort: 'original', fromMs: null, toMs: null, grouped: true };
 
 function resetFilterState(state) {
   state.severities.length = 0;
@@ -1898,6 +1915,7 @@ function resetFilterState(state) {
   state.sort = 'original';
   state.fromMs = null;
   state.toMs = null;
+  state.grouped = true;
   return state;
 }
 
@@ -1907,6 +1925,8 @@ function resetFilters() {
   if (queryEl) queryEl.value = '';
   const onlyImportantEl = document.getElementById('only-important');
   if (onlyImportantEl) onlyImportantEl.checked = false;
+  const groupEl = document.getElementById('group-events');
+  if (groupEl) groupEl.checked = true;
   const sortEl = document.getElementById('sort-select');
   if (sortEl) sortEl.value = 'original';
   const fromEl = document.getElementById('filter-from');
@@ -2315,7 +2335,7 @@ function refresh() {
   const sorted = sortEvents(filtered, filterState.sort);
   lastVisibleEvents = sorted;
   lastQueryTokens = parseSearchQuery(queryValue).tokens;
-  renderResults(groupEvents(sorted, (ev) => ({ headline: headlineFor(ev) })));
+  renderResults(buildEventGroups(sorted, (ev) => ({ headline: headlineFor(ev) }), filterState.grouped));
   // Whole-file analysis only changes when the loaded log or rules change - skip DOM work on filter edits.
   if (analysis !== lastRenderedAnalysis || maskKey !== lastRenderedMaskingKey) {
     renderIncidents(analysis.incidents);
@@ -2730,6 +2750,11 @@ function init() {
     refresh();
   });
   document.getElementById('only-important').addEventListener('change', refresh);
+  const groupEl = document.getElementById('group-events');
+  groupEl.addEventListener('change', () => {
+    filterState.grouped = groupEl.checked;
+    refresh();
+  });
   document.getElementById('sort-select').addEventListener('change', (e) => {
     filterState.sort = e.target.value;
     refresh();
@@ -2831,5 +2856,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups };
 }
