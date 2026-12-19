@@ -24,6 +24,13 @@ const maskApi = (typeof module !== 'undefined' && module.exports)
       createMasker,
     };
 
+// In the browser t/plural/applyStaticTranslations are globals from i18n.js
+// (loaded first); in Node they come from require. A namespace avoids
+// redeclaring those global names here.
+const i18n = (typeof module !== 'undefined' && module.exports)
+  ? require('./i18n.js')
+  : { t, plural, applyStaticTranslations };
+
 const CUSTOM_RULES_KEY = 'customRules';
 const RULES_EXPORT_FORMAT = 'log-translator-rules';
 const RULES_EXPORT_VERSION = 1;
@@ -1447,7 +1454,7 @@ const THEME_KEY = 'theme';
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   const button = document.getElementById('theme-toggle');
-  if (button) button.textContent = theme === 'dark' ? 'Jasny motyw' : 'Ciemny motyw';
+  if (button) button.textContent = i18n.t(theme === 'dark' ? 'header.themeLight' : 'header.themeDark', uiLang);
 }
 
 function initTheme() {
@@ -1467,6 +1474,11 @@ function initTheme() {
   });
   document.getElementById('lang-select').addEventListener('change', (e) => {
     uiLang = e.target.value;
+    // Static texts first - refresh() then rewrites the dynamic ones.
+    i18n.applyStaticTranslations(uiLang);
+    document.documentElement.lang = uiLang;
+    document.title = i18n.t('app.title', uiLang);
+    applyTheme(document.documentElement.dataset.theme || 'light');
     refresh();
   });
 }

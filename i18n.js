@@ -6,6 +6,10 @@
 const I18N = {
   pl: {
     'app.title': 'Translator logów Graylog / Wazuh',
+    'header.subtitle': 'Wklej surowy log - dostaniesz wyjaśnienie po ludzku.',
+    'header.langTitle': 'Język wyjaśnień',
+    'header.themeDark': 'Ciemny motyw',
+    'header.themeLight': 'Jasny motyw',
     'header.themeToggle': 'Przełącz motyw jasny/ciemny',
     'input.placeholder': 'Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj...',
     'search.queryTitle': 'Wiele słów = wszystkie muszą pasować. "fraza" = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu. /wzorzec/ lub re:wzorzec = wyrażenie regularne.',
@@ -13,6 +17,10 @@ const I18N = {
   },
   en: {
     'app.title': 'Graylog / Wazuh log translator',
+    'header.subtitle': 'Paste a raw log - you will get an explanation in plain language.',
+    'header.langTitle': 'Explanation language',
+    'header.themeDark': 'Dark theme',
+    'header.themeLight': 'Light theme',
     'header.themeToggle': 'Toggle light/dark theme',
     'input.placeholder': 'Paste raw logs (Wazuh, Graylog, syslog, any text) or drop a file here...',
     'search.queryTitle': 'Multiple words = all must match. "phrase" = exact fragment. -word = exclude. field:value = search a field. /pattern/ or re:pattern = regular expression.',

@@ -9,16 +9,16 @@
 <body>
   <header class="app-header">
     <div class="app-header__top">
-      <h1>Translator logów Graylog / Wazuh</h1>
+      <h1 data-i18n="app.title">Translator logów Graylog / Wazuh</h1>
       <div class="header-controls">
-        <select id="lang-select" title="Język wyjaśnień">
+        <select id="lang-select" title="Język wyjaśnień" data-i18n-title="header.langTitle">
           <option value="pl">Polski</option>
           <option value="en">English</option>
         </select>
-        <button id="theme-toggle" class="theme-toggle" type="button">Ciemny motyw</button>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Przełącz motyw jasny/ciemny" data-i18n-aria-label="header.themeToggle">Ciemny motyw</button>
       </div>
     </div>
-    <p class="subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
+    <p class="subtitle" data-i18n="header.subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
   </header>
   <main>
     <section class="input-section">
