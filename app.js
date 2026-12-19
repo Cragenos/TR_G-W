@@ -339,10 +339,10 @@ function buildEventGroups(events, explain, grouped = true) {
 
 const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'rule', 'message', 'raw', 'time', 'level'];
 
-function compileSearchRegex(pattern, flags = '') {
+function compileSearchRegex(pattern, flags = '', lang = 'pl') {
   let clean = 'i';
   for (const flag of flags) {
-    if (!'ims'.includes(flag)) throw new Error('nieznana flaga');
+    if (!'ims'.includes(flag)) throw new Error(i18n.t('search.errorUnknownFlag', lang));
     if (!clean.includes(flag)) clean += flag;
   }
   return new RegExp(pattern, clean);
@@ -359,7 +359,7 @@ function compileSearchRegex(pattern, flags = '') {
  * @param {string} input
  * @returns {{tokens: Array<{raw: string, negated: boolean, field: string|null, value: string, needle: string, regex: RegExp|null}>, errors: Array<{raw: string, message: string}>}}
  */
-function parseSearchQuery(input) {
+function parseSearchQuery(input, lang = 'pl') {
   const text = String(input ?? '');
   const tokens = [];
   const errors = [];
@@ -410,7 +410,7 @@ function parseSearchQuery(input) {
         }
         buf += text[i++];
       }
-      if (!closed) error = 'brak zamykającego cudzysłowu';
+      if (!closed) error = i18n.t('search.errorUnclosedQuote', lang);
       else value = buf;
     } else if (text.slice(i, i + 3) === 're:') {
       i += 3;
@@ -419,10 +419,10 @@ function parseSearchQuery(input) {
       const pattern = text.slice(patternStart, i);
       if (pattern) {
         try {
-          regex = compileSearchRegex(pattern);
+          regex = compileSearchRegex(pattern, '', lang);
           value = pattern;
         } catch (e) {
-          error = 'niepoprawny wzorzec wyrażenia regularnego';
+          error = i18n.t('search.errorBadRegex', lang);
         }
       }
     } else if (text[i] === '/') {
@@ -455,10 +455,10 @@ function parseSearchQuery(input) {
           i = k;
           if (buf) {
             try {
-              regex = compileSearchRegex(buf, trailing);
+              regex = compileSearchRegex(buf, trailing, lang);
               value = buf;
             } catch (e) {
-              error = 'niepoprawny wzorzec wyrażenia regularnego';
+              error = i18n.t('search.errorBadRegex', lang);
             }
           }
         } else {
@@ -2048,7 +2048,8 @@ function renderChips(analysis) {
   const container = document.getElementById('chips');
   if (!container) return;
   const masker = currentMasker();
-  const key = `${masker.key}\u0001${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
+  const severityChipLabels = uiLang === 'en' ? severityLabelsEn : severityLabels;
+  const key = `${uiLang}\u0001${masker.key}\u0001${analysis.chipHosts.join('\u0000')}\u0001${analysis.chipSources.join('\u0000')}`;
   if (chipsKey === key && container.children.length) {
     // Same set of chips - only refresh the active highlight instead of rebuilding the DOM.
     const children = container.children;
@@ -2073,7 +2074,7 @@ function renderChips(analysis) {
     container.append(chip);
   };
   for (const sev of ['critical', 'warning', 'notice', 'info']) {
-    addChip(severityLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
+    addChip(severityChipLabels[sev], filterState.severities.includes(sev), () => toggleIn(filterState.severities, sev));
   }
   for (const host of analysis.chipHosts) {
     addChip(masker.mask(host), filterState.hosts.includes(host), () => toggleIn(filterState.hosts, host));
@@ -2400,10 +2401,10 @@ function updateQueryError(query) {
   const errorEl = document.getElementById('query-error');
   const input = document.getElementById('query');
   if (!errorEl) return;
-  const { errors } = parseSearchQuery(query);
+  const { errors } = parseSearchQuery(query, uiLang);
   if (errors.length) {
     errorEl.hidden = false;
-    errorEl.textContent = `Błąd w wyszukiwaniu: ${errors.map((e) => `${e.raw} (${e.message})`).join('; ')}`;
+    errorEl.textContent = i18n.t('search.errorPrefix', uiLang, { errors: errors.map((e) => `${e.raw} (${e.message})`).join('; ') });
     if (input) {
       input.classList.add('query-input--error');
       input.setAttribute('aria-invalid', 'true');

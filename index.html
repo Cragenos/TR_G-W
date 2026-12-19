@@ -104,30 +104,36 @@
     </details>
     <section id="summary" hidden>
       <span id="summary-counts"></span>
-      <input type="search" id="query" placeholder="Szukaj: słowa, &quot;fraza&quot;, -wyklucz, host:web-01" title='Wiele słów = wszystkie muszą pasować. &quot;fraza&quot; = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level). /wzorzec/ lub re:wzorzec = wyrażenie regularne.'>
-      <label class="only-important"><input type="checkbox" id="only-important"> tylko ważne</label>
-      <label class="only-important"><input type="checkbox" id="group-events" checked> grupuj powtórzenia</label>
-      <select id="sort-select" title="Sortowanie">
-        <option value="original">Kolejność w logu</option>
-        <option value="severity">Najpoważniejsze najpierw</option>
-        <option value="newest">Najnowsze najpierw</option>
+      <input type="search" id="query" placeholder="Szukaj: słowa, &quot;fraza&quot;, -wyklucz, host:web-01" data-i18n-placeholder="search.placeholder" title='Wiele słów = wszystkie muszą pasować. &quot;fraza&quot; = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level). /wzorzec/ lub re:wzorzec = wyrażenie regularne.' data-i18n-title="search.queryTitle">
+      <label class="only-important"><input type="checkbox" id="only-important"> <span data-i18n="search.onlyImportant">tylko ważne</span></label>
+      <label class="only-important"><input type="checkbox" id="group-events" checked> <span data-i18n="search.group">grupuj powtórzenia</span></label>
+      <select id="sort-select" title="Sortowanie" data-i18n-title="search.sortTitle">
+        <option value="original" data-i18n="search.sortOriginal">Kolejność w logu</option>
+        <option value="severity" data-i18n="search.sortSeverity">Najpoważniejsze najpierw</option>
+        <option value="newest" data-i18n="search.sortNewest">Najnowsze najpierw</option>
       </select>
-      <span class="time-filter" title="Pokaż tylko zdarzenia z wybranego zakresu czasu (czas lokalny)">
-        <label>od <input type="datetime-local" id="filter-from"></label>
-        <label>do <input type="datetime-local" id="filter-to"></label>
-        <button id="filter-time-clear" type="button">Wyczyść zakres</button>
+      <span class="time-filter" title="Pokaż tylko zdarzenia z wybranego zakresu czasu (czas lokalny)" data-i18n-title="search.timeTitle">
+        <label><span data-i18n="search.timeFrom">od</span> <input type="datetime-local" id="filter-from"></label>
+        <label><span data-i18n="search.timeTo">do</span> <input type="datetime-local" id="filter-to"></label>
+        <button id="filter-time-clear" type="button" data-i18n="search.timeClear">Wyczyść zakres</button>
       </span>
       <div id="chips" class="chips"></div>
       <p id="query-error" class="query-error" role="alert" hidden></p>
-      <p class="query-hint">Wiele słów = wszystkie muszą pasować. <code>"fraza"</code> = dokładny fragment, <code>-słowo</code> = wyklucz, <code>pole:wartość</code> = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level), <code>/wzorzec/</code> lub <code>re:wzorzec</code> = wyrażenie regularne.</p>
+      <p class="query-hint">
+        <span data-i18n="search.hint1">Wiele słów = wszystkie muszą pasować.</span>
+        <code data-i18n="search.exPhrase">"fraza"</code> <span data-i18n="search.hint2">= dokładny fragment,</span>
+        <code data-i18n="search.exExclude">-słowo</code> <span data-i18n="search.hint3">= wyklucz,</span>
+        <code data-i18n="search.exField">pole:wartość</code> <span data-i18n="search.hint4">= szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level),</span>
+        <code data-i18n="search.exRegex">/wzorzec/</code> <span data-i18n="search.hint5">lub</span> <code data-i18n="search.exRe">re:wzorzec</code> <span data-i18n="search.hint6">= wyrażenie regularne.</span>
+      </p>
     </section>
     <section id="stats" hidden>
       <div class="stats-block">
-        <h3>Zdarzenia w czasie (czas lokalny)</h3>
+        <h3 data-i18n="stats.timeTitle">Zdarzenia w czasie (czas lokalny)</h3>
         <div id="chart-time" class="chart-time"></div>
       </div>
       <div class="stats-block">
-        <h3>Najaktywniejsze hosty</h3>
+        <h3 data-i18n="stats.hostsTitle">Najaktywniejsze hosty</h3>
         <div id="chart-hosts" class="chart-hosts"></div>
       </div>
     </section>
