@@ -1353,6 +1353,19 @@ let hiddenLargeText = null;
 let defaultInputPlaceholder = '';
 const headlineCache = new WeakMap();
 
+/**
+ * Select the text of a node so it can be copied with Ctrl+C.
+ * @param {Node} node
+ */
+function selectNodeContents(node) {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 function createElement(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -1419,7 +1432,12 @@ function renderGroupCard(group) {
   const details = createElement('details', 'event-raw');
   details.append(createElement('summary', null, group.items.length > 1 ? `Pokaż ${group.items.length} szczegółów` : 'Pokaż szczegóły'));
   const shown = group.items.slice(0, 50);
-  for (const item of shown) details.append(createElement('pre', null, mask(item.raw)));
+  for (const item of shown) {
+    const rawLine = createElement('pre', null, mask(item.raw));
+    rawLine.title = 'Kliknij, żeby zaznaczyć całą linię';
+    rawLine.addEventListener('click', () => selectNodeContents(rawLine));
+    details.append(rawLine);
+  }
   if (group.items.length > shown.length) {
     details.append(createElement('p', 'group-more', `… i ${group.items.length - shown.length} więcej`));
   }
@@ -2551,6 +2569,12 @@ function init() {
   defaultInputPlaceholder = textarea.placeholder;
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
+  textarea.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      translateInput();
+    }
+  });
   textarea.addEventListener('input', () => {
     // Defensive: the textarea is read-only while a large log is hidden, but a
     // programmatic edit must not replace the loaded log either.
