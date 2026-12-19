@@ -214,13 +214,13 @@ katalogu `samples/`.
 ```
 index.html      # cały interfejs
 styles.css      # wygląd
-rules.js        # słownik wyjaśnień (reguły Wazuh, Windows, frazy)
-mask.js         # maskowanie danych wrażliwych (sekrety, tokeny, e-maile, IP, wzorce)
-parser.js       # rozpoznawanie formatów -> wspólny model zdarzenia
-explain.js      # silnik wyjaśnień po polsku
-ai.js           # opcjonalny klient AI (OpenAI-compatible)
+rules.js        # słownik wyjaśnień (reguły Wazuh, Windows, frazy; PL/EN)
+mask.js         # maskowanie danych wrażliwych (sekrety, tokeny, e-maile, IP, karty, wzorce)
+parser.js       # rozpoznawanie formatów (Wazuh, GELF, syslog, access log, JSON) -> wspólny model zdarzenia
+explain.js      # silnik wyjaśnień (PL/EN)
+ai.js           # opcjonalny klient AI (OpenAI-compatible, Gemini)
 app.js          # logika UI
 samples/        # prawdziwe logi z Wazuh i Graylog do wypróbowania
-tests/          # testy w Node
+tests/          # testy w Node (jednostkowe i integracyjny)
 docs/           # projekt i plan w docs/superpowers/
 ```
