@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -715,6 +715,13 @@ test('markdown report uses the selected explanation language', () => {
   assertTrue(!md.includes('Wygenerowano:'));
   assertTrue(!md.includes('Pewność:'));
   assertTrue(!md.includes('Zdarzeń:'));
+});
+
+test('raw lines export joins visible events and can mask them', () => {
+  const evs = [makeEvent({ raw: 'line one' }), makeEvent({ raw: 'line two\ncontinued' })];
+  assertEqual(buildRawLinesExport(evs), 'line one\nline two\ncontinued');
+  const masker = createMasker({ ...MASKING_DEFAULTS, ips: true });
+  assertEqual(buildRawLinesExport([makeEvent({ raw: 'from 10.0.0.5' })], masker.mask), 'from [IP-1]');
 });
 
 test('buildCsvReport builds CSV rows for groups', () => {

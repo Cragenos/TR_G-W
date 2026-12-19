@@ -735,6 +735,20 @@ function buildJsonReport(groups, explain, options = {}) {
   return JSON.stringify(buildCsvReportRows(groups, explain, options), null, 2);
 }
 
+/**
+ * Join the raw lines of the visible events, one event per block.
+ * @param {import('./parser.js').LogEvent[]} events
+ * @param {(text: string) => string} [maskText]
+ * @returns {string}
+ */
+function buildRawLinesExport(events, maskText = (text) => text) {
+  const mask = typeof maskText === 'function' ? maskText : (text) => text;
+  return events
+    .filter((ev) => ev && ev.raw)
+    .map((ev) => mask(String(ev.raw)))
+    .join('\n');
+}
+
 function buildHtmlReport(groups, explain, options = {}) {
   const en = options.lang === 'en';
   const labels = reportLabels(en);
@@ -1313,6 +1327,7 @@ let allEvents = [];
 let unparsedLines = [];
 let renderedCount = 0;
 let visibleGroups = [];
+let lastVisibleEvents = [];
 let lastTranslatedText = null;
 const aiAnswers = new Map();
 const activeAIControllers = new Set();
@@ -1553,7 +1568,16 @@ function renderResults(groups) {
   if (exportActions) exportActions.hidden = groups.length === 0;
 }
 
+/**
+ * Apply a search edit that is still inside the debounce window, so exports
+ * never contain results from before the last keystroke.
+ */
+function flushPendingRefresh() {
+  if (searchDebounceTimer !== null) refresh();
+}
+
 function exportMarkdown() {
+  flushPendingRefresh();
   if (!visibleGroups.length) return;
   const masker = currentMasker();
   const incidents = getAnalysis(currentView()).incidents;
@@ -1570,6 +1594,7 @@ function exportMarkdown() {
 }
 
 function exportCsv() {
+  flushPendingRefresh();
   if (!visibleGroups.length) return;
   const masker = currentMasker();
   const csv = buildCsvReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
@@ -1585,6 +1610,7 @@ function exportCsv() {
 }
 
 function exportJson() {
+  flushPendingRefresh();
   if (!visibleGroups.length) return;
   const masker = currentMasker();
   const json = buildJsonReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
@@ -1600,6 +1626,7 @@ function exportJson() {
 }
 
 function exportHtml() {
+  flushPendingRefresh();
   if (!visibleGroups.length) return;
   const masker = currentMasker();
   const html = buildHtmlReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
@@ -1608,6 +1635,22 @@ function exportHtml() {
   const link = document.createElement('a');
   link.href = url;
   link.download = 'raport-logow.html';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportRawLines() {
+  flushPendingRefresh();
+  if (!lastVisibleEvents.length) return;
+  const masker = currentMasker();
+  const text = buildRawLinesExport(lastVisibleEvents, masker.mask);
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'przefiltrowane-linie.log';
   document.body.append(link);
   link.click();
   link.remove();
@@ -1640,6 +1683,7 @@ function fillPrintReport() {
 }
 
 function printReport() {
+  flushPendingRefresh();
   fillPrintReport();
   window.print();
 }
@@ -2114,6 +2158,7 @@ function refresh() {
     toMs: filterState.toMs,
   });
   const sorted = sortEvents(filtered, filterState.sort);
+  lastVisibleEvents = sorted;
   renderResults(groupEvents(sorted, (ev) => ({ headline: headlineFor(ev) })));
   // Whole-file analysis only changes when the loaded log or rules change - skip DOM work on filter edits.
   if (analysis !== lastRenderedAnalysis || maskKey !== lastRenderedMaskingKey) {
@@ -2577,6 +2622,7 @@ function init() {
   document.getElementById('export-csv').addEventListener('click', exportCsv);
   document.getElementById('export-json').addEventListener('click', exportJson);
   document.getElementById('export-html').addEventListener('click', exportHtml);
+  document.getElementById('export-raw').addEventListener('click', exportRawLines);
   document.getElementById('export-pdf').addEventListener('click', printReport);
   document.getElementById('export-rules-btn').addEventListener('click', () => {
     exportCustomRules(loadCustomRules());
@@ -2623,5 +2669,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport };
 }
