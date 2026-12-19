@@ -1837,7 +1837,7 @@ function fillPrintReport() {
   const en = uiLang === 'en';
   const labels = reportLabels(en);
   container.append(createElement('h2', null, labels.title));
-  container.append(createElement('p', null, labels.counts(analysis.events.length, visibleGroups.length)));
+  container.append(createElement('p', null, labels.counts(analysis.counts.total, visibleGroups.length)));
   if (analysis.incidents.length) {
     container.append(createElement('h3', null, labels.incidents(analysis.incidents.length)));
     for (const incident of analysis.incidents) {

@@ -806,9 +806,14 @@ mark {
   .input-section,
   #masking-settings,
   #ai-settings,
+  #api-import,
   #summary,
+  #stats,
+  #incidents,
+  #ai-summary-box,
   #results,
   #unparsed-section,
+  #rules-panel,
   #export-actions {
     display: none !important;
   }
