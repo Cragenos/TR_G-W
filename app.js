@@ -96,12 +96,16 @@ function looksBinary(text) {
 /**
  * Note shown in place of a huge log - keeping it out of the textarea avoids slow browser layout.
  * @param {string} text
+ * @param {'pl'|'en'} [lang]
  * @returns {string}
  */
-function largeInputNote(text) {
+function largeInputNote(text, lang = 'pl') {
   const lines = countLines(text);
   const formattedLines = String(lines).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return `Duży log (${formatBytes(String(text ?? '').length)}, ${formattedLines} ${pluralPL(lines, 'linia', 'linie', 'linii')}) - treść ukryta w polu tekstowym, żeby przeglądarka nie zwalniała. Kliknij „Wyczyść”, żeby wczytać inny log.`;
+  return i18n.t('input.largeNote', lang, {
+    size: formatBytes(String(text ?? '').length),
+    lines: `${formattedLines} ${i18n.plural(lang, lines, LINE_FORMS)}`,
+  });
 }
 
 /**
@@ -1479,6 +1483,11 @@ function initTheme() {
     document.documentElement.lang = uiLang;
     document.title = i18n.t('app.title', uiLang);
     applyTheme(document.documentElement.dataset.theme || 'light');
+    const textarea = document.getElementById('log-input');
+    defaultInputPlaceholder = i18n.t('input.placeholder', uiLang);
+    if (hiddenLargeText !== null) textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
+    else if (!textarea.value) textarea.placeholder = defaultInputPlaceholder;
+    renderMaskingPanel();
     refresh();
   });
 }
@@ -1567,7 +1576,7 @@ function showInputText(text) {
   if (text.length > LARGE_TEXT_CHARS) {
     hiddenLargeText = text;
     textarea.value = '';
-    textarea.placeholder = largeInputNote(text);
+    textarea.placeholder = largeInputNote(text, uiLang);
     textarea.readOnly = true;
   } else {
     hiddenLargeText = null;
@@ -2660,24 +2669,35 @@ function saveMaskingSettings(settings) {
   } catch (e) { /* storage may be blocked */ }
 }
 
+const MASK_PATTERN_FORMS = {
+  pl: { one: 'wzorzec', few: 'wzorce', many: 'wzorców' },
+  en: { one: 'pattern', other: 'patterns' },
+};
+
+const LINE_FORMS = {
+  pl: { one: 'linia', few: 'linie', many: 'linii' },
+  en: { one: 'line', other: 'lines' },
+};
+
 /**
  * @param {*} settings
+ * @param {'pl'|'en'} [lang]
  * @returns {string} summary shown in the masking panel header
  */
-function maskingSummaryText(settings) {
+function maskingSummaryText(settings, lang = 'pl') {
   const s = maskApi.sanitizeMaskingSettings(settings);
-  if (!s.enabled) return 'Maskowanie danych wrażliwych (wyłączone)';
+  if (!s.enabled) return i18n.t('masking.summaryDisabled', lang);
   const parts = [];
-  if (s.secrets) parts.push('hasła');
-  if (s.tokens) parts.push('tokeny');
-  if (s.emails) parts.push('e-maile');
-  if (s.ips) parts.push('adresy IP');
-  if (s.cards) parts.push('numery kart');
+  if (s.secrets) parts.push(i18n.t('masking.catSecrets', lang));
+  if (s.tokens) parts.push(i18n.t('masking.catTokens', lang));
+  if (s.emails) parts.push(i18n.t('masking.catEmails', lang));
+  if (s.ips) parts.push(i18n.t('masking.catIps', lang));
+  if (s.cards) parts.push(i18n.t('masking.catCards', lang));
   if (s.customPatterns.length) {
-    parts.push(`${s.customPatterns.length} ${pluralPL(s.customPatterns.length, 'wzorzec', 'wzorce', 'wzorców')}`);
+    parts.push(`${s.customPatterns.length} ${i18n.plural(lang, s.customPatterns.length, MASK_PATTERN_FORMS)}`);
   }
-  if (!parts.length) return 'Maskowanie danych wrażliwych (włączone, brak kategorii)';
-  return `Maskowanie danych wrażliwych (włączone: ${parts.join(', ')})`;
+  if (!parts.length) return i18n.t('masking.summaryNoCategories', lang);
+  return i18n.t('masking.summaryEnabled', lang, { list: parts.join(', ') });
 }
 
 function currentMasker() {
@@ -2719,7 +2739,7 @@ function renderMaskingPanel() {
     el.disabled = !s.enabled;
   }
   const summary = document.getElementById('masking-summary');
-  if (summary) summary.textContent = maskingSummaryText(s);
+  if (summary) summary.textContent = maskingSummaryText(s, uiLang);
 
   const list = document.getElementById('masking-patterns-list');
   if (list) {
@@ -2834,7 +2854,8 @@ function initMaskingPanel() {
 
 function init() {
   const textarea = document.getElementById('log-input');
-  defaultInputPlaceholder = textarea.placeholder;
+  defaultInputPlaceholder = i18n.t('input.placeholder', uiLang);
+  textarea.placeholder = defaultInputPlaceholder;
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   textarea.addEventListener('keydown', (e) => {
@@ -2848,7 +2869,7 @@ function init() {
     // programmatic edit must not replace the loaded log either.
     if (hiddenLargeText !== null && textarea.value !== '') {
       textarea.value = '';
-      textarea.placeholder = largeInputNote(hiddenLargeText);
+      textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
     }
   });
   document.getElementById('query').addEventListener('input', scheduleQueryRefresh);

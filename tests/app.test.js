@@ -894,6 +894,12 @@ test('masking panel summary describes active categories', () => {
   );
 });
 
+test('masking panel summary describes active categories in English', () => {
+  const settings = { ...MASKING_DEFAULTS, ips: true };
+  assertEqual(maskingSummaryText(settings, 'en'), 'Sensitive data masking (enabled: passwords, tokens, e-mails, IP addresses)');
+  assertEqual(maskingSummaryText({ ...MASKING_DEFAULTS, enabled: false }, 'en'), 'Sensitive data masking (disabled)');
+});
+
 test('masked headline count stays outside masking in reports', () => {
   const masker = createMasker({
     ...MASKING_DEFAULTS,

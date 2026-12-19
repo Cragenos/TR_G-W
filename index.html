@@ -22,37 +22,37 @@
   </header>
   <main>
     <section class="input-section">
-      <textarea id="log-input" placeholder="Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj..."></textarea>
+      <textarea id="log-input" placeholder="Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj..." data-i18n-placeholder="input.placeholder"></textarea>
       <div class="input-actions">
-        <button id="translate-btn" class="primary" title="Skrót: Ctrl+Enter">Wyjaśnij</button>
-        <label class="file-button">Wczytaj plik<input type="file" id="file-input" accept=".log,.txt,.json,.jsonl,.gz,.zip" hidden></label>
-        <button id="clear-btn">Wyczyść</button>
+        <button id="translate-btn" class="primary" title="Skrót: Ctrl+Enter" data-i18n-title="input.translateTitle"><span data-i18n="input.translate">Wyjaśnij</span></button>
+        <label class="file-button"><span data-i18n="input.loadFile">Wczytaj plik</span><input type="file" id="file-input" accept=".log,.txt,.json,.jsonl,.gz,.zip" hidden></label>
+        <button id="clear-btn" data-i18n="input.clear">Wyczyść</button>
         <span id="file-status" class="file-status"></span>
-        <span class="file-status">Plik do 50 MB</span>
+        <span class="file-status" data-i18n="input.fileLimit">Plik do 50 MB</span>
       </div>
     </section>
     <details id="masking-settings">
       <summary id="masking-summary">Maskowanie danych wrażliwych</summary>
       <div class="masking-grid">
-        <label class="ai-toggle"><input type="checkbox" id="masking-enabled"> ukrywaj dane wrażliwe w kartach, eksporcie i AI</label>
-        <label><input type="checkbox" id="masking-secrets"> hasła i sekretne pola</label>
-        <label><input type="checkbox" id="masking-tokens"> tokeny i klucze</label>
-        <label><input type="checkbox" id="masking-emails"> e-maile</label>
-        <label><input type="checkbox" id="masking-ips"> adresy IP</label>
-        <label><input type="checkbox" id="masking-cards"> numery kart płatniczych</label>
+        <label class="ai-toggle"><input type="checkbox" id="masking-enabled"> <span data-i18n="masking.enabled">ukrywaj dane wrażliwe w kartach, eksporcie i AI</span></label>
+        <label><input type="checkbox" id="masking-secrets"> <span data-i18n="masking.secrets">hasła i sekretne pola</span></label>
+        <label><input type="checkbox" id="masking-tokens"> <span data-i18n="masking.tokens">tokeny i klucze</span></label>
+        <label><input type="checkbox" id="masking-emails"> <span data-i18n="masking.emails">e-maile</span></label>
+        <label><input type="checkbox" id="masking-ips"> <span data-i18n="masking.ips">adresy IP</span></label>
+        <label><input type="checkbox" id="masking-cards"> <span data-i18n="masking.cards">numery kart płatniczych</span></label>
       </div>
-      <p class="masking-hint">Wyszukiwarka nadal działa na oryginalnym logu - możesz szukać po ukrytym IP lub e-mailu. Placeholdery są numerowane, np. [IP-1], więc widać powtórzenia tej samej wartości.</p>
+      <p class="masking-hint" data-i18n="masking.hint">Wyszukiwarka nadal działa na oryginalnym logu - możesz szukać po ukrytym IP lub e-mailu. Placeholdery są numerowane, np. [IP-1], więc widać powtórzenia tej samej wartości.</p>
       <div class="masking-patterns">
-        <h4>Własne wzorce</h4>
+        <h4 data-i18n="masking.customPatterns">Własne wzorce</h4>
         <div id="masking-patterns-list" class="custom-rules-list"></div>
         <div class="masking-pattern-form">
-          <input type="text" id="masking-pattern" placeholder="Wzorzec (regex), np. \b\d{16}\b" aria-label="Wzorzec (regex)" spellcheck="false">
-          <input type="text" id="masking-label" placeholder="Etykieta, np. KARTA" aria-label="Etykieta wzorca" maxlength="24">
-          <button id="masking-add-pattern" type="button">Dodaj wzorzec</button>
+          <input type="text" id="masking-pattern" placeholder="Wzorzec (regex), np. \b\d{16}\b" aria-label="Wzorzec (regex)" data-i18n-placeholder="masking.patternPlaceholder" data-i18n-aria-label="masking.patternAria" spellcheck="false">
+          <input type="text" id="masking-label" placeholder="Etykieta, np. KARTA" aria-label="Etykieta wzorca" data-i18n-placeholder="masking.labelPlaceholder" data-i18n-aria-label="masking.labelAria" maxlength="24">
+          <button id="masking-add-pattern" type="button" data-i18n="masking.addPattern">Dodaj wzorzec</button>
           <span id="masking-status" class="rules-status" role="status" aria-live="polite"></span>
         </div>
       </div>
-      <p class="ai-privacy">Maskowanie jest filtrem best-effort - przed udostępnieniem raportu sprawdź, czy nic wrażliwego nie zostało. Ustawienia zapisują się w tej przeglądarce; treść logów nie.</p>
+      <p class="ai-privacy" data-i18n="masking.privacy">Maskowanie jest filtrem best-effort - przed udostępnieniem raportu sprawdź, czy nic wrażliwego nie zostało. Ustawienia zapisują się w tej przeglądarce; treść logów nie.</p>
     </details>
     <details id="ai-settings">
       <summary>Ustawienia AI (opcjonalne)</summary>
