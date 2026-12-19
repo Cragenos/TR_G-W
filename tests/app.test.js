@@ -554,6 +554,14 @@ test('markdown report uses the selected explanation language', () => {
   assertEqual(seenLang, 'en');
   assertTrue(md.includes('Someone logged in.'));
   assertTrue(!md.includes('Ktoś się zalogował.'));
+  assertTrue(md.startsWith('# Log analysis report'));
+  assertTrue(md.includes('Generated:'));
+  assertTrue(md.includes('Events: 1, grouped cards: 1'));
+  assertTrue(md.includes('- Confidence: certain'));
+  assertTrue(!md.includes('Raport z analizy'));
+  assertTrue(!md.includes('Wygenerowano:'));
+  assertTrue(!md.includes('Pewność:'));
+  assertTrue(!md.includes('Zdarzeń:'));
 });
 
 test('markdown report masks headline, host, detail and raw line on request', () => {

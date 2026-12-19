@@ -577,25 +577,45 @@ function maskedHeadlineWithCount(headline, count, maskText) {
 function buildMarkdownReport(groups, explain, options = {}) {
   const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
   const mask = (value) => maskText(String(value ?? ''));
+  const en = options.lang === 'en';
+  const labels = en
+    ? {
+      title: 'Log analysis report',
+      generated: 'Generated',
+      masked: 'Sensitive data: masked (placeholders, e.g. [IP-1]).',
+      counts: (events, cards) => `Events: ${events}, grouped cards: ${cards}`,
+      confidence: CONFIDENCE_LABELS_EN,
+      confidenceLabel: 'Confidence',
+      severity: severityLabelsEn,
+    }
+    : {
+      title: 'Raport z analizy logów',
+      generated: 'Wygenerowano',
+      masked: 'Dane wrażliwe: zamaskowane (placeholdery, np. [IP-1]).',
+      counts: (events, cards) => `Zdarzeń: ${events}, pogrupowanych kart: ${cards}`,
+      confidence: CONFIDENCE_LABELS,
+      confidenceLabel: 'Pewność',
+      severity: severityLabels,
+    };
   const lines = [];
-  lines.push('# Raport z analizy logów');
+  lines.push(`# ${labels.title}`);
   lines.push('');
-  lines.push(`Wygenerowano: ${new Date().toLocaleString('pl-PL')}`);
-  if (options.masked === true) lines.push('Dane wrażliwe: zamaskowane (placeholdery, np. [IP-1]).');
+  lines.push(`${labels.generated}: ${new Date().toLocaleString(en ? 'en-GB' : 'pl-PL')}`);
+  if (options.masked === true) lines.push(labels.masked);
   const totalEvents = groups.reduce((sum, g) => sum + g.items.length, 0);
-  lines.push(`Zdarzeń: ${totalEvents}, pogrupowanych kart: ${groups.length}`);
+  lines.push(labels.counts(totalEvents, groups.length));
   lines.push('');
   for (const sev of SEVERITY_ORDER) {
     const inSeverity = groups.filter((g) => g.severity === sev);
     if (!inSeverity.length) continue;
-    lines.push(`## ${severityLabels[sev]} (${inSeverity.length})`);
+    lines.push(`## ${labels.severity[sev]} (${inSeverity.length})`);
     lines.push('');
     for (const group of inSeverity) {
       const explanation = explain(group.items[0], options.lang);
       lines.push(`### ${maskedHeadlineWithCount(group.headline, group.items.length, maskText)}`);
       const host = group.host === null || group.host === undefined ? '-' : mask(group.host);
       lines.push(`- Host: ${host}`);
-      lines.push(`- Pewność: ${CONFIDENCE_LABELS[explanation.confidence] ?? explanation.confidence}`);
+      lines.push(`- ${labels.confidenceLabel}: ${labels.confidence[explanation.confidence] ?? explanation.confidence}`);
       lines.push('');
       lines.push(mask(explanation.detail));
       lines.push('');
