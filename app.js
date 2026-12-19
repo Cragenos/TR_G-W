@@ -2468,9 +2468,15 @@ function readFileIntoTextarea(file) {
   reader.readAsText(file);
 }
 
+let summaryController = null;
+
 function initAISummary() {
   const button = document.getElementById('ai-summary-btn');
   button.addEventListener('click', async () => {
+    if (summaryController) {
+      summaryController.abort();
+      return;
+    }
     if (!visibleGroups.length) return;
     const masker = currentMasker();
     const maskingNote = masker.enabled ? 'Dane wrażliwe są maskowane przed wysłaniem.' : 'Dane nie są maskowane.';
@@ -2478,13 +2484,16 @@ function initAISummary() {
     if (!confirmed) return;
     const result = document.getElementById('ai-summary-result');
     const requestId = ++summaryRequestId;
-    button.disabled = true;
+    const controller = new AbortController();
+    summaryController = controller;
+    button.textContent = 'Anuluj';
     result.textContent = 'Liczę...';
     result.classList.remove('ai-error');
     let streamed = '';
     try {
       const answer = await summarizeWithAI(visibleGroups, {
         ...aiConfigFromForm(),
+        signal: controller.signal,
         onDelta: (delta) => {
           if (requestId !== summaryRequestId) return;
           streamed += delta;
@@ -2496,11 +2505,12 @@ function initAISummary() {
       if (requestId === summaryRequestId) result.textContent = currentMasker().mask(answer);
     } catch (err) {
       if (requestId === summaryRequestId) {
-        result.textContent = `AI nie odpowiedziało: ${err.message}`;
+        result.textContent = /Anulowano/.test(err.message) ? 'Anulowano podsumowanie.' : `AI nie odpowiedziało: ${err.message}`;
         result.classList.add('ai-error');
       }
     } finally {
-      button.disabled = false;
+      if (summaryController === controller) summaryController = null;
+      button.textContent = 'Podsumuj całość przez AI';
     }
   });
 }
