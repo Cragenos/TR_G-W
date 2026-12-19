@@ -1536,6 +1536,10 @@ function initTheme() {
     if (hiddenLargeText !== null) textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
     else if (!textarea.value) textarea.placeholder = defaultInputPlaceholder;
     renderMaskingPanel();
+    applyAIProviderDefaults(document.getElementById('ai-provider').value || AI_DEFAULTS.provider, false);
+    if (summaryController) {
+      document.getElementById('ai-summary-btn').textContent = i18n.t('common.cancel', uiLang);
+    }
     refresh();
   });
 }
@@ -2137,10 +2141,15 @@ const UNPARSED_FORMS = {
   en: { one: 'unparsed line', other: 'unparsed lines' },
 };
 
+const IMPORTANT_FORMS = {
+  pl: { one: 'wymaga uwagi', few: 'wymagają uwagi', many: 'wymaga uwagi' },
+  en: { one: 'needs attention', other: 'need attention' },
+};
+
 function summaryCountsText(counts, unparsedRemaining = 0, shown = null, lang = 'pl') {
   const parts = [
     `${counts.total} ${i18n.plural(lang, counts.total, EVENT_FORMS)}`,
-    `${counts.important} ${i18n.t('summary.important', lang)}`,
+    `${counts.important} ${i18n.plural(lang, counts.important, IMPORTANT_FORMS)}`,
   ];
   if (shown !== null && shown !== counts.total) {
     parts.push(i18n.t('summary.shown', lang, { shown, total: counts.total }));
@@ -2254,7 +2263,7 @@ function renderRulesPanel(rules) {
     const chip = createElement('span', 'custom-rule-chip');
     chip.append(createElement('b', null, rule.headline));
     chip.append(document.createTextNode(` ← "${rule.match}" `));
-    const edit = createElement('button', 'custom-rule-edit-btn', 'Edytuj');
+    const edit = createElement('button', 'custom-rule-edit-btn', i18n.t('rules.editShort', uiLang));
     edit.type = 'button';
     edit.title = i18n.t('rules.edit', uiLang);
     edit.addEventListener('click', () => {
@@ -2297,9 +2306,9 @@ function renderRuleEditor(rule, index, rules) {
   headlineLabel.append(headlineInput);
 
   const actions = createElement('div', 'custom-rule-edit-actions');
-  const save = createElement('button', 'save-rule-btn', 'Zapisz');
+  const save = createElement('button', 'save-rule-btn', i18n.t('rules.save', uiLang));
   save.type = 'button';
-  const cancel = createElement('button', 'cancel-rule-btn', 'Anuluj');
+  const cancel = createElement('button', 'cancel-rule-btn', i18n.t('common.cancel', uiLang));
   cancel.type = 'button';
   const error = createElement('span', 'rule-edit-error');
 
@@ -2919,7 +2928,7 @@ function initMaskingPanel() {
     };
     patternInput.value = '';
     labelInput.value = '';
-    commitMaskingSettings(next, 'Dodano wzorzec.');
+    commitMaskingSettings(next, i18n.t('masking.patternAdded', uiLang));
   };
   if (addButton) addButton.addEventListener('click', addPattern);
   for (const input of [patternInput, labelInput]) {

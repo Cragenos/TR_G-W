@@ -139,17 +139,17 @@
     </section>
     <section id="incidents" hidden></section>
     <section id="ai-summary-box" hidden>
-      <button id="ai-summary-btn" type="button">Podsumuj całość przez AI</button>
+      <button id="ai-summary-btn" type="button" data-i18n="ai.summary">Podsumuj całość przez AI</button>
       <p id="ai-summary-result"></p>
     </section>
     <section id="results"></section>
     <section id="export-actions" hidden>
-      <button id="export-md" type="button">Pobierz raport (Markdown)</button>
-      <button id="export-csv" type="button">Pobierz raport (CSV)</button>
-      <button id="export-json" type="button">Pobierz raport (JSON)</button>
-      <button id="export-html" type="button">Pobierz raport (HTML)</button>
-      <button id="export-raw" type="button">Pobierz przefiltrowane linie (.log)</button>
-      <button id="export-pdf" type="button">Drukuj / zapisz PDF</button>
+      <button id="export-md" type="button" data-i18n="export.markdown">Pobierz raport (Markdown)</button>
+      <button id="export-csv" type="button" data-i18n="export.csv">Pobierz raport (CSV)</button>
+      <button id="export-json" type="button" data-i18n="export.json">Pobierz raport (JSON)</button>
+      <button id="export-html" type="button" data-i18n="export.html">Pobierz raport (HTML)</button>
+      <button id="export-raw" type="button" data-i18n="export.rawLines">Pobierz przefiltrowane linie (.log)</button>
+      <button id="export-pdf" type="button" data-i18n="export.pdf">Drukuj / zapisz PDF</button>
     </section>
     <div id="print-report"></div>
     <section id="unparsed-section" hidden>
@@ -158,12 +158,12 @@
     </section>
     <details id="rules-panel" class="rules-panel">
       <summary id="rules-summary">Własne reguły wyjaśnień (0)</summary>
-      <p class="rules-hint">Reguła zamienia nierozpoznaną linię w czytelne wyjaśnienie, gdy w linii logu pojawi się podany tekst. Reguły zapisują się w tej przeglądarce - zrób eksport, żeby ich nie stracić.</p>
-      <p id="rules-mask-note" class="rules-hint" hidden>Przy włączonym maskowaniu reguła i tak zapisze oryginalny fragment linii (lokalnie) - nie twórz reguł z linii zawierających sekrety.</p>
+      <p class="rules-hint" data-i18n="rules.hint">Reguła zamienia nierozpoznaną linię w czytelne wyjaśnienie, gdy w linii logu pojawi się podany tekst. Reguły zapisują się w tej przeglądarce - zrób eksport, żeby ich nie stracić.</p>
+      <p id="rules-mask-note" class="rules-hint" hidden data-i18n="rules.maskNote">Przy włączonym maskowaniu reguła i tak zapisze oryginalny fragment linii (lokalnie) - nie twórz reguł z linii zawierających sekrety.</p>
       <div id="custom-rules-list" class="custom-rules-list"></div>
       <div class="rules-actions">
-        <button id="export-rules-btn" type="button">Eksportuj reguły</button>
-        <label class="file-button">Importuj reguły<input type="file" id="import-rules-input" accept=".json,application/json" hidden></label>
+        <button id="export-rules-btn" type="button" data-i18n="rules.export">Eksportuj reguły</button>
+        <label class="file-button"><span data-i18n="rules.import">Importuj reguły</span><input type="file" id="import-rules-input" accept=".json,application/json" hidden></label>
         <span id="rules-status" class="rules-status"></span>
       </div>
     </details>
