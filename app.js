@@ -344,6 +344,11 @@ function buildEventGroups(events, explain, grouped = true) {
 const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'rule', 'message', 'raw', 'time', 'level'];
 
 function compileSearchRegex(pattern, flags = '', lang = 'pl') {
+  if (maskApi.hasNestedQuantifiers(pattern)) {
+    const slow = new Error(i18n.t('search.errorSlowRegex', lang));
+    slow.code = 'slow-regex';
+    throw slow;
+  }
   let clean = 'i';
   for (const flag of flags) {
     if (!'ims'.includes(flag)) throw new Error(i18n.t('search.errorUnknownFlag', lang));
@@ -426,7 +431,7 @@ function parseSearchQuery(input, lang = 'pl') {
           regex = compileSearchRegex(pattern, '', lang);
           value = pattern;
         } catch (e) {
-          error = i18n.t('search.errorBadRegex', lang);
+          error = e.code === 'slow-regex' ? e.message : i18n.t('search.errorBadRegex', lang);
         }
       }
     } else if (text[i] === '/') {
@@ -462,7 +467,7 @@ function parseSearchQuery(input, lang = 'pl') {
               regex = compileSearchRegex(buf, trailing, lang);
               value = buf;
             } catch (e) {
-              error = i18n.t('search.errorBadRegex', lang);
+              error = e.code === 'slow-regex' ? e.message : i18n.t('search.errorBadRegex', lang);
             }
           }
         } else {

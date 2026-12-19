@@ -149,6 +149,14 @@ test('search: regex matching is capped on very long lines', () => {
   assertEqual(filterEvents([long], { query: 'needle' }).length, 1);
 });
 
+test('search: nested repetition patterns are rejected', () => {
+  const { errors, tokens } = parseSearchQuery('re:(a+)+');
+  assertEqual(errors.length, 1);
+  assertMatch(errors[0].message, /zawiesić/);
+  assertEqual(tokens.length, 0);
+  assertEqual(parseSearchQuery('re:(https?://)+').errors.length, 0);
+});
+
 test('search: invalid patterns are reported and ignored while filtering', () => {
   const badRegex = parseSearchQuery('/[/');
   assertEqual(badRegex.errors.length, 1);
