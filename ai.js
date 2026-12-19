@@ -130,28 +130,44 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     : null;
   options.signal = controller.signal;
 
-  let response;
+  // Keep one rejection pending for the whole request - including reading the
+  // response body. Browser fetch aborts the body with the signal, but racing
+  // also covers implementations that never settle after an abort.
+  const aborted = new Promise((resolve, reject) => {
+    if (controller.signal.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
+  const abortError = () => timedOut
+    ? new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model')
+    : new Error('Anulowano zapytanie do AI');
+
   try {
-    response = await fetchImpl(url, options);
-  } catch (err) {
-    if (externalAborted) throw new Error('Anulowano zapytanie do AI');
-    if (timedOut) throw new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model');
-    throw new Error('Nie udało się połączyć z modelem - sprawdź adres endpointu i czy model działa');
+    let response;
+    try {
+      response = await Promise.race([fetchImpl(url, options), aborted]);
+    } catch (err) {
+      if (timedOut || externalAborted) throw abortError();
+      throw new Error('Nie udało się połączyć z modelem - sprawdź adres endpointu i czy model działa');
+    }
+
+    if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);
+    let data;
+    try {
+      data = await Promise.race([response.json(), aborted]);
+    } catch (err) {
+      if (timedOut || externalAborted) throw abortError();
+      throw new Error('Model zwrócił odpowiedź, której nie umiem odczytać (to nie JSON) - sprawdź adres endpointu');
+    }
+    const content = parseProviderResponse(resolved.provider, data);
+    if (!content) throw new Error('Model zwrócił pustą odpowiedź');
+    return content.trim();
   } finally {
     if (timer) clearTimeout(timer);
     if (resolved.signal) resolved.signal.removeEventListener('abort', onExternalAbort);
   }
-
-  if (!response.ok) throw new Error(`Model odpowiedział błędem (HTTP ${response.status})`);
-  let data;
-  try {
-    data = await response.json();
-  } catch (err) {
-    throw new Error('Model zwrócił odpowiedź, której nie umiem odczytać (to nie JSON) - sprawdź adres endpointu');
-  }
-  const content = parseProviderResponse(resolved.provider, data);
-  if (!content) throw new Error('Model zwrócił pustą odpowiedź');
-  return content.trim();
 }
 
 /**

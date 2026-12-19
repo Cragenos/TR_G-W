@@ -127,6 +127,52 @@ test('ai: user abort is reported as cancelled', async () => {
   assertMatch(err.message, /Anulowano/);
 });
 
+function hangingBodyFetch(url, options) {
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => new Promise((resolve, reject) => {
+      const fail = () => {
+        const err = new Error('The operation was aborted');
+        err.name = 'AbortError';
+        reject(err);
+      };
+      if (options.signal.aborted) fail();
+      else options.signal.addEventListener('abort', fail, { once: true });
+    }),
+  });
+}
+
+test('ai: timeout also covers a stalled response body', async () => {
+  const started = Date.now();
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), {
+      endpoint: 'http://x/v1', model: 'm', timeoutMs: 20,
+    }, hangingBodyFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /na czas/);
+  assertTrue(Date.now() - started < 500);
+});
+
+test('ai: user abort also covers a stalled response body', async () => {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 10);
+  let err = null;
+  try {
+    await explainWithAI(makeEvent({}), explainEvent(makeEvent({})), {
+      endpoint: 'http://x/v1', model: 'm', signal: controller.signal,
+    }, hangingBodyFetch);
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /Anulowano/);
+});
+
 test('ai: non-json response becomes a readable error', async () => {
   const fakeFetch = async () => ({
     ok: true,

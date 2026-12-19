@@ -691,6 +691,35 @@ test('fetchWithTimeout aborts a hanging API request with a readable error', asyn
   assertMatch(err.message, /nie odpowiedział w ciągu/);
 });
 
+test('fetchApiLogs times out while reading a stalled response body', async () => {
+  const stalled = async (url, options) => ({
+    ok: true,
+    status: 200,
+    json: () => new Promise((resolve, reject) => {
+      const fail = () => reject(new Error('aborted'));
+      if (options.signal.aborted) fail();
+      else options.signal.addEventListener('abort', fail, { once: true });
+    }),
+  });
+  const started = Date.now();
+  let err = null;
+  try {
+    await fetchApiLogs({
+      kind: 'graylog',
+      base: 'http://x',
+      limit: 10,
+      timeoutMs: 20,
+      range: { kind: 'relative', rangeSeconds: 900, fromMs: 1, toMs: 2 },
+      fetchImpl: stalled,
+    });
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /nie odpowiedział w ciągu/);
+  assertTrue(Date.now() - started < 500);
+});
+
 test('fetchApiLogs paginates graylog results until the limit is reached', async () => {
   const calls = [];
   const fakeFetch = async (url) => {

@@ -872,19 +872,39 @@ function buildApiRequest(kind, base, range, offset, pageSize) {
  * @param {number} [timeoutMs]
  * @returns {Promise<Response>}
  */
-async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
+async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
   const controller = new AbortController();
+  const timeoutMessage = `serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`;
   const timer = timeoutMs > 0
     ? setTimeout(() => controller.abort(), timeoutMs)
     : null;
+  const aborted = new Promise((resolve, reject) => {
+    if (controller.signal.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
   try {
-    return await fetchImpl(url, Object.assign({}, options, { signal: controller.signal }));
+    const response = await Promise.race([
+      fetchImpl(url, Object.assign({}, options, { signal: controller.signal })),
+      aborted,
+    ]);
+    // The deadline must also cover reading the body: a server can send headers
+    // quickly and then stall forever.
+    const data = response.ok ? await Promise.race([response.json(), aborted]) : null;
+    return { response, data };
   } catch (err) {
-    if (controller.signal.aborted) throw new Error(`serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`);
+    if (controller.signal.aborted) throw new Error(timeoutMessage);
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
+  const { response } = await fetchJsonWithTimeout(url, options, fetchImpl, timeoutMs);
+  return response;
 }
 
 /**
@@ -919,12 +939,13 @@ async function fetchApiLogs({
     const options = Object.assign({}, request.options, {
       headers: Object.assign({}, auth, request.options.headers || {}),
     });
-    const response = await fetchWithTimeout(request.url, options, fetchImpl, timeoutMs);
-    if (!response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${response.status}`);
     let data;
     try {
-      data = await response.json();
+      const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs);
+      if (!result.response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${result.response.status}`);
+      data = result.data;
     } catch (e) {
+      if (/serwer nie odpowiedział w ciągu|serwer odpowiedział błędem HTTP/.test(e.message)) throw e;
       throw new Error('serwer zwrócił odpowiedź, której nie umiem odczytać (to nie JSON)');
     }
     pages++;
