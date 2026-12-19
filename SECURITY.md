@@ -1,0 +1,50 @@
+# Bezpieczeństwo
+
+Ocena z 2026-12-19, w skali **CVSS 3.1** (base score), po przeglądzie kodu,
+historii repozytorium i hardeningu z tej sesji.
+
+## Zakres
+
+- Kod aplikacji (`*.js`, `index.html`, `styles.css`) i dane w repo (próbki,
+  dokumentacja, historia git).
+- Zależności: **brak** (czysty JS + Node tylko do testów), więc nie ma
+  znanych CVE bibliotek. Przeglądarka jest platformą uruchomieniową i nie jest
+  wersjonowana w tym repo.
+- Model zagrożeń: lokalna aplikacja `file://` przetwarzająca niezaufane logi
+  i opcjonalnie rozmawiająca z endpointem AI / API.
+
+## Pozostałe ryzyka
+
+| CVSS | Poziom | Wektor | Znalezisko |
+|---|---|---|---|
+| 4.7 | Medium | `AV:L/AC:H/PR:N/UI:R/S:U/C:N/I:N/A:H` | ReDoS: heurystyka blokuje klasyczne zagnieżdżenia (`(a+)+`), ale wzorzec z nakładającą się alternatywą (`(a\|a)*`) na spreparowanej linii może zawiesić kartę. Wpływ tylko na dostępność, lokalnie, z interakcją użytkownika. |
+| 3.7 | Low | `AV:A/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N` | Zdalny endpoint `http://` dozwolony po jawnym zaznaczeniu „pozwól na http” - hasło i logi idą jawnym tekstem w sieci. Świadoma decyzja użytkownika. |
+| 2.8 | Low | `AV:L/AC:L/PR:L/UI:R/S:U/C:N/I:L/A:N` | Inna lokalna strona `file://` może pisać do `localStorage` (manipulacja regułami wyjaśnień / ustawieniami maskowania). Dane są sanityzowane i renderowane jako tekst. |
+| 2.5 | Low | `AV:L/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N` | Maskowanie jest best-effort - nietypowo sformatowany sekret może ominąć filtr i trafić do udostępnianego eksportu. Przed wysłaniem raportu: przejrzyj go. |
+| 2.5 | Low | `AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N` | Klucz API Gemini jedzie w query stringu (zgodnie z API Google) - może trafić do logów pośredniczącego proxy. Klucz nie jest nigdzie zapisywany lokalnie. |
+
+## Naprawione w przeglądzie (2026-12-19)
+
+- **Bomba dekompresji** `.gz`/`.zip` (DoS pamięci) - dekompresja strumieniowa z
+  limitem 50 MB.
+- **CSV formula injection** - komórki zaczynające się od `=`, `+`, `@`, `-`
+  przed tekstem są neutralizowane apostrofem.
+- **Wyjście z bloku kodu w raporcie Markdown** - ogrodzenie dłuższe niż
+  najdłuższy ciąg backticków w treści.
+- **Brak CSP / wyciek referrera / autouzupełnianie sekretów** - dodane CSP,
+  `no-referrer`, `autocomplete="off"` na polach kluczy.
+- **ReDoS** - limit 100k znaków wejścia dla regexów wyszukiwania i odrzucanie
+  zagnieżdżonych powtórzeń w maskowaniu.
+- **Cleartext `http://` do zdalnych hostów** - domyślnie blokowane (API i AI)
+  z jawnym opt-inem.
+
+## Weryfikacja integralności
+
+`node tools/verify-integrity.js` porównuje pliki aplikacji z `integrity.json`
+(SHA-256). Szczegóły w README.
+
+## Zgłaszanie
+
+Znalezisko bezpieczeństwa najlepiej zgłosić prywatnie przez GitHub (Security →
+Report a vulnerability) albo e-mailem do opiekuna repozytorium, zamiast
+publicznym issue.
