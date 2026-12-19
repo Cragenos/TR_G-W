@@ -133,6 +133,28 @@ test('json: valid JSON followed by trailing text does not swallow next lines', (
   assertTrue(unparsed.some((line) => line.includes('trailing')));
 });
 
+test('bracket-prefixed plain lines do not swallow the following line', () => {
+  const { events, unparsed } = parseLogText('[INFO] boot\nplain line');
+  assertEqual(events.length, 2);
+  assertEqual(events[0].message, '[INFO] boot');
+  assertEqual(events[1].message, 'plain line');
+  assertEqual(unparsed.length, 0);
+});
+
+test('pretty-printed JSON larger than the accumulation cap still becomes one event', () => {
+  const obj = { rule: { level: 3 }, agent: { name: 'A' }, big: Array.from({ length: 5200 }, (_, i) => i) };
+  const { events, unparsed } = parseLogText(JSON.stringify(obj, null, 2));
+  assertEqual(events.length, 1);
+  assertEqual(events[0].source, 'wazuh');
+  assertEqual(events[0].host, 'A');
+  assertEqual(unparsed.length, 0);
+});
+
+test('wazuh: empty full_log falls back to the rule description', () => {
+  const ev = parseWazuhEvent({ rule: { level: 3, description: 'Failed password for root' }, full_log: '' }, '{}');
+  assertEqual(ev.message, 'Failed password for root');
+});
+
 test('gelf: invalid numeric timestamp does not throw', () => {
   const ev = parseGelfEvent({ version: '1.1', host: 'h', short_message: 'm', timestamp: 1e20 }, '{}');
   assertEqual(ev.source, 'gelf');

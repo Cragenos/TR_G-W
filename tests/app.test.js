@@ -1,6 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require('./assert.js');
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
+const { parseLogText } = require('../parser.js');
 const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
@@ -282,6 +283,18 @@ test('detectIncidents finds brute force and success after failures', () => {
   evs.push(makeEvent({ ip: '10.0.0.5', rule: { groups: ['authentication_success'] } }));
   const incidents = detectIncidents(evs);
   assertTrue(incidents.some((i) => /brute force/.test(i.headline)));
+  assertTrue(incidents.some((i) => /udany atak/.test(i.headline)));
+});
+
+test('detectIncidents correlates Wazuh alerts with an empty full_log', () => {
+  const failed = parseLogText(JSON.stringify({
+    rule: { level: 3, description: 'Failed password for root' },
+    agent: { name: 'web-01' },
+    data: { srcip: '1.2.3.4' },
+    full_log: '',
+  })).events[0];
+  const success = makeEvent({ ip: '1.2.3.4', rule: { groups: ['authentication_success'] }, message: 'Accepted password' });
+  const incidents = detectIncidents([failed, success]);
   assertTrue(incidents.some((i) => /udany atak/.test(i.headline)));
 });
 

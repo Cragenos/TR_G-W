@@ -92,7 +92,9 @@ function parseWazuhEvent(obj, raw) {
     scale: 'wazuh',
   };
   event.severity = severityFromWazuhLevel(event.rule.level);
-  event.message = obj.full_log ?? rule.description ?? '';
+  // An empty full_log must not hide the rule description (incident detection
+  // and search both look at `message`).
+  event.message = obj.full_log || rule.description || '';
   if (typeof rule.firedtimes === 'number') event.extra.firedtimes = rule.firedtimes;
   if (obj.location) event.extra.location = obj.location;
   event.raw = raw;
@@ -246,7 +248,10 @@ function parseTextLine(line) {
   return parsePlainLine(line);
 }
 
-const MAX_JSON_ACCUMULATION = 5000;
+// Pretty-printed JSON alerts can easily exceed a few thousand lines. Keep a
+// generous cap so a single large document is not split into plaintext noise,
+// while still bounding how much garbage input one accumulation can consume.
+const MAX_JSON_ACCUMULATION = 100000;
 
 /**
  * Net count of `{`, `[`, `}`, `]` outside JSON strings.
@@ -357,6 +362,10 @@ function parseLogText(text) {
         if (salvaged.rest.trim()) unparsed.push(salvaged.rest);
         continue;
       }
+      // Lines like `[INFO] boot` balance to zero but are not JSON. Treat them
+      // as normal log lines instead of joining them with everything that follows.
+      events.push(parseTextLine(line));
+      continue;
     }
 
     for (let j = i + 1; j < limit; j++) {
