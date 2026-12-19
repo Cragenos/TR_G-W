@@ -11,6 +11,21 @@ test('severity labels are Polish', () => {
   assertEqual(SEVERITY_LABELS.warning, 'Ostrzeżenie');
 });
 
+test('stormshield: firewall event is explained from the group', () => {
+  const ev = parseLogText('2026-12-06T10:00:00+01:00 FW-01 stormshield.network[1234]: id=firewall pri=4 src="10.0.0.5" dst="8.8.8.8" proto="tcp" dport="443" action="block" msg="Connection blocked"').events[0];
+  const explanation = explainEvent(ev);
+  assertEqual(explanation.headline, 'Zdarzenie zapory sieciowej');
+  assertEqual(explanation.confidence, 'certain');
+});
+
+test('netgear: bracketed router messages are explained', () => {
+  const line = (msg) => parseLogText(`Dec  6 10:00:00 R7000 ${msg}`).events[0];
+  assertEqual(explainEvent(line('[Admin login] from source 192.168.1.2')).headline, 'Logowanie do panelu urządzenia');
+  assertEqual(explainEvent(line('[Login failed] user: admin from source 192.168.1.2')).headline, 'Nieudane logowanie do urządzenia');
+  assertEqual(explainEvent(line('[DHCP IP: (192.168.1.10)] to MAC address AA:BB')).headline, 'Urządzenie dostało adres DHCP');
+  assertEqual(explainEvent(line('[LAN access from remote] from 203.0.113.5:51234 to 192.168.1.10:443')).headline, 'Zdalny dostęp do urządzenia');
+});
+
 test('access log: explained as an HTTP request', () => {
   const ev = parseAccessLogLine('127.0.0.1 - - [10/Oct/2000:13:55:36 -0700] "GET /a HTTP/1.0" 200 1');
   const explanation = explainEvent(ev);

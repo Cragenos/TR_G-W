@@ -215,6 +215,69 @@ function parseAccessLogLine(line) {
  * @param {string} line
  * @returns {LogEvent}
  */
+const KV_PAIR_RE = /(\w[\w.-]*)=("((?:[^"\\]|\\.)*)"|\S+)/g;
+
+/**
+ * Collect key=value pairs from an appliance-style log line.
+ * @param {string} text
+ * @returns {Record<string, string>}
+ */
+function parseKvPairs(text) {
+  const pairs = {};
+  KV_PAIR_RE.lastIndex = 0;
+  let m;
+  while ((m = KV_PAIR_RE.exec(text))) {
+    const key = m[1].toLowerCase();
+    if (!(key in pairs)) pairs[key] = m[3] !== undefined ? m[3] : m[2];
+  }
+  KV_PAIR_RE.lastIndex = 0;
+  return pairs;
+}
+
+/**
+ * Parse appliance key=value logs (e.g. Stormshield firewalls).
+ * Conservative: needs a Stormshield marker or a firewall-shaped set of pairs.
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseApplianceKvLine(line) {
+  const text = String(line ?? '');
+  if (!text.includes('=')) return null;
+  const stormshield = /stormshield/i.test(text);
+  if (!stormshield && text.indexOf('src=') === -1) return null;
+  const pairs = parseKvPairs(text);
+  const keys = Object.keys(pairs);
+  const firewallish = pairs.src !== undefined && pairs.dst !== undefined
+    && (pairs.proto !== undefined || pairs.dport !== undefined || pairs.action !== undefined);
+  if (!stormshield && !(keys.length >= 4 && firewallish)) return null;
+
+  const event = emptyEvent();
+  event.source = 'firewall';
+  const prefix = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:?\d{2}|Z)?)\s+(\S+)/.exec(text);
+  if (prefix) {
+    const normalized = normalizeOffset(prefix[1]);
+    const parsed = new Date(normalized);
+    event.time = Number.isNaN(parsed.getTime()) ? normalized : parsed.toISOString();
+    if (!/stormshield/i.test(prefix[2]) && !prefix[2].includes('=')) event.host = prefix[2];
+  }
+  if (!event.time && pairs.time) {
+    const parsed = new Date(pairs.time);
+    if (!Number.isNaN(parsed.getTime())) event.time = parsed.toISOString();
+  }
+  event.ip = pairs.src || null;
+  event.user = pairs.user || pairs.srcname || null;
+  event.process = stormshield ? 'stormshield' : (pairs.process || null);
+  event.message = pairs.msg || pairs.action || text;
+  const pri = Number(pairs.pri);
+  event.rule = { id: null, name: null, groups: ['firewall'], level: Number.isFinite(pri) ? pri : null, scale: 'syslog' };
+  event.severity = Number.isFinite(pri) ? severityFromSyslogLevel(pri) : 'info';
+  for (const key of ['dst', 'proto', 'dport', 'sport', 'action', 'fw']) {
+    if (pairs[key] !== undefined) event.extra[key] = pairs[key];
+  }
+  event.raw = line;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -360,12 +423,12 @@ function parseTextLine(line) {
   // Graylog server lines start with a year, RFC3164 syslog lines with a month name.
   // Checking the first character avoids running both regexes on plain text lines.
   if (first >= 48 && first <= 57) {
-    return parseGraylogServerLine(line) || parseAccessLogLine(line) || parsePlainLine(line);
+    return parseGraylogServerLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
   }
   if (first >= 65 && first <= 90) {
-    return parseRsyslogLine(line) || parseAccessLogLine(line) || parsePlainLine(line);
+    return parseRsyslogLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
   }
-  return parseAccessLogLine(line) || parsePlainLine(line);
+  return parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
 }
 
 // Pretty-printed JSON alerts can easily exceed a few thousand lines. Keep a
@@ -528,6 +591,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseRsyslogLine,
     parseGraylogServerLine,
     parseAccessLogLine,
+    parseApplianceKvLine,
     parsePlainLine,
     detectFormat,
     parseLogText,

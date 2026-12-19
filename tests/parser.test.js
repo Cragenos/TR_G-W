@@ -6,6 +6,7 @@ const {
   parseRsyslogLine,
   parseGraylogServerLine,
   parseAccessLogLine,
+  parseApplianceKvLine,
   detectFormat,
   parseLogText,
 } = require('../parser.js');
@@ -154,6 +155,26 @@ test('pretty-printed JSON larger than the accumulation cap still becomes one eve
 test('wazuh: empty full_log falls back to the rule description', () => {
   const ev = parseWazuhEvent({ rule: { level: 3, description: 'Failed password for root' }, full_log: '' }, '{}');
   assertEqual(ev.message, 'Failed password for root');
+});
+
+test('stormshield: kv firewall log is parsed', () => {
+  const line = '2026-12-06T10:00:00+01:00 FW-01 stormshield.network[1234]: id=firewall sn=0123456789 time="2026-12-06 10:00:00" fw="192.168.1.254" pri=5 src="10.0.0.5" dst="8.8.8.8" proto="tcp" sport="1234" dport="443" type="filter" action="block" msg="Connection blocked"';
+  const ev = parseApplianceKvLine(line);
+  assertEqual(ev.source, 'firewall');
+  assertEqual(ev.host, 'FW-01');
+  assertEqual(ev.ip, '10.0.0.5');
+  assertEqual(ev.severity, 'notice');
+  assertEqual(ev.message, 'Connection blocked');
+  assertEqual(ev.extra.dst, '8.8.8.8');
+  assertEqual(ev.extra.dport, '443');
+  assertEqual(ev.extra.action, 'block');
+  assertEqual(ev.rule.groups.includes('firewall'), true);
+  assertEqual(ev.time, '2026-12-06T09:00:00.000Z');
+});
+
+test('stormshield: ordinary text with equals signs is not hijacked', () => {
+  assertEqual(parseApplianceKvLine('Dec  6 21:52:49 web-01 sshd[1234]: Failed password for root'), null);
+  assertEqual(parseApplianceKvLine('config a=1 b=2 c=3'), null);
 });
 
 test('access log: common format is parsed', () => {

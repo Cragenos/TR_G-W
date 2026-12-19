@@ -162,6 +162,36 @@ const EXPLANATION_RULES = [
     detail: 'Ktoś (albo program) wykonał żądanie do serwera WWW. Kod odpowiedzi mówi, jak poszło: 2xx/3xx = sukces, 4xx = błąd po stronie klienta (np. brak strony albo nieudane logowanie), 5xx = błąd serwera.',
     confidence: 'certain',
   },
+  {
+    groups: ['firewall'],
+    headline: 'Zdarzenie zapory sieciowej',
+    detail: 'Zapora (np. Stormshield) zarejestrowała połączenie sieciowe. Sprawdź adres źródłowy i docelowy oraz akcję: "block" oznacza odrzucenie, "pass" przepuszczenie. Powtarzające się blokady z jednego adresu mogą być skanowaniem portów.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\[admin login\]/i,
+    headline: 'Logowanie do panelu urządzenia',
+    detail: 'Ktoś zalogował się do panelu administracyjnego urządzenia (często router lub przełącznik, np. Netgear). Jeśli to nie Ty, zmień hasło i sprawdź adres źródłowy z treści.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\[login failed\]|login failure|failed to log ?in/i,
+    headline: 'Nieudane logowanie do urządzenia',
+    detail: 'Ktoś podał złe dane do panelu urządzenia (router lub przełącznik). Powtarzające się próby z jednego adresu to typowy atak zgadywania hasła.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\[dhcp ip:/i,
+    headline: 'Urządzenie dostało adres DHCP',
+    detail: 'Router przydzielił adres IP urządzeniu w sieci lokalnej. To zwykle informacja porządkowa - sprawdź tylko, czy adres i urządzenie są znane.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\[(?:lan|wan) access from remote\]/i,
+    headline: 'Zdalny dostęp do urządzenia',
+    detail: 'Połączenie z zewnątrz (lub przekierowanie portu) do urządzenia w sieci. Jeśli nie konfigurowałeś przekierowań, sprawdź adres źródłowy i docelowy port.',
+    confidence: 'certain',
+  },
 ];
 
 const SEVERITY_LABELS_EN = {
@@ -197,6 +227,11 @@ const RULE_TRANSLATIONS_EN = {
   'Zdarzenie z komputera Windows': { headline: 'Event from a Windows computer', detail: 'The event comes from Windows monitoring.' },
   'Zdarzenie wewnętrzne Wazuh': { headline: 'Wazuh internal event', detail: 'An internal Wazuh event - usually about the monitoring itself.' },
   'Żądanie HTTP do serwera WWW': { headline: 'HTTP request to a web server', detail: 'Someone (or a program) made a request to the web server. The response code says how it went: 2xx/3xx = success, 4xx = client error (e.g. a missing page or a login attempt), 5xx = server error.' },
+  'Zdarzenie zapory sieciowej': { headline: 'Firewall event', detail: 'A firewall (e.g. Stormshield) recorded a network connection. Check the source and destination addresses and the action: "block" means rejected, "pass" means allowed. Repeated blocks from one address may be port scanning.' },
+  'Logowanie do panelu urządzenia': { headline: 'Login to a device panel', detail: 'Someone logged in to the administrative panel of a device (often a router or switch, e.g. Netgear). If this was not you, change the password and check the source address in the message.' },
+  'Nieudane logowanie do urządzenia': { headline: 'Failed login to a device', detail: 'Someone entered wrong credentials for a device panel (router or switch). Repeated attempts from one address are a typical password guessing attack.' },
+  'Urządzenie dostało adres DHCP': { headline: 'A device received a DHCP address', detail: 'The router handed an IP address to a device on the local network. Usually housekeeping - just check that the address and device are known.' },
+  'Zdalny dostęp do urządzenia': { headline: 'Remote access to the device', detail: 'A connection from outside (or a port forward) to the device on the network. If you did not configure port forwards, check the source address and destination port.' },
 };
 
 for (const rule of EXPLANATION_RULES) {
