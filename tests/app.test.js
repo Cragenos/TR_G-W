@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: only important keeps warning and critical', () => {
@@ -607,6 +607,16 @@ test('markdown report uses the selected explanation language', () => {
   assertTrue(!md.includes('Wygenerowano:'));
   assertTrue(!md.includes('Pewność:'));
   assertTrue(!md.includes('Zdarzeń:'));
+});
+
+test('buildCsvReport builds CSV rows for groups', () => {
+  const groups = [
+    { key: 'k1', headline: 'Failed login', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' })] },
+    { key: 'k2', headline: 'Other, thing', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-2' })] },
+  ];
+  const explain = () => ({ headline: 'x', detail: 'Szczegóły, pierwsze.', confidence: 'likely', severity: 'critical', facts: [] });
+  const csv = buildCsvReport(groups, explain, {});
+  assertEqual(csv, 'severity,headline,host,events,confidence,detail\ncritical,Failed login,WEB-01,1,likely,"Szczegóły, pierwsze."\ninfo,"Other, thing",-,1,likely,"Szczegóły, pierwsze."');
 });
 
 test('markdown report masks headline, host, detail and raw line on request', () => {

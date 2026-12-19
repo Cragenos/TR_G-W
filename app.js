@@ -652,6 +652,40 @@ function buildMarkdownReport(groups, explain, options = {}) {
 }
 
 /**
+ * Escape a CSV cell (RFC 4180: quote when the value contains a comma,
+ * double quote, CR or LF).
+ * @param {*} value
+ * @returns {string}
+ */
+function csvEscape(value) {
+  const s = String(value ?? '');
+  if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+/**
+ * Build a CSV report from rendered groups.
+ * Columns: severity, headline, host, events, confidence, detail.
+ * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
+ * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
+ * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
+ * @returns {string}
+ */
+function buildCsvReport(groups, explain, options = {}) {
+  const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
+  const lines = ['severity,headline,host,events,confidence,detail'];
+  for (const group of groups) {
+    const explanation = explain(group.items[0], options.lang);
+    const headline = maskedHeadlineWithCount(group.headline, group.items.length, maskText);
+    const host = group.host === null || group.host === undefined ? '-' : maskText(String(group.host));
+    const detail = maskText(explanation.detail);
+    const row = [group.severity, headline, host, String(group.items.length), explanation.confidence ?? '', detail];
+    lines.push(row.map(csvEscape).join(','));
+  }
+  return lines.join('\n');
+}
+
+/**
  * Bucket events with a parseable time into N equal time slots.
  * @param {import('./parser.js').LogEvent[]} events
  * @param {number} bucketCount
@@ -1353,6 +1387,21 @@ function exportMarkdown() {
   const link = document.createElement('a');
   link.href = url;
   link.download = 'raport-logow.md';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportCsv() {
+  if (!visibleGroups.length) return;
+  const masker = currentMasker();
+  const csv = buildCsvReport(visibleGroups, explainEvent, { maskText: masker.mask, lang: uiLang });
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'raport-logow.csv';
   document.body.append(link);
   link.click();
   link.remove();
@@ -2270,6 +2319,7 @@ function init() {
   updateApiHttpWarning();
   document.getElementById('api-fetch').addEventListener('click', fetchFromApi);
   document.getElementById('export-md').addEventListener('click', exportMarkdown);
+  document.getElementById('export-csv').addEventListener('click', exportCsv);
   document.getElementById('export-pdf').addEventListener('click', printReport);
   document.getElementById('export-rules-btn').addEventListener('click', () => {
     exportCustomRules(loadCustomRules());
@@ -2316,5 +2366,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild };
 }
