@@ -1206,13 +1206,13 @@ function isInsecureApiUrl(url) {
  * @param {number} [nowMs]
  * @returns {{kind: 'relative'|'custom', fromMs: number, toMs: number, rangeSeconds: number}}
  */
-function resolveApiTimeRange(rangeValue, customFrom, customTo, nowMs = Date.now()) {
+function resolveApiTimeRange(rangeValue, customFrom, customTo, nowMs = Date.now(), lang = 'pl') {
   if (rangeValue === 'custom') {
-    if (!customFrom || !customTo) throw new Error('Wybierz zakres własny: podaj datę i godzinę „od” oraz „do”');
+    if (!customFrom || !customTo) throw new Error(i18n.t('api.rangeMissing', lang));
     const fromMs = new Date(customFrom).getTime();
     const toMs = new Date(customTo).getTime();
-    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) throw new Error('Podaj poprawny zakres czasu (od i do)');
-    if (fromMs >= toMs) throw new Error('Data „od” musi być wcześniejsza niż „do”');
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) throw new Error(i18n.t('api.rangeInvalid', lang));
+    if (fromMs >= toMs) throw new Error(i18n.t('api.rangeOrder', lang));
     return { kind: 'custom', fromMs, toMs, rangeSeconds: Math.max(1, Math.round((toMs - fromMs) / 1000)) };
   }
   const seconds = Math.max(1, Math.floor(Number(rangeValue)) || 3600);
@@ -1271,9 +1271,9 @@ function buildApiRequest(kind, base, range, offset, pageSize) {
  * @param {number} [timeoutMs]
  * @returns {Promise<Response>}
  */
-async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
+async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS, lang = 'pl') {
   const controller = new AbortController();
-  const timeoutMessage = `serwer nie odpowiedział w ciągu ${Math.round(timeoutMs / 1000)} s`;
+  const timeoutMessage = i18n.t('api.serverTimeout', lang, { seconds: Math.round(timeoutMs / 1000) });
   const external = options.signal;
   let cancelled = false;
   const onExternalAbort = () => {
@@ -1304,8 +1304,16 @@ async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeou
     const data = response.ok ? await Promise.race([response.json(), aborted]) : null;
     return { response, data };
   } catch (err) {
-    if (cancelled) throw new Error('Anulowano pobieranie');
-    if (controller.signal.aborted) throw new Error(timeoutMessage);
+    if (cancelled) {
+      const cancelErr = new Error(i18n.t('api.cancelled', lang));
+      cancelErr.code = 'api-cancelled';
+      throw cancelErr;
+    }
+    if (controller.signal.aborted) {
+      const timeoutErr = new Error(timeoutMessage);
+      timeoutErr.code = 'api-timeout';
+      throw timeoutErr;
+    }
     throw err;
   } finally {
     if (timer) clearTimeout(timer);
@@ -1313,8 +1321,8 @@ async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeou
   }
 }
 
-async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS) {
-  const { response } = await fetchJsonWithTimeout(url, options, fetchImpl, timeoutMs);
+async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS, lang = 'pl') {
+  const { response } = await fetchJsonWithTimeout(url, options, fetchImpl, timeoutMs, lang);
   return response;
 }
 
@@ -1335,6 +1343,7 @@ async function fetchApiLogs({
   pageSize = API_PAGE_SIZE,
   onProgress = () => {},
   signal = undefined,
+  lang = 'pl',
 }) {
   const max = Math.max(1, Math.min(10000, Math.floor(Number(limit)) || 100));
   const perPage = Math.max(1, Math.min(pageSize, max));
@@ -1354,12 +1363,19 @@ async function fetchApiLogs({
     if (signal) options.signal = signal;
     let data;
     try {
-      const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs);
-      if (!result.response.ok) throw new Error(`serwer odpowiedział błędem HTTP ${result.response.status}`);
+      const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs, lang);
+      if (!result.response.ok) {
+        const httpErr = new Error(i18n.t('api.serverHttpError', lang, { status: result.response.status }));
+        httpErr.code = 'api-http';
+        throw httpErr;
+      }
       data = result.data;
     } catch (e) {
-      if (/serwer nie odpowiedział w ciągu|serwer odpowiedział błędem HTTP|Anulowano/.test(e.message)) throw e;
-      throw new Error('serwer zwrócił odpowiedź, której nie umiem odczytać (to nie JSON)');
+      // Errors already meant for the user keep their language-independent code.
+      if (e && typeof e.code === 'string' && e.code.startsWith('api-')) throw e;
+      const badJson = new Error(i18n.t('api.serverBadJson', lang));
+      badJson.code = 'api-bad-json';
+      throw badJson;
     }
     pages++;
     if (kind === 'graylog') {
@@ -1654,7 +1670,7 @@ function renderGroupCard(group) {
     const answerKey = aiAnswerKey(first);
     const stored = aiAnswers.get(answerKey);
     if (stored) {
-      card.append(createElement('p', 'ai-explanation', `Wyjaśnienie AI: ${masker.mask(stored)}`));
+      card.append(createElement('p', 'ai-explanation', `${i18n.t('ai.answerPrefix', uiLang)}${masker.mask(stored)}`));
     } else {
       card.append(createAIButton(first, explanation, card, answerKey));
     }
@@ -1707,7 +1723,7 @@ function aiConfigFromForm() {
 }
 
 function createAIButton(event, explanation, card, answerKey) {
-  const button = createElement('button', 'ai-button', 'Wyjaśnij przez AI');
+  const button = createElement('button', 'ai-button', i18n.t('ai.explain', uiLang));
   let controller = null;
   button.addEventListener('click', async () => {
     if (controller) {
@@ -1717,9 +1733,9 @@ function createAIButton(event, explanation, card, answerKey) {
     controller = new AbortController();
     activeAIControllers.add(controller);
     const generation = aiAnswersGeneration;
-    button.textContent = 'Anuluj';
+    button.textContent = i18n.t('common.cancel', uiLang);
     button.classList.add('ai-button--cancel');
-    const answerEl = createElement('p', 'ai-explanation', 'Wyjaśnienie AI: ');
+    const answerEl = createElement('p', 'ai-explanation', i18n.t('ai.answerPrefix', uiLang));
     const answerText = document.createElement('span');
     answerEl.append(answerText);
     card.append(answerEl);
@@ -1748,8 +1764,8 @@ function createAIButton(event, explanation, card, answerKey) {
       answerEl.remove();
       const oldError = card.querySelector('.ai-error');
       if (oldError) oldError.remove();
-      card.append(createElement('p', 'ai-error', `AI nie odpowiedziało: ${err.message}`));
-      button.textContent = 'Wyjaśnij przez AI';
+      card.append(createElement('p', 'ai-error', i18n.t('ai.errorPrefix', uiLang, { message: err.message })));
+      button.textContent = i18n.t('ai.explain', uiLang);
       button.classList.remove('ai-button--cancel');
     } finally {
       activeAIControllers.delete(controller);
@@ -1768,7 +1784,7 @@ function renderMore() {
   const oldButton = document.getElementById('more-btn');
   if (oldButton) oldButton.remove();
   if (renderedCount < visibleGroups.length) {
-    const button = createElement('button', 'more-btn', `Pokaż więcej (${visibleGroups.length - renderedCount})`);
+    const button = createElement('button', 'more-btn', i18n.t('results.more', uiLang, { count: visibleGroups.length - renderedCount }));
     button.id = 'more-btn';
     button.addEventListener('click', renderMore);
     results.append(button);
@@ -2539,15 +2555,15 @@ function initAISummary() {
     }
     if (!visibleGroups.length) return;
     const masker = currentMasker();
-    const maskingNote = masker.enabled ? 'Dane wrażliwe są maskowane przed wysłaniem.' : 'Dane nie są maskowane.';
-    const confirmed = window.confirm(`To wyśle skrót pogrupowanych zdarzeń (nagłówki i pierwsze linie logów) do wskazanego modelu AI. ${maskingNote} Kontynuować?`);
+    const maskingNote = i18n.t(masker.enabled ? 'ai.confirmMasked' : 'ai.confirmUnmasked', uiLang);
+    const confirmed = window.confirm(i18n.t('ai.confirm', uiLang, { masking: maskingNote }));
     if (!confirmed) return;
     const result = document.getElementById('ai-summary-result');
     const requestId = ++summaryRequestId;
     const controller = new AbortController();
     summaryController = controller;
-    button.textContent = 'Anuluj';
-    result.textContent = 'Liczę...';
+    button.textContent = i18n.t('common.cancel', uiLang);
+    result.textContent = i18n.t('ai.summaryRunning', uiLang);
     result.classList.remove('ai-error');
     let streamed = '';
     try {
@@ -2565,12 +2581,14 @@ function initAISummary() {
       if (requestId === summaryRequestId) result.textContent = currentMasker().mask(answer);
     } catch (err) {
       if (requestId === summaryRequestId) {
-        result.textContent = /Anulowano/.test(err.message) ? 'Anulowano podsumowanie.' : `AI nie odpowiedziało: ${err.message}`;
+        result.textContent = err && err.code === 'ai-cancelled'
+          ? i18n.t('ai.summaryCancelled', uiLang)
+          : i18n.t('ai.errorPrefix', uiLang, { message: err.message });
         result.classList.add('ai-error');
       }
     } finally {
       if (summaryController === controller) summaryController = null;
-      button.textContent = 'Podsumuj całość przez AI';
+      button.textContent = i18n.t('ai.summary', uiLang);
     }
   });
 }
@@ -2595,7 +2613,7 @@ async function fetchFromApi() {
   const status = document.getElementById('api-status');
   const button = document.getElementById('api-fetch');
   if (!base) {
-    status.textContent = 'Podaj adres serwera.';
+    status.textContent = i18n.t('api.needAddress', uiLang);
     return;
   }
   let range;
@@ -2604,13 +2622,15 @@ async function fetchFromApi() {
       document.getElementById('api-range').value,
       document.getElementById('api-from').value,
       document.getElementById('api-to').value,
+      Date.now(),
+      uiLang,
     );
   } catch (err) {
     status.textContent = err.message + '.';
     return;
   }
   button.disabled = true;
-  status.textContent = 'Pobieram...';
+  status.textContent = i18n.t('api.fetching', uiLang);
   const controller = new AbortController();
   apiController = controller;
   const cancelButton = document.getElementById('api-cancel');
@@ -2623,30 +2643,32 @@ async function fetchFromApi() {
       pass,
       limit,
       range,
+      lang: uiLang,
       onProgress: ({ loaded, limit: max }) => {
-        status.textContent = `Pobieram... ${loaded}/${max}`;
+        status.textContent = i18n.t('api.fetchingProgress', uiLang, { loaded, max });
       },
       signal: controller.signal,
     });
     if (!result.lines.length) {
-      status.textContent = 'Serwer nie zwrócił żadnych logów w wybranym zakresie.';
+      status.textContent = i18n.t('api.noLogs', uiLang);
       return;
     }
     showInputText(result.lines.join('\n'));
     translateInput();
-    const pageInfo = result.pages > 1 ? ` (${result.pages} ${pluralPL(result.pages, 'strona', 'strony', 'stron')})` : '';
+    const pagesWord = i18n.plural(uiLang, result.pages, API_PAGE_FORMS);
+    const pageInfo = result.pages > 1 ? i18n.t('api.pageInfo', uiLang, { pages: result.pages, pagesWord }) : '';
     const serverHasMore = result.total === null || result.total > result.lines.length;
-    const limitInfo = result.lines.length >= limit && serverHasMore ? ' Osiągnięto limit - zwiększ limit, aby pobrać więcej.' : '';
-    status.textContent = `Pobrano ${result.lines.length} ${pluralPL(result.lines.length, 'linię', 'linie', 'linii')}${pageInfo}.${limitInfo}`;
+    const limitInfo = result.lines.length >= limit && serverHasMore ? i18n.t('api.limitReached', uiLang) : '';
+    const linesWord = i18n.plural(uiLang, result.lines.length, API_LINE_FORMS);
+    status.textContent = i18n.t('api.fetched', uiLang, { lines: `${result.lines.length} ${linesWord}`, pages: pageInfo, limit: limitInfo });
   } catch (err) {
-    if (/Anulowano/.test(err.message)) {
-      status.textContent = 'Anulowano pobieranie.';
+    if (err && err.code === 'api-cancelled') {
+      status.textContent = i18n.t('api.cancelled', uiLang);
       return;
     }
-    const suffix = /^serwer /.test(err.message)
-      ? ''
-      : ' Jeśli to błąd sieci, serwer może nie zezwalać na połączenia z przeglądarki (CORS).';
-    status.textContent = `Nie udało się pobrać: ${err.message}.${suffix}`;
+    const localized = err && typeof err.code === 'string' && err.code.startsWith('api-');
+    const suffix = localized ? '' : i18n.t('api.corsSuffix', uiLang);
+    status.textContent = i18n.t('api.fetchFailed', uiLang, { message: err.message, suffix });
   } finally {
     apiController = null;
     if (cancelButton) cancelButton.hidden = true;
@@ -2677,6 +2699,16 @@ const MASK_PATTERN_FORMS = {
 const LINE_FORMS = {
   pl: { one: 'linia', few: 'linie', many: 'linii' },
   en: { one: 'line', other: 'lines' },
+};
+
+const API_LINE_FORMS = {
+  pl: { one: 'linię', few: 'linie', many: 'linii' },
+  en: { one: 'line', other: 'lines' },
+};
+
+const API_PAGE_FORMS = {
+  pl: { one: 'strona', few: 'strony', many: 'stron' },
+  en: { one: 'page', other: 'pages' },
 };
 
 /**

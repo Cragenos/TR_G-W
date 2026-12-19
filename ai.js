@@ -228,9 +228,13 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     }
     controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
   });
-  const abortError = () => timedOut
-    ? new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model')
-    : new Error('Anulowano zapytanie do AI');
+  const abortError = () => {
+    const err = timedOut
+      ? new Error('Model nie odpowiedział na czas - spróbuj ponownie lub wybierz szybszy model')
+      : new Error('Anulowano zapytanie do AI');
+    err.code = timedOut ? 'ai-timeout' : 'ai-cancelled';
+    return err;
+  };
 
   const retryDelayMs = resolved.retryDelayMs ?? AI_RETRY_DELAY_MS;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
