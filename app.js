@@ -87,6 +87,29 @@ function largeInputNote(text) {
   return `Duży log (${formatBytes(String(text ?? '').length)}, ${formattedLines} ${pluralPL(lines, 'linia', 'linie', 'linii')}) - treść ukryta w polu tekstowym, żeby przeglądarka nie zwalniała. Kliknij „Wyczyść”, żeby wczytać inny log.`;
 }
 
+/**
+ * A hidden large log is the authoritative input until it is explicitly cleared.
+ * Typing into the (empty) textarea must not silently discard it.
+ * @param {string|null} hiddenText
+ * @param {string} typedValue
+ * @returns {string}
+ */
+function resolveInputText(hiddenText, typedValue) {
+  return hiddenText !== null && hiddenText !== undefined ? hiddenText : typedValue;
+}
+
+/**
+ * Masking changes only change how lines are displayed, so the expanded list and
+ * any typed explanations should survive them.
+ * @param {{lines: unknown, rulesKey?: string}} state
+ * @param {unknown} lines
+ * @param {string} rulesKey
+ * @returns {boolean}
+ */
+function unparsedNeedsRebuild(state, lines, rulesKey) {
+  return state.lines !== lines || state.rulesKey !== rulesKey;
+}
+
 function loadCustomRules() {
   try {
     return sanitizeCustomRules(JSON.parse(localStorage.getItem(CUSTOM_RULES_KEY) || '[]'));
@@ -1104,7 +1127,7 @@ let analysisCache = null;
 let lastRenderedAnalysis = null;
 let lastStatsKey = null;
 let lastRenderedMaskingKey = null;
-let unparsedState = { lines: null, rules: null, maskingKey: null, rendered: 0 };
+let unparsedState = { lines: null, rules: null, rulesKey: null, maskingKey: null, rendered: 0 };
 let rulesPanelKey = null;
 let chipsKey = null;
 let maskingSettings = null;
@@ -1131,10 +1154,12 @@ function showInputText(text) {
     hiddenLargeText = text;
     textarea.value = '';
     textarea.placeholder = largeInputNote(text);
+    textarea.readOnly = true;
   } else {
     hiddenLargeText = null;
     textarea.placeholder = defaultInputPlaceholder;
     textarea.value = text;
+    textarea.readOnly = false;
   }
 }
 
@@ -1143,6 +1168,7 @@ function resetInputField() {
   hiddenLargeText = null;
   textarea.value = '';
   textarea.placeholder = defaultInputPlaceholder;
+  textarea.readOnly = false;
 }
 
 function renderGroupCard(group) {
@@ -1527,15 +1553,24 @@ function renderUnparsedSection(lines, rules) {
   const list = document.getElementById('unparsed-list');
   section.hidden = lines.length === 0;
   const maskingKey = currentMasker().key;
-  if (unparsedState.lines !== lines || unparsedState.rules !== rules || unparsedState.maskingKey !== maskingKey) {
+  const rulesKey = JSON.stringify(rules);
+  if (unparsedNeedsRebuild(unparsedState, lines, rulesKey)) {
     const oldMore = document.getElementById('unparsed-more-btn');
     if (oldMore) oldMore.remove();
     list.innerHTML = '';
-    unparsedState = { lines, rules, maskingKey, rendered: 0 };
+    unparsedState = { lines, rules, rulesKey, maskingKey, rendered: 0 };
     if (lines.length) {
       document.getElementById('unparsed-title').textContent = `Nierozpoznane linie (${lines.length})`;
       appendUnparsedBatch(lines, rules);
     }
+  } else if (unparsedState.maskingKey !== maskingKey) {
+    // Only the display changed: update the visible raw lines in place so the
+    // expanded batch and any typed explanations are kept.
+    const mask = currentMasker().mask;
+    list.querySelectorAll('.unparsed-raw').forEach((pre, index) => {
+      if (lines[index] !== undefined) pre.textContent = mask(lines[index]);
+    });
+    unparsedState.maskingKey = maskingKey;
   }
 }
 
@@ -1824,10 +1859,8 @@ function refresh() {
 
 function translateInput() {
   const textarea = document.getElementById('log-input');
-  let text = textarea.value;
-  if (hiddenLargeText !== null && text === '') {
-    text = hiddenLargeText;
-  } else if (text.length > LARGE_TEXT_CHARS) {
+  let text = resolveInputText(hiddenLargeText, textarea.value);
+  if (hiddenLargeText === null && text.length > LARGE_TEXT_CHARS) {
     // A huge pasted log is moved out of the textarea so later renders do not relayout it.
     showInputText(text);
     text = hiddenLargeText;
@@ -2181,9 +2214,11 @@ function init() {
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   textarea.addEventListener('input', () => {
+    // Defensive: the textarea is read-only while a large log is hidden, but a
+    // programmatic edit must not replace the loaded log either.
     if (hiddenLargeText !== null && textarea.value !== '') {
-      hiddenLargeText = null;
-      textarea.placeholder = defaultInputPlaceholder;
+      textarea.value = '';
+      textarea.placeholder = largeInputNote(hiddenLargeText);
     }
   });
   document.getElementById('query').addEventListener('input', scheduleQueryRefresh);
@@ -2274,5 +2309,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild };
 }

@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: only important keeps warning and critical', () => {
@@ -284,6 +284,20 @@ test('detectIncidents finds brute force and success after failures', () => {
   const incidents = detectIncidents(evs);
   assertTrue(incidents.some((i) => /brute force/.test(i.headline)));
   assertTrue(incidents.some((i) => /udany atak/.test(i.headline)));
+});
+
+test('hidden large log survives typing into the textarea', () => {
+  assertEqual(resolveInputText('BIG-LOG', ''), 'BIG-LOG');
+  assertEqual(resolveInputText('BIG-LOG', 'x'), 'BIG-LOG');
+  assertEqual(resolveInputText(null, 'new log'), 'new log');
+});
+
+test('masking changes do not rebuild the unparsed list and lose its state', () => {
+  const lines = ['line a', 'line b'];
+  const state = { lines, rulesKey: '[]', maskingKey: 'old' };
+  assertEqual(unparsedNeedsRebuild(state, lines, '[]'), false);
+  assertEqual(unparsedNeedsRebuild(state, ['other'], '[]'), true);
+  assertEqual(unparsedNeedsRebuild(state, lines, '[{"match":"x"}]'), true);
 });
 
 test('detectIncidents correlates Wazuh alerts with an empty full_log', () => {
