@@ -106,7 +106,10 @@ fragmenty są zastępowane placeholderami).
   własne wyjaśnienia.
 - **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
   `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
-  mapowane na wspólne pola; nieznane obiekty zachowują surową linię jako treść.
+  mapowane na wspólne pola; działa też styl Dockera (`log`, `stream`),
+  journald (wielkie litery: `MESSAGE`, `PRIORITY`, `__REALTIME_TIMESTAMP`,
+  `_HOSTNAME`) i winlogbeat (`host.name`). Nieznane obiekty zachowują surową
+  linię jako treść.
 - **Dowolny tekst** - nieznane linie dostają fakty + surową treść; nic nie ginie.
 
 Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
