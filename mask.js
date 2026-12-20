@@ -1,4 +1,9 @@
 const MASKING_SETTINGS_KEY = 'maskingSettings';
+
+// Optional WASM engine (linear-time Rust regex); falls back to JS.
+const maskWasm = (typeof module !== 'undefined' && module.exports)
+  ? require('./wasm-loader.js').wasmApi
+  : wasmApi;
 const MAX_CUSTOM_PATTERNS = 20;
 const MAX_MASK_PATTERN_LENGTH = 200;
 const MAX_MASK_LABEL_LENGTH = 24;
@@ -465,6 +470,25 @@ function createMasker(settings, lang = 'pl') {
   function applyCustomPattern(text, regex, label) {
     const spans = placeholderSpans(text);
     const regions = protectedRegions(text);
+    const isAllowed = (start, end) => {
+      if (spans.some(([stopStart, stopEnd]) => start < stopEnd && end > stopStart)) return false;
+      const overlapping = regions.filter((region) => start < region.outerEnd && end > region.outerStart);
+      return !overlapping.some((region) => start > region.innerStart || end < region.innerEnd);
+    };
+
+    const wasmSpans = maskWasm.regexSpans(regex.source, regex.flags, text);
+    if (wasmSpans) {
+      let out = '';
+      let last = 0;
+      for (const found of wasmSpans) {
+        if (found.end <= found.start) continue;
+        if (!isAllowed(found.start, found.end)) continue;
+        out += text.slice(last, found.start) + customTokenFor(label, text.slice(found.start, found.end));
+        last = found.end;
+      }
+      return out + text.slice(last);
+    }
+
     regex.lastIndex = 0;
     return text.replace(regex, (...args) => {
       const match = args[0];
@@ -472,10 +496,7 @@ function createMasker(settings, lang = 'pl') {
       const hasGroups = typeof args[args.length - 1] !== 'string';
       const tail = hasGroups ? 3 : 2;
       const offset = args[args.length - tail];
-      const end = offset + match.length;
-      if (spans.some(([start, stop]) => offset < stop && end > start)) return match;
-      const overlapping = regions.filter((region) => offset < region.outerEnd && end > region.outerStart);
-      if (overlapping.some((region) => offset > region.innerStart || end < region.innerEnd)) return match;
+      if (!isAllowed(offset, offset + match.length)) return match;
       return customTokenFor(label, match);
     });
   }

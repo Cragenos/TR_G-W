@@ -67,16 +67,31 @@ const wasmApi = (() => {
     };
 
     api.regexSpans = (pattern, flags, text) => {
-      const sizes = writeInputs(pattern, flags, text);
+      const source = String(text ?? '');
+      const sizes = writeInputs(pattern, flags, source);
       if (!sizes) return null;
       const count = exports.regex_spans(sizes.patternLength, sizes.textLength);
       if (count < 0) return null;
       const view = new DataView(exports.memory.buffer, exports.output_buffer());
-      const spans = [];
+      const raw = [];
       for (let i = 0; i < count; i++) {
-        spans.push({ start: view.getUint32(4 + i * 8, true), end: view.getUint32(8 + i * 8, true) });
+        raw.push({ start: view.getUint32(4 + i * 8, true), end: view.getUint32(8 + i * 8, true) });
       }
-      return spans;
+      // Rust reports UTF-8 byte offsets; JS string indices are UTF-16 units.
+      const wanted = new Map();
+      for (const span of raw) {
+        wanted.set(span.start, 0);
+        wanted.set(span.end, 0);
+      }
+      let bytes = 0;
+      let index = 0;
+      for (const ch of source) {
+        if (wanted.has(bytes)) wanted.set(bytes, index);
+        bytes += encoder.encode(ch).length;
+        index += ch.length;
+      }
+      if (wanted.has(bytes)) wanted.set(bytes, index);
+      return raw.map((span) => ({ start: wanted.get(span.start), end: wanted.get(span.end) }));
     };
     api.available = true;
   } catch (e) {

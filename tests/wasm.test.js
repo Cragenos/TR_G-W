@@ -32,4 +32,6 @@ test('wasm: regex spans come back as offsets', () => {
     { start: 1, end: 3 },
     { start: 5, end: 8 },
   ]);
+  // UTF-8 byte offsets from Rust must be converted to JS string indices.
+  assertDeepEqual(wasmApi.regexSpans('\\d+', '', 'żółć 12'), [{ start: 5, end: 7 }]);
 });
