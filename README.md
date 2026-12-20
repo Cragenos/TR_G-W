@@ -4,6 +4,14 @@ Lokalna aplikacja webowa, która zamienia surowe logi z Grayloga i Wazucha na
 czytelne po polsku wyjaśnienia - co się stało, jak poważne i gdzie. Dla osób,
 które nie chcą (lub nie muszą) rozumieć technicznego żargonu.
 
+## Zrzuty ekranu
+
+![Widok główny](docs/screenshots/app-overview-pl.png)
+
+![Karty zdarzeń](docs/screenshots/app-cards-pl.png)
+
+![Maskowanie danych wrażliwych (EN)](docs/screenshots/masking-panel-en.png)
+
 ## Jak uruchomić
 
 Nie trzeba nic instalować: otwórz `index.html` w przeglądarce (podwójne
@@ -18,6 +26,11 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 > uruchom dowolny prosty serwer statyczny w katalogu projektu (np.
 > `python -m http.server` w WSL albo `npx serve`) i otwórz aplikację pod
 > `http://localhost:...`. Podstawowe funkcje działają zawsze, bez serwera.
+
+Wymagania: nowoczesna przeglądarka (Chrome/Edge 80+, Firefox 113+, Safari 16.4+)
+- aplikacja używa `DecompressionStream` (pliki `.gz`/`.zip`), `ReadableStream`
+i `BigInt64` w `DataView`. Bez tych API wczytywanie archiwów AI nie zadziała;
+zwykłe logi tekstowe działają szerzej.
 
 ## Jak używać
 
@@ -39,7 +52,8 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
    zapamiętywany.
 6. Panel **Maskowanie danych wrażliwych** (pod polem logów) pozwala ukryć
    hasła, tokeny, e-maile (domyślnie) oraz adresy IP, numery kart płatniczych
-   (tylko liczby przechodzące sumę kontrolną Luhn) i własne wzorce. Wyniki,
+   (tylko liczby przechodzące sumę kontrolną Luhn), PESEL i IBAN (tylko liczby
+   z poprawną sumą kontrolną) i własne wzorce. Wyniki,
    eksport i zapytania do AI pokazują wtedy placeholdery, np. `[HASŁO-1]`.
    Przycisk "Włącz wszystkie kategorie" przygotowuje bezpieczny eksport do
    udostępnienia, a eksport przy wyłączonym maskowaniu wymaga potwierdzenia.
@@ -93,7 +107,10 @@ fragmenty są zastępowane placeholderami).
   własne wyjaśnienia.
 - **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
   `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
-  mapowane na wspólne pola; nieznane obiekty zachowują surową linię jako treść.
+  mapowane na wspólne pola; działa też styl Dockera (`log`, `stream`),
+  journald (wielkie litery: `MESSAGE`, `PRIORITY`, `__REALTIME_TIMESTAMP`,
+  `_HOSTNAME`) i winlogbeat (`host.name`). Nieznane obiekty zachowują surową
+  linię jako treść.
 - **Dowolny tekst** - nieznane linie dostają fakty + surową treść; nic nie ginie.
 
 Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń

@@ -336,8 +336,29 @@ function jsonSeverity(value) {
   if (typeof value === 'number') {
     return value >= 0 && value <= 7 ? severityFromSyslogLevel(value) : 'info';
   }
-  if (typeof value === 'string') return JSON_SEVERITY_BY_NAME[value.trim().toLowerCase()] || 'info';
+  if (typeof value === 'string') {
+    const trimmed = value.trim().toLowerCase();
+    if (/^\d+$/.test(trimmed)) {
+      const numeric = Number(trimmed);
+      return numeric >= 0 && numeric <= 7 ? severityFromSyslogLevel(numeric) : 'info';
+    }
+    return JSON_SEVERITY_BY_NAME[trimmed] || 'info';
+  }
   return 'info';
+}
+
+/**
+ * Case-insensitive view of an object's keys (journald uses UPPERCASE).
+ * @param {JsonObject} obj
+ * @returns {JsonObject}
+ */
+function lowerKeyView(obj) {
+  const out = {};
+  for (const key of Object.keys(obj)) {
+    const lower = key.toLowerCase();
+    if (!(lower in out)) out[lower] = obj[key];
+  }
+  return out;
 }
 
 /**
@@ -348,19 +369,31 @@ function jsonSeverity(value) {
  * @returns {LogEvent}
  */
 function parseGenericJsonEvent(obj, raw) {
+  const fields = lowerKeyView(obj);
   const event = emptyEvent();
   event.source = 'json';
-  event.time = jsonTimestamp(firstDefined(obj, ['timestamp', 'time', '@timestamp', 'ts', 'datetime', 'date']));
-  event.host = firstString(obj, ['host', 'hostname', 'server', 'node']);
-  event.user = firstString(obj, ['user', 'username', 'account', 'login']);
-  event.ip = firstString(obj, ['ip', 'remote_addr', 'client_ip', 'clientip', 'address']);
-  event.process = firstString(obj, ['process', 'program', 'logger', 'app', 'service']);
-  const level = firstDefined(obj, ['level', 'severity', 'loglevel', 'log_level', 'priority']);
+  const realtime = fields.__realtime_timestamp;
+  if (realtime !== undefined && /^\d+$/.test(String(realtime))) {
+    // journald: microseconds since the epoch
+    const date = new Date(Number(realtime) / 1000);
+    event.time = Number.isNaN(date.getTime()) ? null : date.toISOString();
+  } else {
+    event.time = jsonTimestamp(firstDefined(fields, ['timestamp', 'time', '@timestamp', 'ts', 'datetime', 'date']));
+  }
+  event.host = firstString(fields, ['host', 'hostname', '_hostname', 'server', 'node']);
+  if (!event.host && fields.host && typeof fields.host === 'object' && typeof fields.host.name === 'string') {
+    event.host = fields.host.name;
+  }
+  event.user = firstString(fields, ['user', 'username', 'account', 'login']);
+  event.ip = firstString(fields, ['ip', 'remote_addr', 'client_ip', 'clientip', 'address']);
+  event.process = firstString(fields, ['process', 'program', 'logger', 'app', 'service']);
+  const level = firstDefined(fields, ['level', 'severity', 'loglevel', 'log_level', 'priority']);
   if (typeof level === 'number') event.rule.level = level;
   event.severity = jsonSeverity(level);
-  const message = firstDefined(obj, ['message', 'msg', 'text', 'event', 'description', 'log']);
+  const message = firstDefined(fields, ['message', 'msg', 'text', 'event', 'description', 'log']);
   if (message === null) event.message = raw;
-  else event.message = typeof message === 'string' ? message : JSON.stringify(message);
+  else event.message = typeof message === 'string' ? message.replace(/\n+$/, '') : JSON.stringify(message);
+  if (fields.stream !== undefined) event.extra.stream = fields.stream;
   event.raw = raw;
   return event;
 }
@@ -376,7 +409,7 @@ function detectFormat(line) {
       const obj = JSON.parse(trimmed);
       if (obj && typeof obj === 'object') {
         if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return 'wazuh';
-        if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return 'gelf';
+        if (obj.version === '1.1' || (typeof obj.host === 'string' && ('short_message' in obj || 'message' in obj))) return 'gelf';
         return 'json';
       }
     } catch (e) { /* not JSON - fall through */ }
@@ -426,7 +459,7 @@ function salvageJsonPrefix(text) {
 
 function eventFromJson(obj, raw) {
   if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
-  if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);
+  if (obj.version === '1.1' || (typeof obj.host === 'string' && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);
   return parseGenericJsonEvent(obj, raw);
 }
 
