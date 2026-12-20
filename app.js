@@ -1662,6 +1662,8 @@ let unparsedLines = [];
 let renderedCount = 0;
 let visibleGroups = [];
 let lastVisibleEvents = [];
+/** @type {IntersectionObserver|null} */
+let moreObserver = null;
 let lastQueryTokens = [];
 let apiController = null;
 let lastTranslatedText = null;
@@ -1933,19 +1935,36 @@ function createAIButton(event, explanation, card, answerKey) {
   return button;
 }
 
+/**
+ * Next slice of groups to render.
+ * @param {number} renderedCount
+ * @param {number} total
+ * @returns {{start: number, end: number, remaining: number}}
+ */
+function nextBatch(renderedCount, total) {
+  const end = Math.min(total, renderedCount + RENDER_BATCH);
+  return { start: renderedCount, end, remaining: total - end };
+}
+
 function renderMore() {
   const results = document.getElementById('results');
-  const slice = visibleGroups.slice(renderedCount, renderedCount + RENDER_BATCH);
-  for (const group of slice) results.append(renderGroupCard(group));
-  renderedCount += slice.length;
+  const batch = nextBatch(renderedCount, visibleGroups.length);
+  for (const group of visibleGroups.slice(batch.start, batch.end)) results.append(renderGroupCard(group));
+  renderedCount = batch.end;
 
   const oldButton = document.getElementById('more-btn');
   if (oldButton) oldButton.remove();
-  if (renderedCount < visibleGroups.length) {
-    const button = createElement('button', 'more-btn', i18n.t('results.more', uiLang, { count: visibleGroups.length - renderedCount }));
+  if (batch.remaining > 0) {
+    const button = createElement('button', 'more-btn', i18n.t('results.more', uiLang, { count: batch.remaining }));
     button.id = 'more-btn';
     button.addEventListener('click', renderMore);
     results.append(button);
+    // Load the next batch as soon as the button scrolls into view, so a long
+    // list stays responsive without keeping every card in the DOM up front.
+    if (moreObserver) {
+      moreObserver.disconnect();
+      moreObserver.observe(button);
+    }
   }
 }
 
@@ -1954,6 +1973,7 @@ function renderResults(groups) {
   renderedCount = 0;
   const results = document.getElementById('results');
   results.innerHTML = '';
+  if (moreObserver) moreObserver.disconnect();
   if (!groups.length && allEvents.length) {
     results.append(createElement('p', 'results-empty', i18n.t('results.empty', uiLang)));
   }
@@ -3144,10 +3164,18 @@ function initMaskingPanel() {
   renderMaskingPanel();
 }
 
+function initMoreObserver() {
+  if (typeof IntersectionObserver !== 'function') return;
+  moreObserver = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) renderMore();
+  }, { rootMargin: '400px' });
+}
+
 function init() {
   const textarea = document.getElementById('log-input');
   defaultInputPlaceholder = i18n.t('input.placeholder', uiLang);
   textarea.placeholder = defaultInputPlaceholder;
+  initMoreObserver();
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   textarea.addEventListener('keydown', (e) => {
@@ -3283,5 +3311,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch };
 }
