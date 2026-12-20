@@ -28,7 +28,7 @@ const AI_SUMMARY_PROMPTS = {
 
 /**
  * Fill missing config values with the defaults of the selected provider.
- * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string, timeoutMs?: number, signal?: AbortSignal}} config
+ * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string, timeoutMs?: number, retryDelayMs?: number, onDelta?: Function, signal?: AbortSignal}} config
  */
 function resolveAIConfig(config = {}) {
   const provider = config.provider || AI_DEFAULTS.provider;
@@ -49,7 +49,7 @@ function resolveAIConfig(config = {}) {
 /**
  * @param {import('./parser.js').LogEvent} event
  * @param {import('./explain.js').Explanation} explanation
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @param {(text: string) => string} [maskText]
  * @returns {Array<{role: 'system'|'user', content: string}>}
  */
@@ -73,7 +73,7 @@ function buildAIMessages(event, explanation, lang = 'pl', maskText = (text) => t
  * Build the HTTP request for the configured provider.
  * @param {Array<{role: string, content: string}>} messages
  * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string}} config
- * @returns {{url: string, options: {method: string, headers: object, body: string}}}
+ * @returns {{url: string, options: {method: string, headers?: object, body?: string, signal?: AbortSignal}}}
  */
 function buildProviderRequest(messages, config) {
   const resolved = resolveAIConfig(config);
@@ -236,6 +236,7 @@ async function chatCompletion(messages, config = {}, fetchImpl = fetch) {
     controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
   });
   const abortError = () => {
+    /** @type {Error & {code?: string}} */
     const err = new Error(aiI18n.t(timedOut ? 'ai.error.timeout' : 'ai.error.cancelled', resolved.lang));
     err.code = timedOut ? 'ai-timeout' : 'ai-cancelled';
     return err;
@@ -313,7 +314,7 @@ async function explainWithAI(event, explanation, config, fetchImpl = fetch) {
  * Build a digest of grouped events for a whole-file summary.
  * Only the first raw line of each group is sent - never the whole file.
  * @param {Array<{headline: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @param {(text: string) => string} [maskText]
  * @returns {Array<{role: 'system'|'user', content: string}>}
  */

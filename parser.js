@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -13,6 +13,11 @@
  * @property {string} message
  * @property {string} raw
  * @property {Object<string, any>} extra
+ */
+
+/**
+ * Loose shape of a parsed JSON log object.
+ * @typedef {Record<string, any>} JsonObject
  */
 
 /**
@@ -43,6 +48,9 @@ function severityFromSyslogLevel(level) {
   return 'info';
 }
 
+/**
+ * @returns {LogEvent}
+ */
 function emptyEvent() {
   return {
     time: null,
@@ -71,7 +79,7 @@ function isoFromEpochSeconds(seconds) {
 }
 
 /**
- * @param {object} obj - parsed Wazuh alert JSON
+ * @param {JsonObject} obj - parsed Wazuh alert JSON
  * @param {string} raw - the original line
  * @returns {LogEvent}
  */
@@ -102,7 +110,7 @@ function parseWazuhEvent(obj, raw) {
 }
 
 /**
- * @param {object} obj - parsed GELF JSON
+ * @param {JsonObject} obj - parsed GELF JSON
  * @param {string} raw
  * @returns {LogEvent}
  */
@@ -367,7 +375,7 @@ function parseGenericJsonEvent(obj, raw) {
 
 /**
  * @param {string} line
- * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'}
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'}
  */
 function detectFormat(line) {
   const trimmed = line.trim();
@@ -424,6 +432,11 @@ function salvageJsonPrefix(text) {
   return null;
 }
 
+/**
+ * @param {JsonObject} obj
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
 function eventFromJson(obj, raw) {
   if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
   if (obj.version === '1.1' || ('host' in obj && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);

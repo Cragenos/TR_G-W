@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022", "DOM"],
+    "types": []
+  },
+  "include": ["parser.js", "mask.js", "explain.js", "i18n.js", "ai.js", "types/node-stubs.d.ts", "types/browser-stubs.d.ts"]
+}

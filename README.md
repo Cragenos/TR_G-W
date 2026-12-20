@@ -254,6 +254,19 @@ zablokować modyfikacji plików, które masz na dysku. Dostępne są za to:
 - CSP w `index.html` - blokuje wykonanie wstrzykniętego kodu, a treść logów
   jest zawsze renderowana jako tekst (bez interpretacji HTML).
 
+## Sprawdzanie typów (opcjonalne, tylko przy rozwoju)
+
+Kod pozostaje czystym JS bez buildu, ale rdzeń (`parser.js`, `mask.js`,
+`explain.js`, `i18n.js`, `ai.js`) ma adnotacje JSDoc i można go sprawdzić
+TypeScriptem bez żadnych zmian w działaniu aplikacji:
+
+```
+npx -y -p typescript tsc -p jsconfig.json
+```
+
+Konfiguracja: `jsconfig.json` (`checkJs`, `noEmit`, bez ścisłego `any`).
+Deklaracje globali Node/przeglądarki dla klasycznych skryptów są w `types/`.
+
 ## Struktura plików
 
 ```

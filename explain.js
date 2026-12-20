@@ -153,6 +153,7 @@ function explainEvent(event, lang = 'pl') {
   let detail = isEn
     ? 'I cannot explain this entry clearly - facts and raw content below.'
     : 'Nie umiem jednoznacznie wyjaśnić tego wpisu - poniżej fakty i surowa treść.';
+  /** @type {'certain'|'likely'|'unknown'} */
   let confidence = 'unknown';
 
   const found = resolveExplanation(event);

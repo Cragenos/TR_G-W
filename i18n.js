@@ -3,6 +3,7 @@
  * Loaded as a classic script before app.js/ai.js in the browser and as a
  * module in Node.
  */
+/** @type {Record<string, Record<string, string>>} */
 const I18N = {
   pl: {
     'app.title': 'Translator logów Graylog / Wazuh',
@@ -438,7 +439,7 @@ const I18N_FALLBACK_LANG = 'pl';
  * Translate a key, interpolating `{name}` placeholders.
  * Unknown keys fall back to Polish, then to the key itself.
  * @param {string} key
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @param {object} [params]
  * @returns {string}
  */
@@ -458,7 +459,7 @@ function t(key, lang = I18N_FALLBACK_LANG, params = {}) {
  * Unknown languages use the Polish forms.
  * @param {string} lang
  * @param {number} n
- * @param {object} forms
+ * @param {Record<string, any>} forms
  * @returns {string}
  */
 function plural(lang, n, forms = {}) {
@@ -480,12 +481,13 @@ function plural(lang, n, forms = {}) {
  * Replace static UI texts and attributes for the chosen language.
  * Elements must be annotated with data-i18n (text) or
  * data-i18n-placeholder / -title / -aria-label (attributes).
- * @param {'pl'|'en'} lang
- * @param {Document|object} [root]
+ * @param {string} lang
+ * @param {Document} [root]
  */
 function applyStaticTranslations(lang, root) {
   const scope = root || (typeof document !== 'undefined' ? document : null);
   if (!scope || typeof scope.querySelectorAll !== 'function') return;
+  /** @type {Array<[string, (el: any) => void]>} */
   const targets = [
     ['[data-i18n]', (el) => { el.textContent = t(el.getAttribute('data-i18n'), lang); }],
     ['[data-i18n-placeholder]', (el) => { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder'), lang)); }],

@@ -218,7 +218,7 @@ function sanitizeCustomPatterns(value) {
 
 /**
  * @param {*} value
- * @returns {{enabled: boolean, secrets: boolean, tokens: boolean, emails: boolean, ips: boolean, customPatterns: Array<{pattern: string, label: string}>}}
+ * @returns {{enabled: boolean, secrets: boolean, tokens: boolean, emails: boolean, ips: boolean, cards: boolean, customPatterns: Array<{pattern: string, label: string}>}}
  */
 function sanitizeMaskingSettings(value) {
   const src = value && typeof value === 'object' ? value : {};

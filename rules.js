@@ -258,8 +258,10 @@ const RULE_TRANSLATIONS_EN = {
 for (const rule of EXPLANATION_RULES) {
   const en = RULE_TRANSLATIONS_EN[rule.headline];
   if (en) {
-    rule.headlineEn = en.headline;
-    rule.detailEn = en.detail;
+    /** @type {any} */
+    const mutable = rule;
+    mutable.headlineEn = en.headline;
+    mutable.detailEn = en.detail;
   }
 }
 
