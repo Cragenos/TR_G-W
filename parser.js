@@ -126,10 +126,13 @@ function parseGelfEvent(obj, raw) {
 
 /**
  * RFC3164: "Dec  6 21:52:49 host tag[pid]: message" (tag optional)
+ * The year is not in the line: assume the current year, rolling back a year
+ * when that would put the entry in the future (a December log read in January).
  * @param {string} line
+ * @param {Date} [now]
  * @returns {LogEvent|null}
  */
-function parseRsyslogLine(line) {
+function parseRsyslogLine(line, now = new Date()) {
   const m = line.match(/^([A-Z][a-z]{2})\s+(\d{1,2}) (\d{2}:\d{2}:\d{2}) (\S+) (?:([^\[:\s]+)(?:\[(\d+)\])?: )?(.*)$/);
   if (!m) return null;
   const event = emptyEvent();
@@ -139,6 +142,13 @@ function parseRsyslogLine(line) {
   event.message = m[7];
   event.extra.timestamp_raw = `${m[1]} ${m[2]} ${m[3]}`;
   if (m[6]) event.extra.pid = Number(m[6]);
+  const month = ACCESS_MONTHS[m[1]];
+  if (month) {
+    const [hours, minutes, seconds] = m[3].split(':').map(Number);
+    const date = new Date(now.getFullYear(), month - 1, Number(m[2]), hours, minutes, seconds);
+    if (date.getTime() - now.getTime() > 24 * 60 * 60 * 1000) date.setFullYear(date.getFullYear() - 1);
+    event.time = date.toISOString();
+  }
   event.raw = line;
   return event;
 }

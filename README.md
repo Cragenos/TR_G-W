@@ -14,8 +14,17 @@ które nie chcą (lub nie muszą) rozumieć technicznego żargonu.
 
 ## Jak uruchomić
 
-Nie trzeba nic instalować: otwórz `index.html` w przeglądarce (podwójne
-kliknięcie). Aplikacja działa w całości na Twoim komputerze.
+Nie trzeba nic instalować: otwórz `index.html` w przeglądarce. Aplikacja działa
+w całości na Twoim komputerze, na Windows, macOS i Linuksie:
+
+| System | Otwarcie aplikacji |
+|---|---|
+| Windows | podwójne kliknięcie albo `start index.html` |
+| macOS | podwójne kliknięcie albo `open index.html` |
+| Linux | podwójne kliknięcie albo `xdg-open index.html` |
+
+Kod nie ma żadnych zależności od systemu - te same pliki działają wszędzie,
+a testy uruchomisz na każdym OS z Node.js 18+ (`node tests/run.js`).
 
 Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 [Ollama](https://ollama.com) (`ollama serve`, domyślny endpoint
@@ -277,11 +286,15 @@ Lighthouse nie obsługuje adresów `file://`, więc uruchom chwilowy serwer
 statyczny w katalogu projektu i wskaż go Lighthouse'owi (wymaga Chrome):
 
 ```
-npx lighthouse http://localhost:8000/index.html `
-  --only-categories=accessibility,best-practices,performance `
-  --chrome-path="C:\Program Files\Google\Chrome\Application\chrome.exe" `
+npx lighthouse http://localhost:8000/index.html \
+  --only-categories=accessibility,best-practices,performance \
   --chrome-flags="--headless=new"
 ```
+
+Ścieżkę do Chrome podaj przez `--chrome-path`, jeśli Lighthouse jej nie znajdzie:
+Windows `"C:\Program Files\Google\Chrome\Application\chrome.exe"`,
+macOS `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`,
+Linux zwykle `google-chrome` w `PATH`.
 
 Ostatni wynik: performance 100, accessibility 100, best-practices 100.
 Lighthouse nie jest zależnością projektu - uruchamia się przez `npx`.

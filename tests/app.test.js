@@ -674,6 +674,17 @@ test('gunzipText refuses a decompressed payload over the limit', async () => {
   assertEqual(await gunzipText(compressed, 10000), 'x'.repeat(5000));
 });
 
+test('gunzipText turns corrupt gzip into a readable error', async () => {
+  let err = null;
+  try {
+    await gunzipText(Buffer.from('to nie gzip'));
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertMatch(err.message, /gzip/);
+});
+
 test('extractZipEntries refuses content over the limit', async () => {
   const zip = buildTestZip({ entries: [{ name: 'big.log', data: Buffer.from('y'.repeat(500)) }] });
   let err = null;

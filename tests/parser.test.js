@@ -83,6 +83,16 @@ test('rsyslog: RFC3164 line', () => {
   assertMatch(ev.message, /Failed password/);
 });
 
+test('rsyslog: year-less timestamps get the current year', () => {
+  const ev = parseRsyslogLine('Dec  6 21:52:49 web-01 sshd[1234]: Failed password', new Date(2026, 11, 20));
+  assertEqual(ev.time, new Date(2026, 11, 6, 21, 52, 49).toISOString());
+});
+
+test('rsyslog: a date in the future rolls back a year', () => {
+  const ev = parseRsyslogLine('Dec 31 23:59:59 web-01 sshd[1]: x', new Date(2027, 0, 2));
+  assertEqual(ev.time, new Date(2026, 11, 31, 23, 59, 59).toISOString());
+});
+
 test('graylog server log: parsed', () => {
   const ev = parseGraylogServerLine('2026-12-06 17:44:43,684 INFO : org.graylog2.periodical.Periodicals - Starting [x] periodical');
   assertEqual(ev.source, 'graylog-server');

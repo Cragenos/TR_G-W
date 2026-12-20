@@ -1107,7 +1107,15 @@ async function readStreamWithLimit(stream, limit, lang = 'pl') {
  */
 async function gunzipText(buffer, maxBytes = MAX_LOG_FILE_BYTES, lang = 'pl') {
   const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return readStreamWithLimit(stream, maxBytes, lang);
+  try {
+    return await readStreamWithLimit(stream, maxBytes, lang);
+  } catch (e) {
+    if (e && e.code === 'unpacked-too-big') throw e;
+    // The raw stream error is an unreadable browser message.
+    const err = new Error(i18n.t('input.badGzip', lang));
+    err.code = 'bad-gzip';
+    throw err;
+  }
 }
 
 /**
