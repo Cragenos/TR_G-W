@@ -19,6 +19,8 @@ test('mask: defaults match the agreed privacy settings', () => {
     emails: true,
     ips: false,
     cards: false,
+    pesel: false,
+    iban: false,
     customPatterns: [],
   });
   assertDeepEqual(sanitizeMaskingSettings(null), MASKING_DEFAULTS);
@@ -141,6 +143,22 @@ test('mask: patterns with nested repetitions are rejected as unsafe', () => {
   assertEqual(hasNestedQuantifiers('\\(a+\\)+'), false);
   assertEqual(isValidMaskingPattern('(a+)+'), false);
   assertEqual(isValidMaskingPattern('(https?://)+'), true);
+});
+
+test('mask: PESEL is masked only when enabled and the checksum is valid', () => {
+  assertEqual(createMasker(MASKING_DEFAULTS).mask('pesel 44051401359'), 'pesel 44051401359');
+  const masker = createMasker({ ...MASKING_DEFAULTS, pesel: true });
+  assertEqual(masker.mask('pesel 44051401359'), 'pesel [PESEL-1]');
+  assertEqual(masker.mask('again 44051401359'), 'again [PESEL-1]');
+  assertEqual(masker.mask('wrong 12345678901'), 'wrong 12345678901');
+});
+
+test('mask: IBAN is masked only when enabled and valid, sharing one placeholder', () => {
+  assertEqual(createMasker(MASKING_DEFAULTS).mask('PL61 1090 1014 0000 0712 1981 2874'), 'PL61 1090 1014 0000 0712 1981 2874');
+  const masker = createMasker({ ...MASKING_DEFAULTS, iban: true });
+  assertEqual(masker.mask('konto PL61 1090 1014 0000 0712 1981 2874'), 'konto [IBAN-1]');
+  assertEqual(masker.mask('bez spacji PL61109010140000071219812874'), 'bez spacji [IBAN-1]');
+  assertEqual(masker.mask('zly PL00 0000 0000 0000 0000 0000 0000'), 'zly PL00 0000 0000 0000 0000 0000 0000');
 });
 
 test('mask: custom patterns take precedence over built-in categories', () => {

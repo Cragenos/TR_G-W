@@ -2967,6 +2967,8 @@ function maskingSummaryText(settings, lang = 'pl') {
   if (s.emails) parts.push(i18n.t('masking.catEmails', lang));
   if (s.ips) parts.push(i18n.t('masking.catIps', lang));
   if (s.cards) parts.push(i18n.t('masking.catCards', lang));
+  if (s.pesel) parts.push(i18n.t('masking.catPesel', lang));
+  if (s.iban) parts.push(i18n.t('masking.catIban', lang));
   if (s.customPatterns.length) {
     parts.push(`${s.customPatterns.length} ${i18n.plural(lang, s.customPatterns.length, MASK_PATTERN_FORMS)}`);
   }
@@ -2998,6 +3000,8 @@ const MASKING_CATEGORY_INPUTS = [
   ['emails', 'masking-emails'],
   ['ips', 'masking-ips'],
   ['cards', 'masking-cards'],
+  ['pesel', 'masking-pesel'],
+  ['iban', 'masking-iban'],
 ];
 
 function renderMaskingPanel() {

@@ -259,6 +259,28 @@ test('json: epoch timestamps work in seconds and milliseconds', () => {
   assertEqual(millis.time, new Date(1700000000000).toISOString());
 });
 
+test('json: docker style lines use the log field', () => {
+  const ev = parseLogText('{"log":"GET / 200\\n","stream":"stdout","time":"2026-12-06T10:00:00Z"}').events[0];
+  assertEqual(ev.source, 'json');
+  assertEqual(ev.message, 'GET / 200');
+  assertEqual(ev.time, '2026-12-06T10:00:00.000Z');
+  assertEqual(ev.extra.stream, 'stdout');
+});
+
+test('json: journald style uppercase fields are mapped', () => {
+  const ev = parseLogText('{"MESSAGE":"Failed to start","PRIORITY":"3","_HOSTNAME":"web-01","__REALTIME_TIMESTAMP":"1700000000000000"}').events[0];
+  assertEqual(ev.message, 'Failed to start');
+  assertEqual(ev.host, 'web-01');
+  assertEqual(ev.severity, 'warning');
+  assertEqual(ev.time, new Date(1700000000000).toISOString());
+});
+
+test('json: winlogbeat host objects use their name', () => {
+  const ev = parseLogText('{"@timestamp":"2026-12-06T10:00:00Z","host":{"name":"WIN-01"},"message":"audit"}').events[0];
+  assertEqual(ev.host, 'WIN-01');
+  assertEqual(ev.message, 'audit');
+});
+
 test('json: unknown json objects keep the raw line as the message', () => {
   const ev = parseLogText('{"foo":1}').events[0];
   assertEqual(ev.source, 'json');

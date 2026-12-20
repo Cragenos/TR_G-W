@@ -10,12 +10,14 @@ const MASKING_DEFAULTS = Object.freeze({
   emails: true,
   ips: false,
   cards: false,
+  pesel: false,
+  iban: false,
   customPatterns: Object.freeze([]),
 });
 
 const MASK_LABELS = {
-  pl: { secrets: 'HASŁO', tokens: 'TOKEN', emails: 'E-MAIL', ips: 'IP', cards: 'KARTY', custom: 'WŁASNE' },
-  en: { secrets: 'PASSWORD', tokens: 'TOKEN', emails: 'EMAIL', ips: 'IP', cards: 'CARDS', custom: 'CUSTOM' },
+  pl: { secrets: 'HASŁO', tokens: 'TOKEN', emails: 'E-MAIL', ips: 'IP', cards: 'KARTY', pesel: 'PESEL', iban: 'IBAN', custom: 'WŁASNE' },
+  en: { secrets: 'PASSWORD', tokens: 'TOKEN', emails: 'EMAIL', ips: 'IP', cards: 'CARDS', pesel: 'PESEL', iban: 'IBAN', custom: 'CUSTOM' },
 };
 
 const PLACEHOLDER_RE = /^\[[^\]\n]+-\d+\]$/;
@@ -64,6 +66,37 @@ const IPV4_OCTET_SRC = String.raw`(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`;
 const IPV4_RE = new RegExp(`\\b(?:${IPV4_OCTET_SRC}\\.){3}${IPV4_OCTET_SRC}\\b`, 'g');
 const IPV4_EXACT_RE = new RegExp(`^(?:${IPV4_OCTET_SRC}\\.){3}${IPV4_OCTET_SRC}$`);
 const CREDIT_CARD_RE = /\b(?:\d[ -]?){12,18}\d\b/g;
+const PESEL_CANDIDATE_RE = /\b\d{11}\b/g;
+const IBAN_CANDIDATE_RE = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g;
+
+/**
+ * PESEL checksum (weights 1,3,7,9,1,3,7,9,1,3).
+ * @param {string} value
+ * @returns {boolean}
+ */
+function isValidPesel(value) {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (digits.length !== 11) return false;
+  const weights = [1, 3, 7, 9, 1, 3, 7, 9, 1, 3];
+  let sum = 0;
+  for (let i = 0; i < 10; i++) sum += Number(digits[i]) * weights[i];
+  return (10 - (sum % 10)) % 10 === Number(digits[10]);
+}
+
+/**
+ * IBAN checksum (ISO 13616, mod 97).
+ * @param {string} value
+ * @returns {boolean}
+ */
+function isValidIban(value) {
+  const iban = String(value ?? '').replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  const numeric = rearranged.replace(/[A-Z]/g, (ch) => String(ch.charCodeAt(0) - 55));
+  let mod = 0;
+  for (const ch of numeric) mod = (mod * 10 + Number(ch)) % 97;
+  return mod === 1;
+}
 const IPV6_CANDIDATE_RE = /[0-9A-Fa-f:]+(?:\.[0-9]{1,3})*/g;
 const IPV6_GROUP_RE = /^[0-9A-Fa-f]{1,4}$/;
 const IPV6_ZONE_RE = /^%[A-Za-z0-9_.~%-]+/;
@@ -218,7 +251,7 @@ function sanitizeCustomPatterns(value) {
 
 /**
  * @param {*} value
- * @returns {{enabled: boolean, secrets: boolean, tokens: boolean, emails: boolean, ips: boolean, cards: boolean, customPatterns: Array<{pattern: string, label: string}>}}
+ * @returns {{enabled: boolean, secrets: boolean, tokens: boolean, emails: boolean, ips: boolean, cards: boolean, pesel: boolean, iban: boolean, customPatterns: Array<{pattern: string, label: string}>}}
  */
 function sanitizeMaskingSettings(value) {
   const src = value && typeof value === 'object' ? value : {};
@@ -230,6 +263,8 @@ function sanitizeMaskingSettings(value) {
     emails: flag('emails', true),
     ips: flag('ips', false),
     cards: flag('cards', false),
+    pesel: flag('pesel', false),
+    iban: flag('iban', false),
     customPatterns: sanitizeCustomPatterns(src.customPatterns),
   };
 }
@@ -260,6 +295,8 @@ function createMasker(settings, lang = 'pl') {
     || normalized.emails
     || normalized.ips
     || normalized.cards
+    || normalized.pesel
+    || normalized.iban
     || normalized.customPatterns.length > 0
   );
 
@@ -408,6 +445,20 @@ function createMasker(settings, lang = 'pl') {
       IPV6_CANDIDATE_RE.lastIndex = 0;
     }
     if (normalized.cards) scanWhole(CREDIT_CARD_RE);
+    const scanValidated = (regex, isValid) => {
+      regex.lastIndex = 0;
+      let m;
+      while ((m = regex.exec(text))) {
+        if (m[0] === '') {
+          regex.lastIndex += 1;
+          continue;
+        }
+        if (isValid(m[0])) add(m.index, m.index + m[0].length);
+      }
+      regex.lastIndex = 0;
+    };
+    if (normalized.pesel) scanValidated(PESEL_CANDIDATE_RE, isValidPesel);
+    if (normalized.iban) scanValidated(IBAN_CANDIDATE_RE, isValidIban);
     return regions;
   }
 
@@ -580,6 +631,33 @@ function maskCardsText(text) {
   return out + text.slice(last);
 }
 
+/**
+ * Mask checksum-validated candidates (PESEL, IBAN); invalid ones stay visible.
+ * @param {string} text
+ * @param {RegExp} regex
+ * @param {string} kind
+ * @param {(value: string) => boolean} isValid
+ * @param {(value: string) => string} [normalize]
+ * @returns {string}
+ */
+function maskValidatedText(text, regex, kind, isValid, normalize = (value) => value) {
+  const spans = placeholderSpans(text);
+  let out = '';
+  let last = 0;
+  regex.lastIndex = 0;
+  let m;
+  while ((m = regex.exec(text))) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (spans.some(([s, e]) => start < e && end > s)) continue;
+    if (!isValid(m[0])) continue;
+    out += text.slice(last, start) + tokenFor(kind, normalize(m[0]));
+    last = end;
+    regex.lastIndex = end;
+  }
+  return out + text.slice(last);
+}
+
 function maskIpv4Text(text) {
     const spans = placeholderSpans(text);
     let out = '';
@@ -621,6 +699,8 @@ function maskIpv4Text(text) {
     }
     if (normalized.ips) out = maskIps(out);
     if (normalized.cards) out = maskCardsText(out);
+    if (normalized.pesel) out = maskValidatedText(out, PESEL_CANDIDATE_RE, 'pesel', isValidPesel);
+    if (normalized.iban) out = maskValidatedText(out, IBAN_CANDIDATE_RE, 'iban', isValidIban, (value) => value.replace(/[\s-]/g, '').toUpperCase());
     return out;
   }
 
@@ -639,6 +719,8 @@ if (typeof module !== 'undefined' && module.exports) {
     isValidMaskingPattern,
     hasNestedQuantifiers,
     isValidIPv6,
+    isValidPesel,
+    isValidIban,
     sanitizeMaskingSettings,
     maskingSettingsKey,
     createMasker,
