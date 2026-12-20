@@ -120,6 +120,9 @@ fragmenty są zastępowane placeholderami).
   (crit/alert → krytyczne, error → ostrzeżenie).
 - **PostgreSQL** - `2026-12-06 10:00:00.123 CET [1234] ERROR: …` (pid, poziom,
   strefa czasowa w szczegółach).
+- **Windows Event Log XML** - `<Event>` z `System` (EventID, Provider,
+  TimeCreated, Computer) i `EventData`; wielolinijkowe zdarzenia są łączone
+  w jedno, dopóki nie pojawi się `</Event>`.
 - **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
   `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
   mapowane na wspólne pola; działa też styl Dockera (`log`, `stream`),
