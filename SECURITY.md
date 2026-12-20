@@ -17,7 +17,7 @@ historii repozytorium i hardeningu z tej sesji.
 
 | CVSS | Poziom | Wektor | Znalezisko |
 |---|---|---|---|
-| 4.7 | Medium | `AV:L/AC:H/PR:N/UI:R/S:U/C:N/I:N/A:H` | ReDoS: heurystyka blokuje klasyczne zagnieżdżenia (`(a+)+`), ale wzorzec z nakładającą się alternatywą (`(a\|a)*`) na spreparowanej linii może zawiesić kartę. Wpływ tylko na dostępność, lokalnie, z interakcją użytkownika. |
+| 4.7 | Medium | `AV:L/AC:H/PR:N/UI:R/S:U/C:N/I:N/A:H` | ReDoS - **częściowo złagodzone**: wyszukiwarka dopasowuje wyrażenia regularne silnikiem Rust o czasie liniowym (WASM, `regex_test`/`regex_spans`), a heurystyka blokuje klasyczne zagnieżdżenia. Pozostaje ścieżka wzorców maskowania w JS (walidacja + limit 100k znaków), gdzie nietypowy wzorzec na spreparowanej linii może zawiesić kartę. Wpływ tylko na dostępność, lokalnie, z interakcją użytkownika. |
 | 3.7 | Low | `AV:A/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N` | Zdalny endpoint `http://` dozwolony po jawnym zaznaczeniu „pozwól na http” - hasło i logi idą jawnym tekstem w sieci. Świadoma decyzja użytkownika. |
 | 2.8 | Low | `AV:L/AC:L/PR:L/UI:R/S:U/C:N/I:L/A:N` | Inna lokalna strona `file://` może pisać do `localStorage` (manipulacja regułami wyjaśnień / ustawieniami maskowania). Dane są sanityzowane i renderowane jako tekst. |
 | 2.5 | Low | `AV:L/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N` | Maskowanie jest best-effort - nietypowo sformatowany sekret może ominąć filtr i trafić do udostępnianego eksportu. Przed wysłaniem raportu: przejrzyj go. |
