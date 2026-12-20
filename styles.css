@@ -437,6 +437,16 @@ mark {
   color: var(--text-muted);
 }
 
+.fact--filter {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.fact--filter:hover,
+.fact--filter:hover b {
+  text-decoration: underline;
+}
+
 .event-raw {
   margin-top: 0.35rem;
   font-size: 0.8rem;

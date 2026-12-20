@@ -80,24 +80,25 @@ const FACT_LABELS = {
 function buildFacts(event, lang = 'pl') {
   const labels = FACT_LABELS[lang] ?? FACT_LABELS.pl;
   const facts = [];
-  if (event.host) facts.push({ label: labels.host, value: event.host });
-  if (event.time) facts.push({ label: labels.time, value: formatTime(event.time, lang) });
-  if (event.user) facts.push({ label: labels.user, value: event.user });
-  if (event.ip) facts.push({ label: labels.ip, value: event.ip });
-  if (event.process) facts.push({ label: labels.process, value: event.process });
+  // `key` is stable across languages - the UI uses it to turn a fact into a filter.
+  if (event.host) facts.push({ key: 'host', label: labels.host, value: event.host });
+  if (event.time) facts.push({ key: 'time', label: labels.time, value: formatTime(event.time, lang) });
+  if (event.user) facts.push({ key: 'user', label: labels.user, value: event.user });
+  if (event.ip) facts.push({ key: 'ip', label: labels.ip, value: event.ip });
+  if (event.process) facts.push({ key: 'process', label: labels.process, value: event.process });
   if (event.rule.name && event.rule.id) {
-    facts.push({ label: labels.rule, value: `${event.rule.name} (${event.rule.id})` });
+    facts.push({ key: 'rule', label: labels.rule, value: `${event.rule.name} (${event.rule.id})` });
   } else if (event.rule.name) {
-    facts.push({ label: labels.rule, value: event.rule.name });
+    facts.push({ key: 'rule', label: labels.rule, value: event.rule.name });
   }
-  if (event.rule.level != null) facts.push({ label: labels.level, value: String(event.rule.level) });
+  if (event.rule.level != null) facts.push({ key: 'level', label: labels.level, value: String(event.rule.level) });
   const extra = event.extra || {};
-  if (extra.status != null) facts.push({ label: labels.status, value: String(extra.status) });
-  if (extra.bytes != null) facts.push({ label: labels.bytes, value: String(extra.bytes) });
-  if (extra.referrer) facts.push({ label: labels.referrer, value: String(extra.referrer) });
-  if (extra.userAgent) facts.push({ label: labels.userAgent, value: String(extra.userAgent) });
-  if (extra.location) facts.push({ label: labels.location, value: String(extra.location) });
-  if (extra.facility) facts.push({ label: labels.facility, value: String(extra.facility) });
+  if (extra.status != null) facts.push({ key: 'status', label: labels.status, value: String(extra.status) });
+  if (extra.bytes != null) facts.push({ key: 'bytes', label: labels.bytes, value: String(extra.bytes) });
+  if (extra.referrer) facts.push({ key: 'referrer', label: labels.referrer, value: String(extra.referrer) });
+  if (extra.userAgent) facts.push({ key: 'userAgent', label: labels.userAgent, value: String(extra.userAgent) });
+  if (extra.location) facts.push({ key: 'location', label: labels.location, value: String(extra.location) });
+  if (extra.facility) facts.push({ key: 'facility', label: labels.facility, value: String(extra.facility) });
   return facts;
 }
 

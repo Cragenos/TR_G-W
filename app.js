@@ -1808,6 +1808,21 @@ function renderGroupCard(group) {
     for (const fact of explanation.facts) {
       const span = createElement('span', 'fact');
       span.append(createElement('b', null, `${fact.label}: `), document.createTextNode(mask(fact.value)));
+      // Pivot: host toggles its chip, IP/user become a field in the search box.
+      if (fact.key === 'host' || fact.key === 'ip' || fact.key === 'user') {
+        span.classList.add('fact--filter');
+        span.title = i18n.t('card.factHint', uiLang);
+        span.addEventListener('click', () => {
+          if (fact.key === 'host') {
+            toggleIn(filterState.hosts, fact.value);
+          } else {
+            const query = document.getElementById('query');
+            const token = `${fact.key}:"${fact.value}"`;
+            query.value = query.value.trim() ? `${query.value.trim()} ${token}` : token;
+            refresh();
+          }
+        });
+      }
       facts.append(span);
     }
     card.append(facts);

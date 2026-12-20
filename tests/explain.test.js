@@ -137,6 +137,14 @@ test('explanation facts show local time in the chosen language', () => {
   assertEqual(en.value, '2026-12-06 10:00:05');
 });
 
+test('explanation facts carry stable keys for filtering', () => {
+  const ev = makeEvent({ host: 'web-01', user: 'root', ip: '10.0.0.5' });
+  const facts = explainEvent(ev).facts;
+  assertEqual(facts.find((f) => f.label === 'Host').key, 'host');
+  assertEqual(facts.find((f) => f.label === 'Użytkownik').key, 'user');
+  assertEqual(facts.find((f) => f.label === 'Adres IP').key, 'ip');
+});
+
 test('explanation facts include parsed extra fields', () => {
   const access = parseAccessLogLine('10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "POST /login HTTP/1.1" 401 12 "http://ref/x" "Mozilla/5.0"');
   const labels = explainEvent(access).facts.map((f) => f.label);
