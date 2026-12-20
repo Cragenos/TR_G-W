@@ -35,6 +35,12 @@ const i18n = (typeof module !== 'undefined' && module.exports)
   ? require('./i18n.js')
   : { t, plural, applyStaticTranslations };
 
+// Optional WASM engine (linear-time Rust regex). `wasm` avoids redeclaring
+// the global wasmApi from wasm-loader.js.
+const wasm = (typeof module !== 'undefined' && module.exports)
+  ? require('./wasm-loader.js').wasmApi
+  : wasmApi;
+
 const CUSTOM_RULES_KEY = 'customRules';
 const RULES_EXPORT_FORMAT = 'log-translator-rules';
 const RULES_EXPORT_VERSION = 1;
@@ -538,6 +544,13 @@ function highlightSegments(text, tokens) {
         continue;
       }
       const scanSource = source.length > MAX_REGEX_INPUT ? source.slice(0, MAX_REGEX_INPUT) : source;
+      const wasmSpans = wasm.regexSpans(token.regex.source, token.regex.flags, scanSource);
+      if (wasmSpans) {
+        for (const found of wasmSpans) {
+          if (found.end > found.start) spans.push([found.start, found.end]);
+        }
+        continue;
+      }
       let m;
       while ((m = regex.exec(scanSource))) {
         if (m[0] === '') {
@@ -631,10 +644,18 @@ function filterEvents(events, options = {}) {
       let matched;
       if (token.field) {
         const fieldText = fieldTextForSearch(ev, token.field);
-        matched = token.regex ? token.regex.test(capRegexInput(fieldText)) : fieldText.toLowerCase().includes(token.needle);
+        if (token.regex) {
+          const text = capRegexInput(fieldText);
+          const viaWasm = wasm.regexTest(token.regex.source, token.regex.flags, text);
+          matched = viaWasm !== null ? viaWasm : token.regex.test(text);
+        } else {
+          matched = fieldText.toLowerCase().includes(token.needle);
+        }
       } else if (token.regex) {
         if (rawHaystack === null) rawHaystack = searchHaystack(ev);
-        matched = token.regex.test(capRegexInput(rawHaystack));
+        const text = capRegexInput(rawHaystack);
+        const viaWasm = wasm.regexTest(token.regex.source, token.regex.flags, text);
+        matched = viaWasm !== null ? viaWasm : token.regex.test(text);
       } else {
         if (lowerHaystack === null) lowerHaystack = lowerSearchHaystack(ev);
         matched = lowerHaystack.includes(token.needle);

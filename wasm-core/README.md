@@ -4,7 +4,11 @@ Minimalny, bezpieczny rdzeń w Rust kompilowany do WASM - eksperyment, czy ryzyk
 
 ## Co jest
 
-- `src/lib.rs` - bez zależności: `mask_ipv4_text` (numerowane placeholdery `[IP-N]` dla IPv4) i ABI `input_buffer()` / `mask_ipv4(ptr, len)`.
+- `src/lib.rs` - `mask_ipv4_text` (numerowane placeholdery `[IP-N]` dla IPv4) oraz dopasowania regex przez crate `regex` o **czasie liniowym** (brak ryzyka ReDoS):
+  - `regex_test(pattern_len, text_len)` - 1/0/-1 (brak wsparcia),
+  - `regex_spans(pattern_len, text_len)` - liczba trafień + offsety w buforze wyjściowym,
+  - wzorce spoza składni crate'a (lookaround, backreference) zwracają -1 i JS używa własnego silnika.
+- ABI: `input_buffer()`, `output_buffer()`, `mask_ipv4(ptr, len)`.
 - `../wasm-loader.js` - ładuje artefakt z base64 (Chrome blokuje `fetch` plików `.wasm` z `file://`), a bez artefaktu zwraca bezpieczny fallback (zwykły tekst).
 - `../tests/wasm.test.js` - testy; test maskowania pomija się, dopóki artefakt nie jest zbudowany.
 - `../tools/embed-wasm.js` - osadza zbudowany artefakt w loaderze.
@@ -35,4 +39,7 @@ WASM.
 - Rust daje brak błędów pamięci w parserach binarnych.
 - Gdyby rdzeń używał crate `regex`, ReDoS byłby niemożliwy (silnik o czasie liniowym) - to zamyka jedyne Medium z oceny CVSS (SECURITY.md).
 
-Koszt: toolchain do buildu (artefakt można commitować), ograniczenie do `file://` wymusza osadzanie base64.
+Koszt: toolchain do buildu (artefakt można commitować), ograniczenie do `file://`
+wymusza osadzanie base64 (przy `regex` artefakt ma ok. 1 MB, base64 ok. 1.4 MB).
+Przeglądarka musi pozwolić na kompilację WASM: CSP aplikacji zawiera
+`'wasm-unsafe-eval'` (bez `unsafe-eval`).
