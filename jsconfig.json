@@ -10,5 +10,8 @@
     "lib": ["ES2022", "DOM"],
     "types": []
   },
-  "include": ["parser.js", "mask.js", "explain.js", "i18n.js", "ai.js", "types/node-stubs.d.ts", "types/browser-stubs.d.ts"]
+  "include": [
+    "parser.js", "mask.js", "explain.js", "i18n.js", "ai.js", "app.js",
+    "types/node-stubs.d.ts", "types/browser-stubs.d.ts", "types/dom-stubs.d.ts"
+  ]
 }

@@ -32,7 +32,7 @@ function formatLocalTimeParts(value) {
  * Format an ISO timestamp (or epoch milliseconds) in the viewer's local time.
  * Falls back to the raw string when the value cannot be parsed as a date.
  * @param {string|number|null|undefined} value
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {string}
  */
 function formatTime(value, lang = 'pl') {
@@ -47,7 +47,7 @@ function formatTime(value, lang = 'pl') {
 /**
  * Short local time for chart axes and tooltips: `DD.MM HH:MM` (pl) or `MM-DD HH:MM` (en).
  * @param {string|number|null|undefined} value
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {string}
  */
 function formatTimeShort(value, lang = 'pl') {
@@ -74,7 +74,7 @@ const FACT_LABELS = {
 
 /**
  * @param {import('./parser.js').LogEvent} event
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {Array<{label: string, value: string}>}
  */
 function buildFacts(event, lang = 'pl') {
@@ -129,7 +129,7 @@ function resolveExplanation(event) {
 /**
  * Cheap headline-only lookup used for grouping large logs - skips facts and detail.
  * @param {import('./parser.js').LogEvent} event
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {string}
  */
 function explainHeadline(event, lang = 'pl') {
@@ -143,7 +143,7 @@ function explainHeadline(event, lang = 'pl') {
 /**
  * Explain a log event in plain language.
  * @param {import('./parser.js').LogEvent} event
- * @param {'pl'|'en'} [lang] - explanation language (UI chrome stays Polish)
+ * @param {string} [lang] - explanation language (UI chrome stays Polish)
  * @returns {Explanation}
  */
 function explainEvent(event, lang = 'pl') {

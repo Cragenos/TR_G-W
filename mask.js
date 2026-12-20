@@ -246,7 +246,7 @@ function maskingSettingsKey(settings) {
  * Build a stateful masker. The same original value always gets the same numbered placeholder
  * for the lifetime of the masker; a new masker restarts numbering.
  * @param {*} settings
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {{enabled: boolean, key: string, mask: (text: string) => string}}
  */
 function createMasker(settings, lang = 'pl') {

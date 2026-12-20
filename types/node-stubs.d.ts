@@ -3,3 +3,4 @@ declare function require(id: string): any;
 declare const module: { exports: any };
 declare const __dirname: string;
 declare const __filename: string;
+declare class Buffer extends Uint8Array {}

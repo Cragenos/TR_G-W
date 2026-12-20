@@ -100,7 +100,7 @@ function looksBinary(text) {
 /**
  * Note shown in place of a huge log - keeping it out of the textarea avoids slow browser layout.
  * @param {string} text
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {string}
  */
 function largeInputNote(text, lang = 'pl') {
@@ -345,6 +345,7 @@ const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'r
 
 function compileSearchRegex(pattern, flags = '', lang = 'pl') {
   if (maskApi.hasNestedQuantifiers(pattern)) {
+    /** @type {Error & {code?: string}} */
     const slow = new Error(i18n.t('search.errorSlowRegex', lang));
     slow.code = 'slow-regex';
     throw slow;
@@ -598,7 +599,7 @@ function fieldTextForSearch(ev, field) {
 
 /**
  * @param {import('./parser.js').LogEvent[]} events
- * @param {{onlyImportant?: boolean, query?: string, severities?: string[], hosts?: string[], sources?: string[]}} [options]
+ * @param {{onlyImportant?: boolean, query?: string, severities?: string[], hosts?: string[], sources?: string[], fromMs?: number|null, toMs?: number|null}} [options]
  * @returns {import('./parser.js').LogEvent[]}
  */
 function filterEvents(events, options = {}) {
@@ -746,8 +747,8 @@ function detectIncidents(events) {
 
 /**
  * Display text of an incident in the chosen language.
- * @param {{kind: string, ip: string, count: number, windowed?: boolean, headline: string, detail: string}} incident
- * @param {'pl'|'en'} [lang]
+ * @param {{headline: string, detail: string, kind?: string, ip?: string, count?: number, windowed?: boolean}} incident
+ * @param {string} [lang]
  * @returns {{headline: string, detail: string}}
  */
 function incidentText(incident, lang = 'pl') {
@@ -811,8 +812,8 @@ function reportLabels(en) {
 /**
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
- * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
- * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
+ * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, confidence: string}} explain
+ * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: string, incidents?: Array<{headline: string, detail: string}>}} [options]
  * @returns {string}
  */
 function buildMarkdownReport(groups, explain, options = {}) {
@@ -886,12 +887,13 @@ function csvEscape(value) {
  * Build a CSV report from rendered groups.
  * Columns: severity, headline, host, events, confidence, detail.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
- * @param {(event: import('./parser.js').LogEvent) => {detail: string, confidence: string}} explain
- * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: 'pl'|'en'}} [options]
- * @returns {string}
+ * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, confidence: string}} explain
+ * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: string}} [options]
+ * @returns {Array<{severity: string, headline: string, host: string, events: number, confidence: string, detail: string}>}
  */
 function buildCsvReportRows(groups, explain, options = {}) {
   const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
+  /** @type {Array<{severity: string, headline: string, host: string, events: number, confidence: string, detail: string}>} */
   const rows = [];
   for (const group of groups) {
     const explanation = explain(group.items[0], options.lang);
@@ -1066,7 +1068,7 @@ function topHosts(events, limit = 5) {
  * freeze the tab.
  * @param {ReadableStream<Uint8Array>} stream
  * @param {number} limit
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {Promise<string>}
  */
 async function readStreamWithLimit(stream, limit, lang = 'pl') {
@@ -1080,6 +1082,7 @@ async function readStreamWithLimit(stream, limit, lang = 'pl') {
       total += value.length;
       if (total > limit) {
         if (typeof reader.cancel === 'function') await reader.cancel();
+        /** @type {Error & {code?: string}} */
         const err = new Error(i18n.t('input.unpackedTooBig', lang, { limit: formatBytes(limit) }));
         err.code = 'unpacked-too-big';
         throw err;
@@ -1102,11 +1105,11 @@ async function readStreamWithLimit(stream, limit, lang = 'pl') {
  * Decompress gzip bytes to text using the browser's DecompressionStream.
  * @param {ArrayBuffer|Uint8Array|Buffer} buffer
  * @param {number} [maxBytes]
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {Promise<string>}
  */
 async function gunzipText(buffer, maxBytes = MAX_LOG_FILE_BYTES, lang = 'pl') {
-  const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const stream = new Blob([/** @type {any} */ (buffer)]).stream().pipeThrough(new DecompressionStream('gzip'));
   return readStreamWithLimit(stream, maxBytes, lang);
 }
 
@@ -1237,7 +1240,7 @@ function basicAuth(user, pass) {
 /**
  * Turn Graylog API search results into log lines our parser understands.
  * JSON payloads are kept verbatim; plain messages are wrapped as GELF.
- * @param {{messages?: Array<{message?: object}>}} data
+ * @param {{messages?: Array<{message?: Record<string, any>}>}} data
  * @returns {string[]}
  */
 function extractGraylogLines(data) {
@@ -1322,7 +1325,7 @@ function isLocalEndpoint(url) {
 /**
  * Confirmation text before sending log data to AI, or null when nothing can
  * leave the machine unmasked.
- * @param {{endpoint: string, maskingEnabled: boolean, lang?: 'pl'|'en'}} params
+ * @param {{endpoint: string, maskingEnabled: boolean, lang?: string}} params
  * @returns {string|null}
  */
 function aiSendWarning({ endpoint, maskingEnabled, lang = 'pl' }) {
@@ -1402,10 +1405,10 @@ function buildApiRequest(kind, base, range, offset, pageSize) {
 /**
  * Fetch with an AbortController timeout and a readable timeout error.
  * @param {string} url
- * @param {object} options
+ * @param {any} options
  * @param {Function} [fetchImpl]
  * @param {number} [timeoutMs]
- * @returns {Promise<Response>}
+ * @returns {Promise<{response: Response, data: any}>}
  */
 async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs = API_TIMEOUT_MS, lang = 'pl') {
   const controller = new AbortController();
@@ -1441,11 +1444,13 @@ async function fetchJsonWithTimeout(url, options = {}, fetchImpl = fetch, timeou
     return { response, data };
   } catch (err) {
     if (cancelled) {
+      /** @type {Error & {code?: string}} */
       const cancelErr = new Error(i18n.t('api.cancelled', lang));
       cancelErr.code = 'api-cancelled';
       throw cancelErr;
     }
     if (controller.signal.aborted) {
+      /** @type {Error & {code?: string}} */
       const timeoutErr = new Error(timeoutMessage);
       timeoutErr.code = 'api-timeout';
       throw timeoutErr;
@@ -1464,7 +1469,7 @@ async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs 
 
 /**
  * Fetch logs from Graylog or Wazuh indexer page by page, up to the requested limit.
- * @param {{kind: 'graylog'|'wazuh', base: string, user?: string, pass?: string, limit?: number, range: object, fetchImpl?: Function, timeoutMs?: number, pageSize?: number, onProgress?: Function}} params
+ * @param {{kind: 'graylog'|'wazuh', base: string, user?: string, pass?: string, limit?: number, range: {kind: string, fromMs: number, toMs: number, rangeSeconds: number}, fetchImpl?: Function, timeoutMs?: number, pageSize?: number, onProgress?: Function, signal?: AbortSignal, lang?: string}} params
  * @returns {Promise<{lines: string[], pages: number, total: number|null}>}
  */
 async function fetchApiLogs({
@@ -1496,11 +1501,12 @@ async function fetchApiLogs({
     const options = Object.assign({}, request.options, {
       headers: Object.assign({}, auth, request.options.headers || {}),
     });
-    if (signal) options.signal = signal;
+    if (signal) /** @type {any} */ (options).signal = signal;
     let data;
     try {
       const result = await fetchJsonWithTimeout(request.url, options, fetchImpl, timeoutMs, lang);
       if (!result.response.ok) {
+        /** @type {Error & {code?: string}} */
         const httpErr = new Error(i18n.t('api.serverHttpError', lang, { status: result.response.status }));
         httpErr.code = 'api-http';
         throw httpErr;
@@ -1509,6 +1515,7 @@ async function fetchApiLogs({
     } catch (e) {
       // Errors already meant for the user keep their language-independent code.
       if (e && typeof e.code === 'string' && e.code.startsWith('api-')) throw e;
+      /** @type {Error & {code?: string}} */
       const badJson = new Error(i18n.t('api.serverBadJson', lang));
       badJson.code = 'api-bad-json';
       throw badJson;
@@ -1536,7 +1543,7 @@ const SEVERITY_RANK = { info: 0, notice: 1, warning: 2, critical: 3 };
 
 /**
  * @param {import('./parser.js').LogEvent[]} events
- * @param {'original'|'severity'|'newest'} mode
+ * @param {string} mode
  * @returns {import('./parser.js').LogEvent[]}
  */
 function sortEvents(events, mode) {
@@ -1586,7 +1593,7 @@ function pluralPL(n, one, few, many) {
 }
 
 /**
- * @param {'light'|'dark'} theme
+ * @param {string} theme
  * @returns {'light'|'dark'}
  */
 function nextTheme(theme) {
@@ -1662,6 +1669,7 @@ let unparsedLines = [];
 let renderedCount = 0;
 let visibleGroups = [];
 let lastVisibleEvents = [];
+/** @type {ReturnType<typeof parseSearchQuery>['tokens']} */
 let lastQueryTokens = [];
 let apiController = null;
 let lastTranslatedText = null;
@@ -1704,9 +1712,9 @@ function selectNodeContents(node) {
 
 /**
  * Append text to a node, wrapping search matches in <mark>.
- * @param {Node} parent
+ * @param {HTMLElement} parent
  * @param {string} text
- * @param {Array<object>} tokens
+ * @param {Array<{negated: boolean, field: string|null, needle: string, regex: RegExp|null}>} tokens
  */
 function appendHighlighted(parent, text, tokens) {
   for (const segment of highlightSegments(text, tokens)) {
@@ -2070,7 +2078,7 @@ function exportRawLines() {
  * @param {{counts: {total: number}, incidents: Array<{headline: string, detail: string}>}} analysis
  * @param {Array<{headline: string, items: import('./parser.js').LogEvent[]}>} groups
  * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, facts: Array<{label: string, value: string}>}} explain
- * @param {{lang?: 'pl'|'en', maskText?: (text: string) => string}} [options]
+ * @param {{lang?: string, maskText?: (text: string) => string}} [options]
  * @returns {Array<{tag: string, className?: string, text: string}>}
  */
 function printReportItems(analysis, groups, explain, options = {}) {
@@ -2698,12 +2706,12 @@ function readFileIntoTextarea(file) {
       try {
         let text;
         if (lower.endsWith('.gz')) {
-          text = await gunzipText(reader.result, MAX_LOG_FILE_BYTES, uiLang);
+          text = await gunzipText(/** @type {ArrayBuffer} */ (reader.result), MAX_LOG_FILE_BYTES, uiLang);
           if (looksBinary(text)) {
             throw new Error(i18n.t('input.binaryArchive', uiLang));
           }
         } else {
-          const entries = await extractZipEntries(reader.result, uiLang);
+          const entries = await extractZipEntries(/** @type {ArrayBuffer} */ (reader.result), uiLang);
           if (!entries.length) throw new Error(i18n.t('input.zipNoText', uiLang));
           text = entries.map((entry) => entry.text).join('\n');
         }
@@ -2728,7 +2736,7 @@ function readFileIntoTextarea(file) {
 
   const reader = new FileReader();
   reader.onload = () => {
-    showInputText(reader.result);
+    showInputText(String(reader.result));
     translateInput();
     if (status) status.textContent = i18n.t('input.fileLoaded', uiLang, { name: file.name });
   };
@@ -2947,7 +2955,7 @@ const API_PAGE_FORMS = {
 
 /**
  * @param {*} settings
- * @param {'pl'|'en'} [lang]
+ * @param {string} [lang]
  * @returns {string} summary shown in the masking panel header
  */
 function maskingSummaryText(settings, lang = 'pl') {
