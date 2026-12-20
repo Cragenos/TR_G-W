@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -378,6 +378,55 @@ function parsePostgresLine(line) {
   return event;
 }
 
+const WINDOWS_LEVELS = { 1: 'critical', 2: 'warning', 3: 'warning', 4: 'info', 5: 'info' };
+
+/**
+ * Windows Event Log XML (wevtutil / Get-WinEvent -Format XML), single event
+ * possibly spread over several lines.
+ * @param {string} xml
+ * @returns {LogEvent|null}
+ */
+function parseWindowsEventXml(xml) {
+  const text = String(xml ?? '');
+  if (!/<Event[\s>]/i.test(text) || !/<System>/i.test(text)) return null;
+  const pick = (re) => {
+    const m = re.exec(text);
+    return m ? m[1] : null;
+  };
+  const event = emptyEvent();
+  event.source = 'windows-eventlog';
+  const systemTime = pick(/<TimeCreated[^>]*SystemTime="([^"]+)"/i);
+  if (systemTime) {
+    // Windows keeps 7 fractional digits - ISO 8601 in JS wants 3.
+    const normalized = systemTime.replace(/(\.\d{3})\d+/, '$1');
+    const parsed = new Date(normalized);
+    event.time = Number.isNaN(parsed.getTime()) ? normalized : parsed.toISOString();
+  }
+  event.host = pick(/<Computer>([^<]*)<\/Computer>/i);
+  const provider = pick(/<Provider[^>]*Name="([^"]+)"/i);
+  const eventId = pick(/<EventID[^>]*>(\d+)<\/EventID>/i);
+  const level = Number(pick(/<Level>(\d+)<\/Level>/i));
+  event.severity = WINDOWS_LEVELS[level] || 'info';
+  event.rule = {
+    id: eventId,
+    name: provider,
+    groups: ['windows_eventlog'],
+    level: Number.isFinite(level) ? level : null,
+    scale: null,
+  };
+  event.message = provider ? `${provider} - EventID ${eventId ?? '?'}` : `Windows Event ${eventId ?? '?'}`;
+  const data = {};
+  for (const m of text.matchAll(/<Data\s+Name="([^"]+)">([^<]*)<\/Data>/gi)) data[m[1]] = m[2];
+  event.user = data.TargetUserName || data.SubjectUserName || null;
+  const address = data.IpAddress || data.SourceIp || null;
+  if (address && address !== '-' && /^[0-9a-f:.]+$/i.test(address)) event.ip = address;
+  for (const key of ['EventType', 'Status', 'LogonType', 'ProcessName']) {
+    if (data[key] !== undefined) event.extra[key] = data[key];
+  }
+  event.raw = text;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -488,7 +537,7 @@ function parseGenericJsonEvent(obj, raw) {
 
 /**
  * @param {string} line
- * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'}
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'}
  */
 function detectFormat(line) {
   const trimmed = line.trim();
@@ -508,6 +557,7 @@ function detectFormat(line) {
   if (CRI_RE.test(line)) return 'cri';
   if (NGINX_ERROR_RE.test(line)) return 'nginx';
   if (POSTGRES_RE.test(line)) return 'postgres';
+  if (/^<Event[\s>]/i.test(line.trim())) return 'windows-eventlog';
   return 'plaintext';
 }
 
@@ -572,6 +622,7 @@ function parseTextLine(line) {
 // generous cap so a single large document is not split into plaintext noise,
 // while still bounding how much garbage input one accumulation can consume.
 const MAX_JSON_ACCUMULATION = 100000;
+const MAX_XML_EVENT_LINES = 200;
 
 /**
  * Net count of `{`, `[`, `}`, `]` outside JSON strings.
@@ -648,6 +699,21 @@ function parseLogText(text) {
     if (!trimmed) continue;
 
     const firstCode = trimmed.charCodeAt(0);
+    if (firstCode === 60 && /^<Event[\s>]/i.test(trimmed)) {
+      // A Windows event may span dozens of lines - join until </Event>.
+      let xml = line;
+      let consumed = i;
+      const limit = Math.min(lines.length, i + MAX_XML_EVENT_LINES);
+      while (!/<\/Event>/i.test(xml) && consumed + 1 < limit) {
+        consumed++;
+        xml += '\n' + lines[consumed];
+      }
+      const event = parseWindowsEventXml(xml);
+      if (event) events.push(event);
+      else unparsed.push(xml);
+      i = consumed;
+      continue;
+    }
     if (firstCode !== 123 && firstCode !== 91) {
       if (isContinuationLine(line) && events.length) {
         const prev = events[events.length - 1];
@@ -732,6 +798,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseCriLine,
     parseNginxErrorLine,
     parsePostgresLine,
+    parseWindowsEventXml,
     parsePlainLine,
     detectFormat,
     parseLogText,

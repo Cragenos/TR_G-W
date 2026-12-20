@@ -10,6 +10,7 @@ const {
   parseCriLine,
   parseNginxErrorLine,
   parsePostgresLine,
+  parseWindowsEventXml,
   detectFormat,
   parseLogText,
 } = require('../parser.js');
@@ -94,6 +95,37 @@ test('rsyslog: year-less timestamps get the current year', () => {
 test('rsyslog: a date in the future rolls back a year', () => {
   const ev = parseRsyslogLine('Dec 31 23:59:59 web-01 sshd[1]: x', new Date(2027, 0, 2));
   assertEqual(ev.time, new Date(2026, 11, 31, 23, 59, 59).toISOString());
+});
+
+test('windows event xml: single-line event is parsed', () => {
+  const xml = '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4625</EventID><Level>3</Level><TimeCreated SystemTime="2026-12-06T10:00:00.1234567Z"/><Computer>WIN-01</Computer></System><EventData><Data Name="TargetUserName">Administrator</Data><Data Name="IpAddress">10.0.0.5</Data></EventData></Event>';
+  const ev = parseWindowsEventXml(xml);
+  assertEqual(ev.source, 'windows-eventlog');
+  assertEqual(ev.time, '2026-12-06T10:00:00.123Z');
+  assertEqual(ev.host, 'WIN-01');
+  assertEqual(ev.user, 'Administrator');
+  assertEqual(ev.ip, '10.0.0.5');
+  assertEqual(ev.severity, 'warning');
+  assertTrue(ev.message.includes('4625'));
+});
+
+test('windows event xml: multi-line event joins into one event', () => {
+  const text = [
+    '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event">',
+    '  <System>',
+    '    <EventID>4624</EventID>',
+    '    <Computer>WIN-02</Computer>',
+    '  </System>',
+    '</Event>',
+  ].join('\n');
+  const { events, unparsed } = parseLogText(text);
+  assertEqual(events.length, 1);
+  assertEqual(events[0].host, 'WIN-02');
+  assertEqual(unparsed.length, 0);
+});
+
+test('windows event xml: ordinary bracketed text is not taken', () => {
+  assertEqual(parseWindowsEventXml('[INFO] boot'), null);
 });
 
 test('cri: kubernetes container log', () => {
