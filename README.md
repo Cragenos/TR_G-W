@@ -271,6 +271,21 @@ zablokować modyfikacji plików, które masz na dysku. Dostępne są za to:
 - CSP w `index.html` - blokuje wykonanie wstrzykniętego kodu, a treść logów
   jest zawsze renderowana jako tekst (bez interpretacji HTML).
 
+## Audyt Lighthouse (opcjonalny, tylko przy rozwoju)
+
+Lighthouse nie obsługuje adresów `file://`, więc uruchom chwilowy serwer
+statyczny w katalogu projektu i wskaż go Lighthouse'owi (wymaga Chrome):
+
+```
+npx lighthouse http://localhost:8000/index.html `
+  --only-categories=accessibility,best-practices,performance `
+  --chrome-path="C:\Program Files\Google\Chrome\Application\chrome.exe" `
+  --chrome-flags="--headless=new"
+```
+
+Ostatni wynik: performance 100, accessibility 100, best-practices 100.
+Lighthouse nie jest zależnością projektu - uruchamia się przez `npx`.
+
 ## Struktura plików
 
 ```
