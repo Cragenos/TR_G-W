@@ -71,5 +71,10 @@ function verify() {
   }
 }
 
-if (process.argv.includes('--write')) writeManifest();
-else verify();
+if (require.main === module) {
+  if (process.argv.includes('--write')) writeManifest();
+  else verify();
+}
+
+// The test suite reuses the same list and hashing to keep the manifest honest.
+module.exports = { FILES, MANIFEST, sha256 };
