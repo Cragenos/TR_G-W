@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -427,6 +427,30 @@ function parseWindowsEventXml(xml) {
   return event;
 }
 
+const MYSQL_RE = /^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\s+(\d+)\s+\[(\w+)\]\s+(.*)$/;
+const MYSQL_LEVELS = { ERROR: 'warning', Warning: 'notice', Note: 'info', System: 'info' };
+
+/**
+ * MySQL/MariaDB error log: "2026-12-06T10:00:00Z 12 [ERROR] [MY-...] message"
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseMysqlLine(line) {
+  const m = MYSQL_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'mysql';
+  const stamp = m[1].replace(' ', 'T');
+  const parsed = new Date(stamp);
+  event.time = Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  event.extra.threadId = Number(m[2]);
+  event.rule = { id: null, name: m[3], groups: [], level: null, scale: null };
+  event.severity = MYSQL_LEVELS[m[3]] || 'info';
+  event.message = m[4];
+  event.raw = line;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -537,7 +561,7 @@ function parseGenericJsonEvent(obj, raw) {
 
 /**
  * @param {string} line
- * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'}
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'}
  */
 function detectFormat(line) {
   const trimmed = line.trim();
@@ -557,6 +581,7 @@ function detectFormat(line) {
   if (CRI_RE.test(line)) return 'cri';
   if (NGINX_ERROR_RE.test(line)) return 'nginx';
   if (POSTGRES_RE.test(line)) return 'postgres';
+  if (MYSQL_RE.test(line)) return 'mysql';
   if (/^<Event[\s>]/i.test(line.trim())) return 'windows-eventlog';
   return 'plaintext';
 }
@@ -610,7 +635,8 @@ function parseTextLine(line) {
   // Checking the first character avoids running both regexes on plain text lines.
   if (first >= 48 && first <= 57) {
     return parseGraylogServerLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line)
-      || parseCriLine(line) || parseNginxErrorLine(line) || parsePostgresLine(line) || parsePlainLine(line);
+      || parseCriLine(line) || parseNginxErrorLine(line) || parsePostgresLine(line)
+      || parseMysqlLine(line) || parsePlainLine(line);
   }
   if (first >= 65 && first <= 90) {
     return parseRsyslogLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
@@ -799,6 +825,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseNginxErrorLine,
     parsePostgresLine,
     parseWindowsEventXml,
+    parseMysqlLine,
     parsePlainLine,
     detectFormat,
     parseLogText,

@@ -210,6 +210,12 @@ const EXPLANATION_RULES = [
     detail: 'Połączenie z zewnątrz (lub przekierowanie portu) do urządzenia w sieci. Jeśli nie konfigurowałeś przekierowań, sprawdź adres źródłowy i docelowy port.',
     confidence: 'certain',
   },
+  {
+    pattern: /\bhaproxy\b/i,
+    headline: 'Zdarzenie load balancera HAProxy',
+    detail: 'HAProxy zapisał obsłużone połączenie. W treści są adres klienta, serwer docelowy, kod odpowiedzi i czasy. Kody 5xx oznaczają problem backendu; powtarzające się 4xx z jednego adresu mogą być skanowaniem.',
+    confidence: 'certain',
+  },
 ];
 
 const SEVERITY_LABELS_EN = {
@@ -253,6 +259,7 @@ const RULE_TRANSLATIONS_EN = {
   'Zmiana stanu interfejsu sieciowego': { headline: 'Network interface state change', detail: 'A switch or router reported that a network port was connected or disconnected. If this was not a planned change, check which port and what is plugged into it.' },
   'Zdarzenie zapory Cisco ASA': { headline: 'Cisco ASA firewall event', detail: 'A Cisco ASA firewall recorded traffic. Check the action (deny/permit) and the source and destination addresses in the message - repeated "deny" from one address may be scanning.' },
   'Zapora hosta zablokowała połączenie': { headline: 'Host firewall blocked a connection', detail: 'The local system firewall (iptables/UFW) rejected or allowed a connection. SRC/DST addresses and the DPT port are in the message. Frequent blocks from one address may be an attack.' },
+  'Zdarzenie load balancera HAProxy': { headline: 'HAProxy load balancer event', detail: 'HAProxy logged a handled connection. The message carries the client address, target server, response code and timings. 5xx codes mean a backend problem; repeated 4xx from one address may be scanning.' },
 };
 
 for (const rule of EXPLANATION_RULES) {

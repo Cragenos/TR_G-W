@@ -123,6 +123,10 @@ fragmenty są zastępowane placeholderami).
 - **Windows Event Log XML** - `<Event>` z `System` (EventID, Provider,
   TimeCreated, Computer) i `EventData`; wielolinijkowe zdarzenia są łączone
   w jedno, dopóki nie pojawi się `</Event>`.
+- **MySQL / MariaDB** - log błędów `2026-12-06T10:00:00Z 12 [ERROR] …` (wątek,
+  poziom, waga).
+- **HAProxy** - linie load balancera są wyjaśniane (kod odpowiedzi, backend,
+  czasy w treści).
 - **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
   `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
   mapowane na wspólne pola; działa też styl Dockera (`log`, `stream`),

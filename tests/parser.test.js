@@ -11,6 +11,7 @@ const {
   parseNginxErrorLine,
   parsePostgresLine,
   parseWindowsEventXml,
+  parseMysqlLine,
   detectFormat,
   parseLogText,
 } = require('../parser.js');
@@ -126,6 +127,17 @@ test('windows event xml: multi-line event joins into one event', () => {
 
 test('windows event xml: ordinary bracketed text is not taken', () => {
   assertEqual(parseWindowsEventXml('[INFO] boot'), null);
+});
+
+test('mysql: error log line', () => {
+  const ev = parseMysqlLine('2026-12-06T10:00:00.123456+01:00 12 [ERROR] [MY-012345] [InnoDB] Tablespace is corrupted');
+  assertEqual(ev.source, 'mysql');
+  assertEqual(ev.severity, 'warning');
+  assertEqual(ev.extra.threadId, 12);
+  assertTrue(ev.message.includes('Tablespace is corrupted'));
+  const note = parseMysqlLine('2026-12-06 10:00:00 0 [Note] mysqld: ready for connections');
+  assertEqual(note.severity, 'info');
+  assertEqual(parseMysqlLine('Dec  6 21:52:49 web-01 sshd[1]: x'), null);
 });
 
 test('cri: kubernetes container log', () => {
