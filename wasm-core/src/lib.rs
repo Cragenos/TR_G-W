@@ -7,7 +7,17 @@
 //! ABI (no wasm-bindgen): `mask_ipv4(ptr, len)` returns a pointer to a buffer
 //! whose first 4 bytes are the little-endian output length, followed by UTF-8.
 
+static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
+
+/// Pointer to the shared input buffer the JS side writes into.
+///
+/// # Safety
+/// The returned pointer is valid until the next call into the module.
+#[no_mangle]
+pub unsafe extern "C" fn input_buffer() -> *mut u8 {
+    std::ptr::addr_of_mut!(INPUT) as *mut u8
+}
 
 /// Replace IPv4 addresses with `[IP-N]` placeholders, numbering each distinct
 /// address once, in order of first appearance.

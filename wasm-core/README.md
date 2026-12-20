@@ -11,17 +11,22 @@ Minimalny, bezpieczny rdzeń w Rust kompilowany do WASM - eksperyment, czy ryzyk
 
 ## Jak zbudować
 
-Wymagany toolchain Rust (nie jest zainstalowany w tym środowisku):
+Toolchain Rust jest zainstalowany w tym środowisku (`rustup`, target
+`wasm32-unknown-unknown`), a zbudowany artefakt jest już osadzony
+w `../wasm-loader.js` - test `wasm: masks IPv4 when the artifact is built`
+przechodzi. Po zmianie w `src/lib.rs` powtórz:
 
 ```
-rustup target add wasm32-unknown-unknown
 cd wasm-core
-cargo test                 # testy rdzenia w Rust
 cargo build --release --target wasm32-unknown-unknown
 cd ..
 node tools/embed-wasm.js   # wpisze base64 do wasm-loader.js
-node tests/run.js          # teraz test wasm maskowania też przechodzi
+node tests/run.js          # test wasm maskowania
 ```
+
+Testy jednostkowe Rust wymagają natywnego linkera (MSVC Build Tools na
+Windows); bez niego zachowanie rdzenia weryfikuje test Node na artefakcie
+WASM.
 
 `cargo` wymaga też `.cargo/config.toml` z `[target.wasm32-unknown-unknown] rustflags` tylko jeśli chcesz niestandardowe flagi - nie jest to potrzebne.
 
