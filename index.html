@@ -13,7 +13,7 @@
     <div class="app-header__top">
       <h1 data-i18n="app.title">Translator logów Graylog / Wazuh</h1>
       <div class="header-controls">
-        <select id="lang-select" title="Język wyjaśnień" data-i18n-title="header.langTitle">
+        <select id="lang-select" aria-label="Język interfejsu" data-i18n-aria-label="header.langTitle">
           <option value="pl">Polski</option>
           <option value="en">English</option>
         </select>
@@ -24,12 +24,12 @@
   </header>
   <main>
     <section class="input-section">
-      <textarea id="log-input" placeholder="Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj..." data-i18n-placeholder="input.placeholder"></textarea>
+      <textarea id="log-input" aria-label="Logi do analizy" data-i18n-aria-label="input.logAria" placeholder="Wklej surowe logi (Wazuh, Graylog, syslog, dowolny tekst) albo przeciągnij plik tutaj..." data-i18n-placeholder="input.placeholder"></textarea>
       <div class="input-actions">
         <button id="translate-btn" class="primary" title="Skrót: Ctrl+Enter" data-i18n-title="input.translateTitle"><span data-i18n="input.translate">Wyjaśnij</span></button>
         <label class="file-button"><span data-i18n="input.loadFile">Wczytaj plik</span><input type="file" id="file-input" accept=".log,.txt,.json,.jsonl,.gz,.zip" hidden></label>
         <button id="clear-btn" data-i18n="input.clear">Wyczyść</button>
-        <span id="file-status" class="file-status"></span>
+        <span id="file-status" class="file-status" role="status"></span>
         <span class="file-status" data-i18n="input.fileLimit">Plik do 50 MB</span>
       </div>
     </section>
@@ -113,11 +113,11 @@
       <p class="ai-privacy" data-i18n="api.privacy">Pobieranie idzie partiami (po 500), aż zbierze się wybrany limit lub skończą się logi. Każda strona ma limit 30 s. Dane logowania nie są nigdzie zapisywane. Jeśli serwer nie zezwala na połączenia z przeglądarki (CORS), dostaniesz czytelny błąd.</p>
     </details>
     <section id="summary" hidden>
-      <span id="summary-counts"></span>
-      <input type="search" id="query" placeholder="Szukaj: słowa, &quot;fraza&quot;, -wyklucz, host:web-01" data-i18n-placeholder="search.placeholder" title='Wiele słów = wszystkie muszą pasować. &quot;fraza&quot; = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level). /wzorzec/ lub re:wzorzec = wyrażenie regularne.' data-i18n-title="search.queryTitle">
+      <span id="summary-counts" aria-live="polite"></span>
+      <input type="search" id="query" aria-label="Szukaj w logach" data-i18n-aria-label="search.queryAria" placeholder="Szukaj: słowa, &quot;fraza&quot;, -wyklucz, host:web-01" data-i18n-placeholder="search.placeholder" title='Wiele słów = wszystkie muszą pasować. &quot;fraza&quot; = dokładny fragment. -słowo = wyklucz. pole:wartość = szukaj w polu (host, user, ip, process, source, severity, rule, message, raw, time, level). /wzorzec/ lub re:wzorzec = wyrażenie regularne.' data-i18n-title="search.queryTitle">
       <label class="only-important"><input type="checkbox" id="only-important"> <span data-i18n="search.onlyImportant">tylko ważne</span></label>
       <label class="only-important"><input type="checkbox" id="group-events" checked> <span data-i18n="search.group">grupuj powtórzenia</span></label>
-      <select id="sort-select" title="Sortowanie" data-i18n-title="search.sortTitle">
+      <select id="sort-select" aria-label="Sortowanie wyników" data-i18n-aria-label="search.sortAria">
         <option value="original" data-i18n="search.sortOriginal">Kolejność w logu</option>
         <option value="severity" data-i18n="search.sortSeverity">Najpoważniejsze najpierw</option>
         <option value="newest" data-i18n="search.sortNewest">Najnowsze najpierw</option>
@@ -139,15 +139,15 @@
     </section>
     <section id="stats" hidden>
       <div class="stats-block">
-        <h3 data-i18n="stats.timeTitle">Zdarzenia w czasie (czas lokalny)</h3>
+        <h2 data-i18n="stats.timeTitle">Zdarzenia w czasie (czas lokalny)</h2>
         <div id="chart-time" class="chart-time"></div>
       </div>
       <div class="stats-block">
-        <h3 data-i18n="stats.hostsTitle">Najaktywniejsze hosty</h3>
+        <h2 data-i18n="stats.hostsTitle">Najaktywniejsze hosty</h2>
         <div id="chart-hosts" class="chart-hosts"></div>
       </div>
     </section>
-    <section id="incidents" hidden></section>
+    <section id="incidents" hidden aria-label="Incydenty" data-i18n-aria-label="results.incidentsAria"></section>
     <section id="ai-summary-box" hidden>
       <button id="ai-summary-btn" type="button" data-i18n="ai.summary">Podsumuj całość przez AI</button>
       <p id="ai-summary-result"></p>
@@ -174,7 +174,7 @@
       <div class="rules-actions">
         <button id="export-rules-btn" type="button" data-i18n="rules.export">Eksportuj reguły</button>
         <label class="file-button"><span data-i18n="rules.import">Importuj reguły</span><input type="file" id="import-rules-input" accept=".json,application/json" hidden></label>
-        <span id="rules-status" class="rules-status"></span>
+        <span id="rules-status" class="rules-status" role="status"></span>
       </div>
     </details>
   </main>

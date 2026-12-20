@@ -1784,7 +1784,7 @@ function renderGroupCard(group) {
 
   const details = createElement('details', 'event-raw');
   details.append(createElement('summary', null, group.items.length > 1
-    ? i18n.t('card.showDetailsCount', uiLang, { count: group.items.length })
+    ? i18n.t('card.showDetailsCount', uiLang, { count: group.items.length, word: i18n.plural(uiLang, group.items.length, DETAIL_FORMS) })
     : i18n.t('card.showDetails', uiLang)));
   const shown = group.items.slice(0, 50);
   for (const item of shown) {
@@ -2266,6 +2266,11 @@ function renderChips(analysis) {
  * @param {number|null} [shown]
  * @returns {string}
  */
+const DETAIL_FORMS = {
+  pl: { one: 'szczegół', few: 'szczegóły', many: 'szczegółów' },
+  en: { one: 'detail', other: 'details' },
+};
+
 const EVENT_FORMS = {
   pl: { one: 'zdarzenie', few: 'zdarzenia', many: 'zdarzeń' },
   en: { one: 'event', other: 'events' },
@@ -2315,6 +2320,7 @@ function appendUnparsedBatch(lines, rules) {
     const input = document.createElement('input');
     input.type = 'text';
     input.placeholder = i18n.t('unparsed.explainPlaceholder', uiLang);
+    input.setAttribute('aria-label', i18n.t('unparsed.explainAria', uiLang));
     const save = createElement('button', 'save-rule-btn', i18n.t('unparsed.saveRule', uiLang));
     save.addEventListener('click', () => {
       const headline = input.value.trim();
@@ -2540,7 +2546,10 @@ function renderStats(analysis) {
         bar.title = `${formatTime(range.fromMs, uiLang)} – ${formatTime(range.toMs, uiLang)} · ${label}`;
       }
       bar.title += i18n.t('stats.clickHint', uiLang);
-      bar.addEventListener('click', () => {
+      bar.setAttribute('role', 'button');
+      bar.tabIndex = 0;
+      bar.setAttribute('aria-label', bar.title);
+      const applyRange = () => {
         filterState.fromMs = range.fromMs;
         filterState.toMs = range.toMs;
         const fromEl = document.getElementById('filter-from');
@@ -2548,6 +2557,13 @@ function renderStats(analysis) {
         if (fromEl) fromEl.value = toDateTimeLocalValue(new Date(range.fromMs));
         if (toEl) toEl.value = toDateTimeLocalValue(new Date(range.toMs));
         refresh();
+      };
+      bar.addEventListener('click', applyRange);
+      bar.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          applyRange();
+        }
       });
       bars.append(bar);
     }
