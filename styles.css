@@ -2,7 +2,7 @@
   --bg: #f8fafc;
   --text: #1f2937;
   --text-muted: #4b5563;
-  --text-soft: #6b7280;
+  --text-soft: #5b6472;
   --surface: #ffffff;
   --surface-2: #f3f4f6;
   --surface-3: #eef2ff;
@@ -375,19 +375,37 @@ mark {
   letter-spacing: 0.03em;
   color: #fff;
   border-radius: 999px;
-  background: var(--sev-info);
+  background: #4b5563;
   white-space: nowrap;
 }
 
 .severity-badge--notice {
-  background: var(--sev-notice);
+  background: #1d4ed8;
 }
 
 .severity-badge--warning {
-  background: var(--sev-warning);
+  background: #b45309;
 }
 
 .severity-badge--critical {
+  background: #b91c1c;
+}
+
+/* Dark theme: light accent backgrounds need dark text (all >= 4.5:1). */
+[data-theme="dark"] .severity-badge {
+  color: #111827;
+  background: var(--sev-info);
+}
+
+[data-theme="dark"] .severity-badge--notice {
+  background: var(--sev-notice);
+}
+
+[data-theme="dark"] .severity-badge--warning {
+  background: var(--sev-warning);
+}
+
+[data-theme="dark"] .severity-badge--critical {
   background: var(--sev-critical);
 }
 
