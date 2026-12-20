@@ -114,6 +114,12 @@ fragmenty są zastępowane placeholderami).
 - **Cisco i zapory hosta** - `%LINK-3-UPDOWN`/`%LINEPROTO` (stan portu),
   `%ASA-N-NNNNNN` (Cisco ASA) oraz `[UFW BLOCK]`/iptables (zapora hosta) mają
   własne wyjaśnienia.
+- **Kubernetes / containerd (CRI)** - `2026-12-06T10:00:00.123Z stdout F …`
+  (czas, strumień stdout/stderr, treść).
+- **nginx error log** - `2026/12/06 10:00:00 [error] …` z wagą z poziomu
+  (crit/alert → krytyczne, error → ostrzeżenie).
+- **PostgreSQL** - `2026-12-06 10:00:00.123 CET [1234] ERROR: …` (pid, poziom,
+  strefa czasowa w szczegółach).
 - **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
   `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
   mapowane na wspólne pola; działa też styl Dockera (`log`, `stream`),

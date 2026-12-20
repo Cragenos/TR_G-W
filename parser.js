@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -300,6 +300,84 @@ function parseApplianceKvLine(line) {
   return event;
 }
 
+const CRI_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z) (\w+) ([FP]) (.*)$/;
+
+/**
+ * Kubernetes/containerd CRI: "2026-12-06T10:00:00.123456789Z stdout F message"
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseCriLine(line) {
+  const m = CRI_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'cri';
+  // Nanoseconds are not a valid ISO fraction for every engine - keep millis.
+  event.time = m[1].replace(/(\.\d{3})\d+Z$/, '$1Z');
+  event.extra.stream = m[2];
+  if (m[3] === 'P') event.extra.partial = true;
+  event.message = m[4];
+  event.raw = line;
+  return event;
+}
+
+const NGINX_ERROR_RE = /^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}) \[(\w+)\] (\d+)#(\d+): (?:\*\d+ )?(.*)$/;
+const NGINX_LEVELS = {
+  emerg: 'critical', alert: 'critical', crit: 'critical',
+  error: 'warning', warn: 'notice', notice: 'info', info: 'info', debug: 'info',
+};
+
+/**
+ * nginx error log: "2026/12/06 10:00:00 [error] 1234#1234: *5678 open() ..."
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseNginxErrorLine(line) {
+  const m = NGINX_ERROR_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'nginx';
+  const parsed = new Date(m[1].replace(/\//g, '-').replace(' ', 'T'));
+  event.time = Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  event.process = 'nginx';
+  event.extra.pid = Number(m[3]);
+  event.rule = { id: null, name: m[2], groups: [], level: null, scale: null };
+  event.severity = NGINX_LEVELS[m[2].toLowerCase()] || 'info';
+  event.message = m[5];
+  event.raw = line;
+  return event;
+}
+
+const POSTGRES_RE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?: [A-Z]{3,4})?) \[(\d+)\] (\w+):\s+(.*)$/;
+const POSTGRES_LEVELS = {
+  PANIC: 'critical', FATAL: 'critical', ERROR: 'warning',
+  WARNING: 'notice', LOG: 'info', INFO: 'info', NOTICE: 'info', DEBUG: 'info',
+  STATEMENT: 'info', HINT: 'info', DETAIL: 'info', CONTEXT: 'info',
+};
+
+/**
+ * PostgreSQL server log: "2026-12-06 10:00:00.123 CET [1234] ERROR:  message"
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parsePostgresLine(line) {
+  const m = POSTGRES_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'postgres';
+  const withTz = /^(.*?) ([A-Z]{3,4})$/.exec(m[1]);
+  const stamp = (withTz ? withTz[1] : m[1]).replace(' ', 'T');
+  const parsed = new Date(stamp);
+  event.time = Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  if (withTz) event.extra.tz = withTz[2];
+  event.extra.pid = Number(m[2]);
+  event.rule = { id: null, name: m[3], groups: [], level: null, scale: null };
+  event.severity = POSTGRES_LEVELS[m[3].toUpperCase()] || 'info';
+  event.message = m[4];
+  event.raw = line;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -410,7 +488,7 @@ function parseGenericJsonEvent(obj, raw) {
 
 /**
  * @param {string} line
- * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'}
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'}
  */
 function detectFormat(line) {
   const trimmed = line.trim();
@@ -427,6 +505,9 @@ function detectFormat(line) {
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} \w+\s+: /.test(line)) return 'graylog-server';
   if (/^[A-Z][a-z]{2}\s+\d{1,2} \d{2}:\d{2}:\d{2} \S+ /.test(line)) return 'rsyslog';
   if (ACCESS_LOG_RE.test(line)) return 'access-log';
+  if (CRI_RE.test(line)) return 'cri';
+  if (NGINX_ERROR_RE.test(line)) return 'nginx';
+  if (POSTGRES_RE.test(line)) return 'postgres';
   return 'plaintext';
 }
 
@@ -478,7 +559,8 @@ function parseTextLine(line) {
   // Graylog server lines start with a year, RFC3164 syslog lines with a month name.
   // Checking the first character avoids running both regexes on plain text lines.
   if (first >= 48 && first <= 57) {
-    return parseGraylogServerLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
+    return parseGraylogServerLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line)
+      || parseCriLine(line) || parseNginxErrorLine(line) || parsePostgresLine(line) || parsePlainLine(line);
   }
   if (first >= 65 && first <= 90) {
     return parseRsyslogLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
@@ -647,6 +729,9 @@ if (typeof module !== 'undefined' && module.exports) {
     parseGraylogServerLine,
     parseAccessLogLine,
     parseApplianceKvLine,
+    parseCriLine,
+    parseNginxErrorLine,
+    parsePostgresLine,
     parsePlainLine,
     detectFormat,
     parseLogText,

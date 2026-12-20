@@ -7,6 +7,9 @@ const {
   parseGraylogServerLine,
   parseAccessLogLine,
   parseApplianceKvLine,
+  parseCriLine,
+  parseNginxErrorLine,
+  parsePostgresLine,
   detectFormat,
   parseLogText,
 } = require('../parser.js');
@@ -91,6 +94,34 @@ test('rsyslog: year-less timestamps get the current year', () => {
 test('rsyslog: a date in the future rolls back a year', () => {
   const ev = parseRsyslogLine('Dec 31 23:59:59 web-01 sshd[1]: x', new Date(2027, 0, 2));
   assertEqual(ev.time, new Date(2026, 11, 31, 23, 59, 59).toISOString());
+});
+
+test('cri: kubernetes container log', () => {
+  const ev = parseCriLine('2026-12-06T10:00:00.123456789Z stdout F GET / 200');
+  assertEqual(ev.source, 'cri');
+  assertEqual(ev.time, '2026-12-06T10:00:00.123Z');
+  assertEqual(ev.extra.stream, 'stdout');
+  assertEqual(ev.message, 'GET / 200');
+});
+
+test('nginx error log: parsed with severity', () => {
+  const ev = parseNginxErrorLine('2026/12/06 10:00:00 [error] 1234#1234: *5678 open() "/x" failed (2: No such file or directory)');
+  assertEqual(ev.source, 'nginx');
+  assertEqual(ev.process, 'nginx');
+  assertEqual(ev.severity, 'warning');
+  assertTrue(ev.message.includes('open()'));
+  const crit = parseNginxErrorLine('2026/12/06 10:00:00 [crit] 1#1: worker process exited');
+  assertEqual(crit.severity, 'critical');
+});
+
+test('postgres: server log line', () => {
+  const ev = parsePostgresLine('2026-12-06 10:00:00.123 CET [1234] ERROR:  relation "users" does not exist');
+  assertEqual(ev.source, 'postgres');
+  assertEqual(ev.severity, 'warning');
+  assertEqual(ev.extra.pid, 1234);
+  assertEqual(ev.extra.tz, 'CET');
+  assertTrue(ev.message.includes('does not exist'));
+  assertEqual(ev.time, new Date(2026, 11, 6, 10, 0, 0, 123).toISOString());
 });
 
 test('graylog server log: parsed', () => {
