@@ -4,6 +4,14 @@ Lokalna aplikacja webowa, która zamienia surowe logi z Grayloga i Wazucha na
 czytelne po polsku wyjaśnienia - co się stało, jak poważne i gdzie. Dla osób,
 które nie chcą (lub nie muszą) rozumieć technicznego żargonu.
 
+## Zrzuty ekranu
+
+![Widok główny](docs/screenshots/app-overview-pl.png)
+
+![Karty zdarzeń](docs/screenshots/app-cards-pl.png)
+
+![Maskowanie danych wrażliwych (EN)](docs/screenshots/masking-panel-en.png)
+
 ## Jak uruchomić
 
 Nie trzeba nic instalować: otwórz `index.html` w przeglądarce (podwójne
@@ -18,6 +26,11 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 > uruchom dowolny prosty serwer statyczny w katalogu projektu (np.
 > `python -m http.server` w WSL albo `npx serve`) i otwórz aplikację pod
 > `http://localhost:...`. Podstawowe funkcje działają zawsze, bez serwera.
+
+Wymagania: nowoczesna przeglądarka (Chrome/Edge 80+, Firefox 113+, Safari 16.4+)
+- aplikacja używa `DecompressionStream` (pliki `.gz`/`.zip`), `ReadableStream`
+i `BigInt64` w `DataView`. Bez tych API wczytywanie archiwów AI nie zadziała;
+zwykłe logi tekstowe działają szerzej.
 
 ## Jak używać
 
