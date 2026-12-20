@@ -52,7 +52,8 @@ zwykłe logi tekstowe działają szerzej.
    zapamiętywany.
 6. Panel **Maskowanie danych wrażliwych** (pod polem logów) pozwala ukryć
    hasła, tokeny, e-maile (domyślnie) oraz adresy IP, numery kart płatniczych
-   (tylko liczby przechodzące sumę kontrolną Luhn) i własne wzorce. Wyniki,
+   (tylko liczby przechodzące sumę kontrolną Luhn), PESEL i IBAN (tylko liczby
+   z poprawną sumą kontrolną) i własne wzorce. Wyniki,
    eksport i zapytania do AI pokazują wtedy placeholdery, np. `[HASŁO-1]`.
    Przycisk "Włącz wszystkie kategorie" przygotowuje bezpieczny eksport do
    udostępnienia, a eksport przy wyłączonym maskowaniu wymaga potwierdzenia.
