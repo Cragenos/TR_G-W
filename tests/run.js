@@ -8,6 +8,7 @@ require('./explain.test.js');
 require('./app.test.js');
 require('./ai.test.js');
 require('./mask.test.js');
+require('./wasm.test.js');
 
 runTests().then(({ failed }) => {
   process.exitCode = failed > 0 ? 1 : 0;
