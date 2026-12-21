@@ -1,0 +1,2 @@
+{"eventVersion":"1.05","userIdentity":{"type":"IAMUser","userName":"alice"},"eventTime":"2026-12-06T10:00:00Z","eventSource":"s3.amazonaws.com","eventName":"GetObject","awsRegion":"eu-west-1","sourceIPAddress":"203.0.113.5","errorCode":"AccessDenied","errorMessage":"Access Denied"}
+{"eventVersion":"1.05","userIdentity":{"type":"IAMUser","userName":"bob"},"eventTime":"2026-12-06T10:00:05Z","eventSource":"ec2.amazonaws.com","eventName":"RunInstances","awsRegion":"eu-west-1","sourceIPAddress":"203.0.113.6"}

@@ -1,0 +1,2 @@
+[Sun Dec 06 10:00:00.123456 2026] [core:error] [pid 1234:tid 5678] [client 10.0.0.5:1234] AH00037: Symbolic link not allowed: /var/www/x
+[Sun Dec 06 10:00:05.654321 2026] [mpm_prefork:notice] [pid 1234] AH00163: Apache/2.4 configured

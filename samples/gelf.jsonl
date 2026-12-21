@@ -1,0 +1,2 @@
+{"version":"1.1","host":"web-01","short_message":"Failed password for root","timestamp":1796551200,"level":4,"facility":"auth"}
+{"version":"1.1","host":"db-01","short_message":"backup finished","timestamp":1796551500,"level":6}

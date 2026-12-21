@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-06T10:00:00.123456+0000","flow_id":123,"event_type":"alert","src_ip":"203.0.113.5","src_port":1234,"dest_ip":"10.0.0.5","dest_port":443,"proto":"TCP","alert":{"action":"allowed","signature_id":2000000,"signature":"ET SCAN Potential SSH Scan","severity":2}}
+{"timestamp":"2026-12-06T10:00:05.654321+0000","flow_id":124,"event_type":"dns","src_ip":"10.0.0.5","dest_ip":"203.0.113.53","proto":"UDP","dns":{"type":"query","rrname":"example.com"}}
