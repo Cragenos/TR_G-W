@@ -55,6 +55,11 @@ const KNOWN_TOKEN_RES = [
   /\bnpm_[A-Za-z0-9]{36}\b/g,
 ];
 
+// Cheap prefilters: the expensive regexes run only when a marker exists.
+const SENSITIVE_KEYWORD_RE = /token|key|secret|password|passwd|pwd|authoriz|bearer|basic|cookie|session|csrf|xsrf|credential/i;
+const KNOWN_TOKEN_PREFIX_RE = /\b(?:sk-|ghp_|github_pat_|xox[baprs]-|AKIA|AIza|glpat-|npm_)/;
+const JWT_MARKER = 'eyJ';
+
 const SECRET_PEM_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
 const SECRET_COOKIE_RE = /(["']?\b(?:set-cookie|cookie)\b["']?\s*[:=]\s*)([^\n]+)/gi;
 const SECRET_KEY_SRC = String.raw`["']?[A-Za-z0-9_-]*(?:passphrase|password|passwd|pwd|client[_-]?secret|private[_-]?key|credentials?|secret(?:[_-]?key)?|session(?:id)?|csrf|xsrf)\b["']?\s*[:=]\s*`;
@@ -571,19 +576,29 @@ function createMasker(settings, lang = 'pl') {
   }
 
   function maskTokens(text) {
-    let out = maskTokenKeyValues(text);
-    out = maskSchemeValues(out, BEARER_RE);
-    out = maskSchemeValues(out, BASIC_RE);
-    for (const regex of tokenPatterns) {
-      out = replaceOverlappingSpans(out, regex, (match) => (match ? tokenFor('tokens', match) : match));
+    let out = text;
+    if (SENSITIVE_KEYWORD_RE.test(text)) {
+      out = maskTokenKeyValues(out);
+      out = maskSchemeValues(out, BEARER_RE);
+      out = maskSchemeValues(out, BASIC_RE);
+    }
+    if (out.includes(JWT_MARKER) || KNOWN_TOKEN_PREFIX_RE.test(out)) {
+      for (const regex of tokenPatterns) {
+        out = replaceOverlappingSpans(out, regex, (match) => (match ? tokenFor('tokens', match) : match));
+      }
     }
     return out;
   }
 
   function maskSecrets(text) {
-    let out = replaceStartingInsideSpans(text, SECRET_PEM_RE, (match) => tokenFor('secrets', match));
-    out = maskCookies(out);
-    out = maskQuotedKeyValues(out, SECRET_KV_RE, 'secrets');
+    let out = text;
+    if (out.includes('BEGIN')) {
+      out = replaceStartingInsideSpans(out, SECRET_PEM_RE, (match) => tokenFor('secrets', match));
+    }
+    if (SENSITIVE_KEYWORD_RE.test(out)) {
+      out = maskCookies(out);
+      out = maskQuotedKeyValues(out, SECRET_KV_RE, 'secrets');
+    }
     return out;
   }
 
@@ -703,7 +718,10 @@ function maskIpv4Text(text) {
   }
 
   function maskIps(text) {
-    return maskIpv4Text(maskIpv6Text(text));
+    let out = text;
+    if (out.includes(':')) out = maskIpv6Text(out);
+    if (/\d/.test(out)) out = maskIpv4Text(out);
+    return out;
   }
 
   function mask(text) {
@@ -715,7 +733,7 @@ function maskIpv4Text(text) {
     }
     if (normalized.tokens) out = maskTokens(out);
     if (normalized.secrets) out = maskSecrets(out);
-    if (normalized.emails) {
+    if (normalized.emails && out.includes('@')) {
       out = replaceStartingInsideSpans(out, EMAIL_RE, (match) => (match ? tokenFor('emails', match) : match));
     }
     if (normalized.ips) out = maskIps(out);
