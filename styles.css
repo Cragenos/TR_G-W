@@ -900,6 +900,28 @@ mark {
   border-radius: 0.375rem;
 }
 
+.app-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 2rem 0 1rem;
+  padding-top: 1rem;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+  border-top: 1px solid var(--summary-border);
+}
+
+.app-footer button {
+  padding: 0.2rem 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--summary-border);
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
 #compare-banner {
   display: flex;
   align-items: center;

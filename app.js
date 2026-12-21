@@ -3760,6 +3760,22 @@ function init() {
     const file = e.dataTransfer.files[0];
     if (file) readFileIntoTextarea(file);
   });
+  document.getElementById('clear-storage-btn').addEventListener('click', () => {
+    if (!window.confirm(i18n.t('footer.clearConfirm', uiLang))) return;
+    for (const key of [THEME_KEY, CUSTOM_RULES_KEY, maskApi.MASKING_SETTINGS_KEY]) {
+      try {
+        localStorage.removeItem(key);
+      } catch (e) { /* storage may be blocked */ }
+    }
+    maskingSettings = maskApi.sanitizeMaskingSettings(null);
+    resetMasker();
+    editingRuleIndex = -1;
+    applyTheme('light');
+    invalidateAIResults();
+    refresh();
+    renderMaskingPanel();
+    document.getElementById('storage-status').textContent = i18n.t('footer.cleared', uiLang);
+  });
   initMaskingPanel();
   refresh();
 }
