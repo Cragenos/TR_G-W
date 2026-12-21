@@ -28,3 +28,5 @@ declare function detectFormat(line: string): string;
 declare function explainWithAI(event: any, explanation: any, config: any, fetchImpl?: any): Promise<string>;
 declare function summarizeWithAI(groups: any[], config: any, fetchImpl?: any): Promise<string>;
 declare const wasmApi: any;
+declare function parseLogTextChunked(text: string): Promise<{ events: any[], unparsed: string[] }>;
+declare function askAboutLogs(groups: any[], question: string, config: any, fetchImpl?: any): Promise<string>;

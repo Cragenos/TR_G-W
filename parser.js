@@ -739,7 +739,7 @@ function parseGenericJsonEvent(obj, raw) {
 
 /**
  * @param {string} line
- * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'}
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'|'envoy'}
  */
 function detectFormat(line) {
   const trimmed = line.trim();
