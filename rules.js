@@ -216,6 +216,42 @@ const EXPLANATION_RULES = [
     detail: 'HAProxy zapisał obsłużone połączenie. W treści są adres klienta, serwer docelowy, kod odpowiedzi i czasy. Kody 5xx oznaczają problem backendu; powtarzające się 4xx z jednego adresu mogą być skanowaniem.',
     confidence: 'certain',
   },
+  {
+    groups: ['suricata'],
+    headline: 'Alert analizatora Suricata',
+    detail: 'Suricata wykrył ruch sieciowy pasujący do reguły IDS. Sprawdź sygnaturę, adres źródłowy i docelowy - alerty z jednego adresu w krótkim czasie mogą być skanowaniem lub atakiem.',
+    confidence: 'certain',
+  },
+  {
+    groups: ['k8s-audit'],
+    headline: 'Zdarzenie audytu Kubernetes',
+    detail: 'Ktoś (użytkownik lub usługa) wykonał akcję na klastrze Kubernetes. Sprawdź użytkownika, zasób i kod odpowiedzi - operacje administracyjne spoza znanych kont warto zweryfikować.',
+    confidence: 'certain',
+  },
+  {
+    groups: ['cloudtrail'],
+    headline: 'Zdarzenie AWS CloudTrail',
+    detail: 'Wywołanie API w chmurze AWS. Sprawdź konto/użytkownika, region i ewentualny błąd - nietypowe konta albo serie błędów AccessDenied mogą być próbą dostępu.',
+    confidence: 'certain',
+  },
+  {
+    groups: ['zeek'],
+    headline: 'Zdarzenie analizatora Zeek',
+    detail: 'Zeek zapisał obserwowane połączenie sieciowe (adres źródłowy, docelowy, protokół, usługa). Przydatne do korelacji z alertami Wazuh/Suricata.',
+    confidence: 'certain',
+  },
+  {
+    groups: ['envoy'],
+    headline: 'Żądanie do proxy Envoy',
+    detail: 'Envoy obsłużył żądanie HTTP. Kod odpowiedzi mówi, jak poszło (5xx = błąd usługi za proxy), a flagi odpowiedzi (np. UF, UH) wskazują przyczyny problemów z upstreamem.',
+    confidence: 'certain',
+  },
+  {
+    groups: ['apache'],
+    headline: 'Błąd serwera Apache',
+    detail: 'Serwer Apache zgłosił błąd lub ostrzeżenie (poziom w treści). Adres klienta i pid są w faktach; powtarzające się błędy z jednego adresu mogą być atakiem.',
+    confidence: 'certain',
+  },
 ];
 
 const SEVERITY_LABELS_EN = {
@@ -260,6 +296,12 @@ const RULE_TRANSLATIONS_EN = {
   'Zdarzenie zapory Cisco ASA': { headline: 'Cisco ASA firewall event', detail: 'A Cisco ASA firewall recorded traffic. Check the action (deny/permit) and the source and destination addresses in the message - repeated "deny" from one address may be scanning.' },
   'Zapora hosta zablokowała połączenie': { headline: 'Host firewall blocked a connection', detail: 'The local system firewall (iptables/UFW) rejected or allowed a connection. SRC/DST addresses and the DPT port are in the message. Frequent blocks from one address may be an attack.' },
   'Zdarzenie load balancera HAProxy': { headline: 'HAProxy load balancer event', detail: 'HAProxy logged a handled connection. The message carries the client address, target server, response code and timings. 5xx codes mean a backend problem; repeated 4xx from one address may be scanning.' },
+  'Alert analizatora Suricata': { headline: 'Suricata IDS alert', detail: 'Suricata saw network traffic matching an IDS rule. Check the signature and the source/destination addresses - alerts from one address in a short time may be scanning or an attack.' },
+  'Zdarzenie audytu Kubernetes': { headline: 'Kubernetes audit event', detail: 'Someone (a user or a service) performed an action on the Kubernetes cluster. Check the user, resource and response code - administrative operations from unknown accounts are worth verifying.' },
+  'Zdarzenie AWS CloudTrail': { headline: 'AWS CloudTrail event', detail: 'An API call in AWS. Check the account/user, region and any error - unusual accounts or runs of AccessDenied errors may be an access attempt.' },
+  'Zdarzenie analizatora Zeek': { headline: 'Zeek analyzer event', detail: 'Zeek recorded an observed network connection (source and destination address, protocol, service). Useful for correlating with Wazuh/Suricata alerts.' },
+  'Żądanie do proxy Envoy': { headline: 'Envoy proxy request', detail: 'Envoy handled an HTTP request. The response code says how it went (5xx = the service behind the proxy failed), and the response flags (e.g. UF, UH) point at upstream problems.' },
+  'Błąd serwera Apache': { headline: 'Apache server error', detail: 'Apache reported an error or warning (level in the message). The client address and pid are in the facts; repeated errors from one address may be an attack.' },
 };
 
 for (const rule of EXPLANATION_RULES) {

@@ -1,15 +1,41 @@
 const fs = require('fs');
 const path = require('path');
-const { test, assertEqual } = require('./assert.js');
+const { test, assertEqual, assertTrue } = require('./assert.js');
 const { parseLogText } = require('../parser.js');
 
 const SAMPLES_DIR = path.join(__dirname, '..', 'samples');
+
+// A sample silently downgraded to plaintext must fail the guard.
+const EXPECTED_SOURCES = {
+  'access-log.log': 'access-log',
+  'cri.log': 'cri',
+  'docker-json.log': 'json',
+  'graylog-server.log': 'graylog-server',
+  'haproxy.log': 'rsyslog',
+  'mysql-error.log': 'mysql',
+  'nginx-error.log': 'nginx',
+  'postgres.log': 'postgres',
+  'stormshield.log': 'firewall',
+  'wazuh-alerts.jsonl': 'wazuh',
+  'windows-eventlog.xml': 'windows-eventlog',
+  'zeek-conn.log': 'zeek',
+};
 
 test('every sample log parses without leftover lines', () => {
   for (const file of fs.readdirSync(SAMPLES_DIR)) {
     const text = fs.readFileSync(path.join(SAMPLES_DIR, file), 'utf8');
     const { events, unparsed } = parseLogText(text);
     assertEqual(unparsed.length, 0);
-    assertEqual(events.length > 0, true);
+    assertTrue(events.length > 0);
+  }
+});
+
+test('every sample keeps its expected format', () => {
+  for (const file of fs.readdirSync(SAMPLES_DIR)) {
+    const expected = EXPECTED_SOURCES[file];
+    assertTrue(expected !== undefined, `no expectation for ${file}`);
+    const text = fs.readFileSync(path.join(SAMPLES_DIR, file), 'utf8');
+    const { events } = parseLogText(text);
+    assertTrue(events.some((event) => event.source === expected), `${file} is not ${expected}`);
   }
 });

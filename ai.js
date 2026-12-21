@@ -316,6 +316,8 @@ async function explainWithAI(event, explanation, config, fetchImpl = fetch) {
  * @param {Array<{headline: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
  * @param {string} [lang]
  * @param {(text: string) => string} [maskText]
+ * @param {string[]} [incidentLines] - already localized incident lines
+ * @param {string} [question] - free-text question appended to the digest
  * @returns {Array<{role: 'system'|'user', content: string}>}
  */
 function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text, incidentLines = [], question = '') {
@@ -361,7 +363,7 @@ async function summarizeWithAI(groups, config, fetchImpl = fetch) {
  * @param {Array<{headline: string, host: string|null, items: any[]}>} groups
  * @param {string} question
  * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string, maskText?: (text: string) => string, incidentLines?: string[], onDelta?: Function, signal?: AbortSignal}} config
- * @param {Function} fetchImpl
+ * @param {Function} [fetchImpl]
  * @returns {Promise<string>}
  */
 async function askAboutLogs(groups, question, config, fetchImpl = fetch) {

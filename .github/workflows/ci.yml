@@ -12,10 +12,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Tests
         run: node tests/run.js
       - name: Typecheck (JSDoc)
-        run: npx -y -p typescript tsc -p jsconfig.json
+        run: npx -y -p typescript@7.1.2 tsc -p jsconfig.json
       - name: Integrity manifest
         run: node tools/verify-integrity.js

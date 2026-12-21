@@ -460,6 +460,7 @@ function parseMysqlLine(line) {
 }
 
 const APACHE_ERROR_RE = /^\[([^\]]+)\] \[([^\]]+)\](?: \[pid (\d+)(?::tid \d+)?\])?(?: \[client ([^\]:]+)(?::\d+)?\])? (.*)$/;
+const APACHE_DATE_RE = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d+)? (\d{4})$/;
 
 /**
  * Apache error log: "[Sun Dec 06 10:00:00.123456 2026] [core:error] [pid …] [client …] message"
@@ -469,7 +470,7 @@ const APACHE_ERROR_RE = /^\[([^\]]+)\] \[([^\]]+)\](?: \[pid (\d+)(?::tid \d+)?\
 function parseApacheErrorLine(line) {
   const m = APACHE_ERROR_RE.exec(String(line ?? ''));
   if (!m) return null;
-  const dateMatch = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d+)? (\d{4})$/.exec(m[1]);
+  const dateMatch = APACHE_DATE_RE.exec(m[1]);
   if (!dateMatch) return null;
   const month = ACCESS_MONTHS[dateMatch[1]];
   if (!month) return null;
@@ -506,7 +507,10 @@ function parseZeekRow(fields, row, raw) {
   const event = emptyEvent();
   event.source = 'zeek';
   const ts = Number(data.ts);
-  if (Number.isFinite(ts)) event.time = new Date(ts * 1000).toISOString();
+  if (Number.isFinite(ts)) {
+    const date = new Date(ts * 1000);
+    if (!Number.isNaN(date.getTime())) event.time = date.toISOString();
+  }
   const orig = data['id.orig_h'];
   if (orig && orig !== '-') event.ip = orig;
   const resp = data['id.resp_h'];
@@ -763,7 +767,8 @@ function detectFormat(line) {
   if (NGINX_ERROR_RE.test(line)) return 'nginx';
   if (POSTGRES_RE.test(line)) return 'postgres';
   if (MYSQL_RE.test(line)) return 'mysql';
-  if (APACHE_ERROR_RE.test(line)) return 'apache';
+  const apache = APACHE_ERROR_RE.exec(line);
+  if (apache && APACHE_DATE_RE.test(apache[1])) return 'apache';
   if (ENVOY_ACCESS_RE.test(line)) return 'envoy';
   if (/^<Event[\s>]/i.test(line.trim())) return 'windows-eventlog';
   return 'plaintext';
@@ -830,7 +835,19 @@ function parseTextLine(line) {
       || parseMysqlLine(line) || parsePlainLine(line);
   }
   if (first >= 65 && first <= 90) {
-    return parseRsyslogLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
+    const syslog = parseRsyslogLine(line);
+    if (syslog) {
+      // Apache error lines often arrive through syslog: the message part
+      // still carries the full Apache format.
+      const apache = parseApacheErrorLine(syslog.message);
+      if (apache) {
+        if (!apache.host) apache.host = syslog.host;
+        apache.raw = line;
+        return apache;
+      }
+      return syslog;
+    }
+    return parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
   }
   return parseAccessLogLine(line) || parseApacheErrorLine(line) || parseApplianceKvLine(line)
     || parseEnvoyAccessLine(line) || parsePlainLine(line);
@@ -899,6 +916,7 @@ function pushJsonValue(events, unparsed, value, raw) {
 }
 
 const PARSE_CHUNK_LINES = 5000;
+const ZEEK_DIRECTIVE_RE = /^#(?:separator|set_separator|empty_field|unset_field|path|fields|types|open|close)\b/;
 
 /**
  * Parse a block of log text into normalized events, yielding every chunk so a
@@ -923,16 +941,24 @@ function* parseLogTextGen(text) {
     if (!trimmed) continue;
 
     // Zeek: the #fields header names the TSV columns of the following rows.
+    // Only real Zeek directives are skipped - ordinary "# comment" lines from
+    // other logs keep their normal handling, and a line that is neither a
+    // directive nor a matching TSV row ends the Zeek block.
     if (trimmed.startsWith('#')) {
-      if (/^#fields\b/.test(trimmed)) zeekFields = trimmed.split(/\s+/).slice(1);
-      if (zeekFields || /^#(?:separator|set_separator|empty_field|unset_field|path|types|open|close)\b/.test(trimmed)) continue;
-    }
-    if (zeekFields && line.includes('\t')) {
-      const row = line.split('\t');
-      if (row.length === zeekFields.length) {
-        events.push(parseZeekRow(zeekFields, row, line));
+      if (ZEEK_DIRECTIVE_RE.test(trimmed)) {
+        if (/^#fields\b/.test(trimmed)) zeekFields = trimmed.split(/\s+/).slice(1);
+        else if (/^#close\b/.test(trimmed)) zeekFields = null;
         continue;
       }
+    } else if (zeekFields) {
+      if (line.includes('\t')) {
+        const row = line.split('\t');
+        if (row.length === zeekFields.length && /^\d+(?:\.\d+)?$/.test(row[0])) {
+          events.push(parseZeekRow(zeekFields, row, line));
+          continue;
+        }
+      }
+      zeekFields = null;
     }
 
     const firstCode = trimmed.charCodeAt(0);

@@ -1945,6 +1945,15 @@ function invalidateAIResults() {
   renderQuestionHistory();
   for (const controller of activeAIControllers) controller.abort();
   activeAIControllers.clear();
+  if (questionController) {
+    questionController.abort();
+    questionController = null;
+  }
+  const questionResult = document.getElementById('ai-question-result');
+  if (questionResult) {
+    questionResult.textContent = '';
+    questionResult.classList.remove('ai-error');
+  }
   resetAISummary();
 }
 
@@ -2899,10 +2908,19 @@ function refresh() {
 }
 
 let translating = false;
+let pendingTranslate = false;
+let translateGeneration = 0;
 
 async function translateInput() {
-  if (translating) return;
+  if (translating) {
+    // A newer request supersedes the running parse: bump the generation so the
+    // running one discards its result, and run again when it finishes.
+    translateGeneration++;
+    pendingTranslate = true;
+    return;
+  }
   translating = true;
+  const generation = ++translateGeneration;
   try {
     const textarea = document.getElementById('log-input');
     let text = resolveInputText(hiddenLargeText, textarea.value);
@@ -2915,6 +2933,7 @@ async function translateInput() {
     const parsed = text.length > LARGE_TEXT_CHARS
       ? await parseLogTextChunked(text)
       : parseLogText(text);
+    if (generation !== translateGeneration) return; // superseded meanwhile
     allEvents = parsed.events;
     unparsedLines = parsed.unparsed;
     if (text !== lastTranslatedText) {
@@ -2925,6 +2944,10 @@ async function translateInput() {
     refresh();
   } finally {
     translating = false;
+    if (pendingTranslate) {
+      pendingTranslate = false;
+      translateInput();
+    }
   }
 }
 
@@ -3058,6 +3081,7 @@ function initAISummary() {
     if (warning && !window.confirm(warning)) return;
     const controller = new AbortController();
     questionController = controller;
+    const generation = aiAnswersGeneration;
     askButton.textContent = i18n.t('common.cancel', uiLang);
     askResult.textContent = i18n.t('ai.summaryRunning', uiLang);
     askResult.classList.remove('ai-error');
@@ -3073,17 +3097,20 @@ function initAISummary() {
         incidentLines,
         signal: controller.signal,
         onDelta: (delta) => {
+          if (generation !== aiAnswersGeneration) return;
           streamed += delta;
           const snapshot = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
           askResult.textContent = snapshot.mask(streamed);
         },
       });
-      askResult.textContent = masker.mask(answer);
+      if (generation !== aiAnswersGeneration) return;
+      askResult.textContent = currentMasker().mask(answer);
       aiQuestionHistory = addQuestionToHistory(aiQuestionHistory, question, answer);
       renderQuestionHistory();
     } catch (err) {
+      if (generation !== aiAnswersGeneration) return;
       askResult.textContent = err && err.code === 'ai-cancelled'
-        ? i18n.t('ai.summaryCancelled', uiLang)
+        ? i18n.t('ai.questionCancelled', uiLang)
         : i18n.t('ai.errorPrefix', uiLang, { message: err.message });
       askResult.classList.add('ai-error');
     } finally {
@@ -3258,6 +3285,18 @@ const API_PAGE_FORMS = {
 };
 
 /**
+ * Recompute the masking preview with a fresh masker.
+ */
+function updateMaskingPreview() {
+  const input = document.getElementById('masking-preview');
+  const result = document.getElementById('masking-preview-result');
+  if (!input || !result) return;
+  // Fresh masker: the preview must not consume placeholder numbers of the app.
+  const previewMasker = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
+  result.textContent = previewMasker.mask(input.value);
+}
+
+/**
  * @param {*} settings
  * @param {string} [lang]
  * @returns {string} summary shown in the masking panel header
@@ -3314,16 +3353,6 @@ function renderMaskingPanel() {
   const enabledEl = document.getElementById('masking-enabled');
   if (!enabledEl) return;
   enabledEl.checked = s.enabled;
-  const previewInput = document.getElementById('masking-preview');
-  if (previewInput) {
-    previewInput.addEventListener('input', () => {
-      const result = document.getElementById('masking-preview-result');
-      if (!result) return;
-      // Fresh masker: the preview must not consume placeholder numbers of the app.
-      const previewMasker = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
-      result.textContent = previewMasker.mask(previewInput.value);
-    });
-  }
   const maskAllBtn = document.getElementById('masking-all');
   if (maskAllBtn) {
     maskAllBtn.addEventListener('click', () => {
@@ -3367,6 +3396,8 @@ function renderMaskingPanel() {
     }
   }
 
+  const previewInput = document.getElementById('masking-preview');
+  if (previewInput) previewInput.addEventListener('input', updateMaskingPreview);
   const patternInput = document.getElementById('masking-pattern');
   const labelInput = document.getElementById('masking-label');
   const addButton = document.getElementById('masking-add-pattern');
@@ -3376,6 +3407,7 @@ function renderMaskingPanel() {
 
   const note = document.getElementById('rules-mask-note');
   if (note) note.hidden = !s.enabled;
+  updateMaskingPreview();
 }
 
 function commitMaskingSettings(next, message) {
@@ -3578,6 +3610,8 @@ function init() {
     e.target.value = '';
   });
   document.getElementById('clear-btn').addEventListener('click', () => {
+    // Discard results of a parse that may still be running.
+    translateGeneration++;
     resetInputField();
     allEvents = [];
     unparsedLines = [];
