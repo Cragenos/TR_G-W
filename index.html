@@ -29,6 +29,7 @@
       <div class="input-actions">
         <button id="translate-btn" class="primary" title="Skrót: Ctrl+Enter" data-i18n-title="input.translateTitle"><span data-i18n="input.translate">Wyjaśnij</span></button>
         <label class="file-button"><span data-i18n="input.loadFile">Wczytaj plik</span><input type="file" id="file-input" accept=".log,.txt,.json,.jsonl,.gz,.zip" hidden></label>
+        <label class="file-button"><span data-i18n="input.compareFile">Porównaj z plikiem</span><input type="file" id="compare-input" accept=".log,.txt,.json,.jsonl" hidden></label>
         <button id="clear-btn" data-i18n="input.clear">Wyczyść</button>
         <span id="file-status" class="file-status" role="status"></span>
         <span class="file-status" data-i18n="input.fileLimit">Plik do 50 MB</span>
@@ -153,6 +154,7 @@
       <button id="ai-summary-btn" type="button" data-i18n="ai.summary">Podsumuj całość przez AI</button>
       <p id="ai-summary-result"></p>
     </section>
+    <section id="compare-banner" class="compare-banner" hidden></section>
     <section id="results"></section>
     <section id="export-actions" hidden>
       <button id="export-md" type="button" data-i18n="export.markdown">Pobierz raport (Markdown)</button>

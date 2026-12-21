@@ -347,6 +347,22 @@ function buildEventGroups(events, explain, grouped = true) {
   }));
 }
 
+/**
+ * Compare two grouped views by their group keys.
+ * @param {Array<{key: string}>} before
+ * @param {Array<{key: string}>} after
+ * @returns {{added: Array<object>, removed: Array<object>, common: number}}
+ */
+function diffGroups(before, after) {
+  const beforeKeys = new Set(before.map((group) => group.key));
+  const afterKeys = new Set(after.map((group) => group.key));
+  return {
+    added: after.filter((group) => !beforeKeys.has(group.key)),
+    removed: before.filter((group) => !afterKeys.has(group.key)),
+    common: after.filter((group) => beforeKeys.has(group.key)).length,
+  };
+}
+
 const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'rule', 'message', 'raw', 'time', 'level'];
 
 function compileSearchRegex(pattern, flags = '', lang = 'pl') {
@@ -1706,6 +1722,10 @@ let unparsedLines = [];
 let renderedCount = 0;
 let visibleGroups = [];
 let lastVisibleEvents = [];
+/** Events of the comparison log, or null when not comparing. */
+let compareEvents = null;
+/** @type {{grouped: boolean, lang: string, groups: Array<object>}|null} */
+let compareGroupsCache = null;
 /** @type {IntersectionObserver|null} */
 let moreObserver = null;
 let lastQueryTokens = [];
@@ -2007,8 +2027,8 @@ function nextBatch(renderedCount, total) {
 
 function renderMore() {
   const results = document.getElementById('results');
-  const batch = nextBatch(renderedCount, visibleGroups.length);
-  for (const group of visibleGroups.slice(batch.start, batch.end)) results.append(renderGroupCard(group));
+  const batch = nextBatch(renderedCount, displayGroups.length);
+  for (const group of displayGroups.slice(batch.start, batch.end)) results.append(renderGroupCard(group));
   renderedCount = batch.end;
 
   const oldButton = document.getElementById('more-btn');
@@ -2027,14 +2047,25 @@ function renderMore() {
   }
 }
 
+let displayGroups = [];
+
 function renderResults(groups) {
   visibleGroups = groups;
   renderedCount = 0;
   const results = document.getElementById('results');
   results.innerHTML = '';
   if (moreObserver) moreObserver.disconnect();
-  if (!groups.length && allEvents.length) {
-    results.append(createElement('p', 'results-empty', i18n.t('results.empty', uiLang)));
+  const compare = currentCompareGroups();
+  if (compare) {
+    // Comparison mode shows only what is new in the current log.
+    displayGroups = diffGroups(compare, groups).added;
+  } else {
+    displayGroups = groups;
+  }
+  if (!displayGroups.length && allEvents.length) {
+    results.append(createElement('p', 'results-empty', compare
+      ? i18n.t('compare.noNew', uiLang)
+      : i18n.t('results.empty', uiLang)));
   }
   renderMore();
   const exportActions = document.getElementById('export-actions');
@@ -2709,6 +2740,46 @@ function updateQueryError(query) {
   }
 }
 
+function currentCompareGroups() {
+  if (!compareEvents) return null;
+  if (!compareGroupsCache || compareGroupsCache.grouped !== filterState.grouped || compareGroupsCache.lang !== uiLang) {
+    compareGroupsCache = {
+      grouped: filterState.grouped,
+      lang: uiLang,
+      groups: buildEventGroups(compareEvents, (ev) => ({ headline: headlineFor(ev) }), filterState.grouped),
+    };
+  }
+  return compareGroupsCache.groups;
+}
+
+function renderCompareBanner(events) {
+  const banner = document.getElementById('compare-banner');
+  if (!banner) return;
+  const compare = currentCompareGroups();
+  if (!compare) {
+    banner.hidden = true;
+    banner.textContent = '';
+    return;
+  }
+  const mainGroups = buildEventGroups(events, (ev) => ({ headline: headlineFor(ev) }), filterState.grouped);
+  const diff = diffGroups(compare, mainGroups);
+  banner.hidden = false;
+  banner.textContent = '';
+  banner.append(createElement('span', null, i18n.t('compare.summary', uiLang, {
+    added: diff.added.length,
+    removed: diff.removed.length,
+    common: diff.common,
+  })));
+  const clear = createElement('button', 'more-btn', i18n.t('compare.clear', uiLang));
+  clear.type = 'button';
+  clear.addEventListener('click', () => {
+    compareEvents = null;
+    compareGroupsCache = null;
+    refresh();
+  });
+  banner.append(clear);
+}
+
 function highlightChartRange() {
   const fromMs = filterState.fromMs;
   const toMs = filterState.toMs;
@@ -2769,6 +2840,7 @@ function refresh() {
     rulesPanelKey = rulesPanelViewKey;
   }
   renderChips(analysis);
+  renderCompareBanner(view.events);
   highlightChartRange();
   updateSummary(view.events, view.remainingUnparsed.length, analysis.counts, filtered.length);
 }
@@ -3251,6 +3323,18 @@ function init() {
   initMoreObserver();
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
+  document.getElementById('compare-input').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      compareEvents = parseLogText(String(reader.result)).events;
+      compareGroupsCache = null;
+      refresh();
+    };
+    reader.readAsText(file);
+  });
   textarea.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -3384,5 +3468,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups };
 }
