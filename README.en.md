@@ -1,0 +1,70 @@
+# Graylog / Wazuh log translator
+
+A local web app that turns raw Graylog, Wazuh and generic logs into plain-language
+explanations - what happened, how serious it is and where - in Polish or English.
+For people who do not want (or need) to read technical jargon.
+Full documentation (Polish): [README.md](README.md).
+
+![Main view](docs/screenshots/app-overview-pl.png)
+
+## Run
+
+Nothing to install: open `index.html` in a browser (works on Windows, macOS and
+Linux). The app runs entirely on your machine.
+
+- Windows: double-click or `start index.html`
+- macOS: double-click or `open index.html`
+- Linux: double-click or `xdg-open index.html`
+
+Requirements: a modern browser (Chrome/Edge 80+, Firefox 113+, Safari 16.4+) -
+it uses `DecompressionStream` (`.gz`/`.zip`), `ReadableStream` and `BigInt64`.
+Plain text logs work more widely.
+
+Optional AI: any OpenAI-compatible server (e.g. local [Ollama](https://ollama.com))
+or Google Gemini - configure it in the "AI settings" panel. The API key lives
+only in the browser tab's memory.
+
+## What it does
+
+- **Formats**: Wazuh JSON, GELF, Graylog server log, syslog/RFC3164,
+  Apache/nginx access log, generic JSON (Docker, journald, winlogbeat),
+  firewalls (Stormshield, Fortinet, iptables/UFW), Netgear-like routers,
+  Cisco ASA/switches, CRI (Kubernetes), nginx error, PostgreSQL, MySQL,
+  HAProxy, Windows Event Log XML.
+- **Search**: words, "phrases", -exclusions, field:value, /regex/, match
+  highlighting.
+- **Filters**: severity/host/source chips, time range (also by clicking a chart
+  bar), sorting, grouping toggle, click a fact to pivot.
+- **Statistics**: events over time, busiest hosts, incidents (brute force,
+  success after failures).
+- **Sensitive data masking**: passwords, tokens, e-mails, IPs, cards (Luhn),
+  PESEL, IBAN (checksums), custom patterns - numbered placeholders.
+- **Reports**: Markdown, CSV, JSON, HTML, filtered raw lines, print/PDF -
+  with an incidents section; compare with a second file.
+- **Import**: files (`.log`, `.txt`, `.json`, `.jsonl`, `.gz`, `.zip`) and the
+  Graylog / Wazuh indexer API.
+- **AI (optional)**: per-event explanations and a whole-file summary, streaming,
+  retries, cancel, incidents included in the summary prompt.
+- **Custom explanation rules** with import/export.
+
+## Privacy and security
+
+Log content is rendered as text only (no HTML injection), the page has a strict
+CSP, `http://` to remote hosts is blocked by default, decompression and regex
+input are bounded, and all user regexes run on a linear-time Rust engine
+compiled to WASM. Nothing is stored except the theme, custom rules and masking
+settings. See [SECURITY.md](SECURITY.md) for the CVSS assessment.
+
+Masking is best effort - review a report before sharing it.
+
+## Tests
+
+Node.js only, no dependencies:
+
+```
+node tests/run.js
+```
+
+## License
+
+MIT - see [LICENSE](LICENSE).

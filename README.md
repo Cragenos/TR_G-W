@@ -1,5 +1,7 @@
 # Translator logów Graylog / Wazuh
 
+> English version: [README.en.md](README.en.md)
+
 Lokalna aplikacja webowa, która zamienia surowe logi z Grayloga i Wazucha na
 czytelne po polsku wyjaśnienia - co się stało, jak poważne i gdzie. Dla osób,
 które nie chcą (lub nie muszą) rozumieć technicznego żargonu.
