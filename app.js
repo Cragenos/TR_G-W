@@ -1728,6 +1728,7 @@ function initTheme() {
     if (questionController) {
       document.getElementById('ai-question-btn').textContent = i18n.t('common.cancel', uiLang);
     }
+    renderQuestionHistory();
     refresh();
   });
 }
