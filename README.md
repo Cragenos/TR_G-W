@@ -287,6 +287,11 @@ node tests/run.js
 Testy używają wyłącznie Node.js (bez zależności) i prawdziwych próbek z
 katalogu `samples/`.
 
+Wydajność hot-pathów (parser, maskowanie, filtry, raport) zmierzysz bez
+zależności: `node tools/bench.js` (domyślnie 10 MB) albo
+`node tools/bench.js --mb=50` (limit pliku). Przykładowo przy 50 MB:
+parsowanie ~0,5 s, wyjaśnienia ~0,2 s, filtrowanie ~15 ms.
+
 ## Licencja i integralność kodu
 
 Projekt jest udostępniany na licencji **MIT** (plik `LICENSE`) - możesz go
