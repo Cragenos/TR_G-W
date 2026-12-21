@@ -1,7 +1,7 @@
 const { test, assertEqual, assertDeepEqual, assertTrue, assertMatch } = require('./assert.js');
 const { makeEvent } = require('./fixtures.js');
 const { explainEvent } = require('../explain.js');
-const { explainWithAI, buildAIMessages, summarizeWithAI, buildSummaryMessages, buildProviderRequest } = require('../ai.js');
+const { explainWithAI, buildAIMessages, summarizeWithAI, buildSummaryMessages, buildProviderRequest, askAboutLogs } = require('../ai.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('ai: posts single log line to OpenAI-compatible endpoint', async () => {
@@ -112,6 +112,26 @@ test('ai: http errors are not retried', async () => {
   assertTrue(err !== null);
   assertMatch(err.message, /401/);
   assertEqual(calls, 1);
+});
+
+test('ai: a question is appended to the grouped digest', () => {
+  const groups = [{ headline: 'h', host: null, items: [makeEvent({ raw: 'LINE-Q' })] }];
+  const msgs = buildSummaryMessages(groups, 'pl', (text) => text, ['incydent X'], 'dlaczego?');
+  const text = msgs.map((m) => m.content).join('\n');
+  assertTrue(text.includes('dlaczego?'));
+  assertTrue(text.includes('incydent X'));
+  assertTrue(text.includes('LINE-Q'));
+  const en = buildSummaryMessages(groups, 'en', (text) => text, [], 'why?');
+  assertTrue(/question/i.test(en.map((m) => m.content).join('\n')));
+});
+
+test('ai: askAboutLogs streams the answer', async () => {
+  const fakeFetch = sseFetch(['data: {"choices":[{"delta":{"content":"Odp"}}]}\n\n']);
+  const groups = [{ headline: 'h', host: null, items: [makeEvent({})] }];
+  const deltas = [];
+  const answer = await askAboutLogs(groups, 'pytanie', { endpoint: 'http://x/v1', model: 'm', onDelta: (d) => deltas.push(d) }, fakeFetch);
+  assertEqual(answer, 'Odp');
+  assertDeepEqual(deltas, ['Odp']);
 });
 
 test('ai: summary includes incident lines when given', () => {

@@ -1712,6 +1712,9 @@ function initTheme() {
     if (summaryController) {
       document.getElementById('ai-summary-btn').textContent = i18n.t('common.cancel', uiLang);
     }
+    if (questionController) {
+      document.getElementById('ai-question-btn').textContent = i18n.t('common.cancel', uiLang);
+    }
     refresh();
   });
 }
@@ -2930,6 +2933,7 @@ function readFileIntoTextarea(file) {
 }
 
 let summaryController = null;
+let questionController = null;
 
 function initAISummary() {
   const button = document.getElementById('ai-summary-btn');
@@ -2984,6 +2988,61 @@ function initAISummary() {
     } finally {
       if (summaryController === controller) summaryController = null;
       button.textContent = i18n.t('ai.summary', uiLang);
+    }
+  });
+
+  const askButton = document.getElementById('ai-question-btn');
+  const askInput = document.getElementById('ai-question');
+  const askResult = document.getElementById('ai-question-result');
+  const ask = async () => {
+    if (questionController) {
+      questionController.abort();
+      return;
+    }
+    const question = askInput.value.trim();
+    if (!question || !visibleGroups.length) return;
+    const endpoint = document.getElementById('ai-endpoint').value.trim()
+      || (AI_PROVIDERS[document.getElementById('ai-provider').value] || AI_PROVIDERS[AI_DEFAULTS.provider]).defaultEndpoint;
+    const warning = aiSendWarning({ endpoint, maskingEnabled: currentMasker().enabled, lang: uiLang });
+    if (warning && !window.confirm(warning)) return;
+    const controller = new AbortController();
+    questionController = controller;
+    askButton.textContent = i18n.t('common.cancel', uiLang);
+    askResult.textContent = i18n.t('ai.summaryRunning', uiLang);
+    askResult.classList.remove('ai-error');
+    const masker = currentMasker();
+    const incidentLines = getAnalysis(currentView()).incidents.map((incident) => {
+      const text = incidentText(incident, uiLang);
+      return `${masker.mask(text.headline)} - ${masker.mask(text.detail)}`;
+    });
+    let streamed = '';
+    try {
+      const answer = await askAboutLogs(visibleGroups, question, {
+        ...aiConfigFromForm(),
+        incidentLines,
+        signal: controller.signal,
+        onDelta: (delta) => {
+          streamed += delta;
+          const snapshot = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
+          askResult.textContent = snapshot.mask(streamed);
+        },
+      });
+      askResult.textContent = masker.mask(answer);
+    } catch (err) {
+      askResult.textContent = err && err.code === 'ai-cancelled'
+        ? i18n.t('ai.summaryCancelled', uiLang)
+        : i18n.t('ai.errorPrefix', uiLang, { message: err.message });
+      askResult.classList.add('ai-error');
+    } finally {
+      if (questionController === controller) questionController = null;
+      askButton.textContent = i18n.t('ai.questionButton', uiLang);
+    }
+  };
+  askButton.addEventListener('click', ask);
+  askInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      ask();
     }
   });
 }

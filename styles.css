@@ -843,6 +843,22 @@ mark {
   margin: 0.25rem 0 1rem;
 }
 
+.ai-question {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.ai-question input {
+  flex: 1;
+  padding: 0.35rem 0.6rem;
+  font: inherit;
+  color: var(--input-text);
+  background: var(--input-bg);
+  border: 1px solid var(--summary-border);
+  border-radius: 0.375rem;
+}
+
 #compare-banner {
   display: flex;
   align-items: center;

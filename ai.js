@@ -318,7 +318,7 @@ async function explainWithAI(event, explanation, config, fetchImpl = fetch) {
  * @param {(text: string) => string} [maskText]
  * @returns {Array<{role: 'system'|'user', content: string}>}
  */
-function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text, incidentLines = []) {
+function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text, incidentLines = [], question = '') {
   const isEn = lang === 'en';
   const mask = typeof maskText === 'function' ? maskText : (text) => text;
   let digest = groups.map((group) => {
@@ -333,6 +333,8 @@ function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text, in
     const header = isEn ? 'Detected incidents:' : 'Wykryte incydenty:';
     digest += `\n\n${header}\n${incidents.map((line) => `- ${line}`).join('\n')}`;
   }
+  const asked = String(question ?? '').trim();
+  if (asked) digest += `\n\n${isEn ? 'Question:' : 'Pytanie:'} ${asked}`;
   return [
     { role: 'system', content: isEn ? AI_SUMMARY_PROMPTS.en : AI_SUMMARY_PROMPTS.pl },
     {
@@ -354,6 +356,18 @@ async function summarizeWithAI(groups, config, fetchImpl = fetch) {
   return chatCompletion(buildSummaryMessages(groups, config.lang, config.maskText, config.incidentLines), config, fetchImpl);
 }
 
+/**
+ * Ask a free-text question about the whole file (same digest as the summary).
+ * @param {Array<{headline: string, host: string|null, items: any[]}>} groups
+ * @param {string} question
+ * @param {{provider?: string, endpoint?: string, model?: string, apiKey?: string, lang?: string, maskText?: (text: string) => string, incidentLines?: string[], onDelta?: Function, signal?: AbortSignal}} config
+ * @param {Function} fetchImpl
+ * @returns {Promise<string>}
+ */
+async function askAboutLogs(groups, question, config, fetchImpl = fetch) {
+  return chatCompletion(buildSummaryMessages(groups, config.lang, config.maskText, config.incidentLines, question), config, fetchImpl);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { AI_DEFAULTS, AI_PROVIDERS, AI_TIMEOUT_MS, resolveAIConfig, buildProviderRequest, buildAIMessages, explainWithAI, buildSummaryMessages, summarizeWithAI };
+  module.exports = { AI_DEFAULTS, AI_PROVIDERS, AI_TIMEOUT_MS, resolveAIConfig, buildProviderRequest, buildAIMessages, explainWithAI, buildSummaryMessages, askAboutLogs, summarizeWithAI };
 }
