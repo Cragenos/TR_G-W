@@ -252,6 +252,54 @@ const EXPLANATION_RULES = [
     detail: 'Serwer Apache zgłosił błąd lub ostrzeżenie (poziom w treści). Adres klienta i pid są w faktach; powtarzające się błędy z jednego adresu mogą być atakiem.',
     confidence: 'certain',
   },
+  {
+    pattern: /loaded plugin/i,
+    headline: 'Załadowano wtyczkę Graylog',
+    detail: 'Graylog uruchomił jedną ze swoich wtyczek (integracje, wsparcie wyszukiwarki, chmura...). Informacja porządkowa przy starcie - sprawdź listę tylko, jeśli spodziewałeś się innych wtyczek.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /connected to mon?go ?db/i,
+    headline: 'Połączono z bazą MongoDB',
+    detail: 'Graylog połączył się z bazą konfiguracji. Wersja bazy jest w treści - warto ją mieć zgodną z wymaganiami Grayloga.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /connected to \(elastic\/open\)?search|search version/i,
+    headline: 'Połączono z wyszukiwarką',
+    detail: 'Graylog połączył się z silnikiem wyszukiwania (Elasticsearch/OpenSearch). Wersja jest w treści - niezgodna wersja może blokować start.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /message journal is enabled/i,
+    headline: 'Dziennik wiadomości włączony',
+    detail: 'Graylog buforuje wiadomości na dysku (journal), więc nie traci ich przy restarcie. Informacja porządkowa.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /running \d+ migrations?/i,
+    headline: 'Aktualizacja struktury bazy Graylog',
+    detail: 'Graylog aktualizuje schemat bazy przy starcie (migracje). Zwykle trwa chwilę; błąd w tej fazie blokuje start - szczegóły byłyby w kolejnych liniach.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /waiting for server to become available/i,
+    headline: 'Oczekiwanie na dostępność serwera',
+    detail: 'Graylog czeka, aż zależny serwis (np. wyszukiwarka) będzie gotowy. Jeśli to trwa długo, sprawdź stan tego serwera.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /starting \[.*\] periodical/i,
+    headline: 'Uruchomiono zadanie cykliczne',
+    detail: 'Wątek w tle Grayloga rozpoczął cykliczną pracę (np. czyszczenie stanów). Informacja porządkowa.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /indexer hosts are set in configuration/i,
+    headline: 'Konfiguracja adresów wyszukiwarki',
+    detail: 'Graylog korzysta z adresów wyszukiwarki podanych w konfiguracji. Informacja porządkowa.',
+    confidence: 'certain',
+  },
 ];
 
 const SEVERITY_LABELS_EN = {
@@ -302,6 +350,14 @@ const RULE_TRANSLATIONS_EN = {
   'Zdarzenie analizatora Zeek': { headline: 'Zeek analyzer event', detail: 'Zeek recorded an observed network connection (source and destination address, protocol, service). Useful for correlating with Wazuh/Suricata alerts.' },
   'Żądanie do proxy Envoy': { headline: 'Envoy proxy request', detail: 'Envoy handled an HTTP request. The response code says how it went (5xx = the service behind the proxy failed), and the response flags (e.g. UF, UH) point at upstream problems.' },
   'Błąd serwera Apache': { headline: 'Apache server error', detail: 'Apache reported an error or warning (level in the message). The client address and pid are in the facts; repeated errors from one address may be an attack.' },
+  'Załadowano wtyczkę Graylog': { headline: 'Graylog plugin loaded', detail: 'Graylog started one of its plugins (integrations, search support, cloud...). Housekeeping at startup - check the list only if you expected other plugins.' },
+  'Połączono z bazą MongoDB': { headline: 'Connected to MongoDB', detail: 'Graylog connected to its configuration database. The version is in the message - it should meet Graylog\'s requirements.' },
+  'Połączono z wyszukiwarką': { headline: 'Connected to the search engine', detail: 'Graylog connected to the search engine (Elasticsearch/OpenSearch). The version is in the message - a mismatch can block startup.' },
+  'Dziennik wiadomości włączony': { headline: 'Message journal enabled', detail: 'Graylog buffers messages on disk (journal), so a restart does not lose them. Housekeeping.' },
+  'Aktualizacja struktury bazy Graylog': { headline: 'Graylog database migration', detail: 'Graylog is updating the database schema at startup (migrations). Usually quick; a failure here blocks startup - details would be in the following lines.' },
+  'Oczekiwanie na dostępność serwera': { headline: 'Waiting for a server to become available', detail: 'Graylog waits for a dependent service (e.g. the search engine) to be ready. If this takes long, check that service.' },
+  'Uruchomiono zadanie cykliczne': { headline: 'Periodical task started', detail: 'A Graylog background thread started recurring work (e.g. cleaning state). Housekeeping.' },
+  'Konfiguracja adresów wyszukiwarki': { headline: 'Search engine addresses configured', detail: 'Graylog uses the search engine addresses from its configuration. Housekeeping.' },
 };
 
 for (const rule of EXPLANATION_RULES) {
