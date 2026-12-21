@@ -6,6 +6,7 @@ require('./code-guard.test.js');
 require('./a11y.test.js');
 require('./i18n.test.js');
 require('./parser.test.js');
+require('./samples.test.js');
 require('./explain.test.js');
 require('./app.test.js');
 require('./ai.test.js');

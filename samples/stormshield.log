@@ -1,0 +1,2 @@
+2026-12-06T10:00:00+01:00 FW-01 stormshield.network[1234]: id=firewall sn=0123456789 time="2026-12-06 10:00:00" fw="192.168.1.254" pri=5 src="10.0.0.5" dst="203.0.113.20" proto="tcp" sport="1234" dport="443" type="filter" action="block" msg="Connection blocked"
+2026-12-06T10:00:10+01:00 FW-01 stormshield.network[1234]: id=firewall sn=0123456789 time="2026-12-06 10:00:10" fw="192.168.1.254" pri=6 src="10.0.0.6" dst="203.0.113.21" proto="udp" sport="5353" dport="53" type="filter" action="pass" msg="Connection allowed"

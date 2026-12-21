@@ -1,0 +1,2 @@
+2026/12/06 10:00:00 [error] 1234#1234: *1 open() "/var/www/x" failed (2: No such file or directory)
+2026/12/06 10:00:01 [crit] 1234#1234: *2 worker process exited

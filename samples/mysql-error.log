@@ -1,0 +1,2 @@
+2026-12-06T10:00:00.123456+01:00 12 [ERROR] [MY-012345] [InnoDB] Tablespace is corrupted
+2026-12-06T10:00:01.654321+01:00 0 [Note] [MY-010000] [Server] mysqld: ready for connections

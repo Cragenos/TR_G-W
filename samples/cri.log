@@ -1,0 +1,2 @@
+2026-12-06T10:00:00.123456789Z stdout F GET / 200
+2026-12-06T10:00:01.987654321Z stderr F panic: something went wrong
