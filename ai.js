@@ -317,16 +317,21 @@ async function explainWithAI(event, explanation, config, fetchImpl = fetch) {
  * @param {(text: string) => string} [maskText]
  * @returns {Array<{role: 'system'|'user', content: string}>}
  */
-function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text) {
+function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text, incidentLines = []) {
   const isEn = lang === 'en';
   const mask = typeof maskText === 'function' ? maskText : (text) => text;
-  const digest = groups.map((group) => {
+  let digest = groups.map((group) => {
     const maskedRaw = mask(String(group.items[0].raw ?? ''));
     const first = maskedRaw.split('\n')[0].slice(0, 300);
     const headline = mask(String(group.headline ?? ''));
     const host = group.host === null || group.host === undefined ? '?' : mask(String(group.host));
     return `- ${headline} (${group.items.length}×, host: ${host}): ${first}`;
   }).join('\n');
+  const incidents = (Array.isArray(incidentLines) ? incidentLines : []).filter(Boolean);
+  if (incidents.length) {
+    const header = isEn ? 'Detected incidents:' : 'Wykryte incydenty:';
+    digest += `\n\n${header}\n${incidents.map((line) => `- ${line}`).join('\n')}`;
+  }
   return [
     { role: 'system', content: isEn ? AI_SUMMARY_PROMPTS.en : AI_SUMMARY_PROMPTS.pl },
     {
@@ -345,7 +350,7 @@ function buildSummaryMessages(groups, lang = 'pl', maskText = (text) => text) {
  * @returns {Promise<string>}
  */
 async function summarizeWithAI(groups, config, fetchImpl = fetch) {
-  return chatCompletion(buildSummaryMessages(groups, config.lang, config.maskText), config, fetchImpl);
+  return chatCompletion(buildSummaryMessages(groups, config.lang, config.maskText, config.incidentLines), config, fetchImpl);
 }
 
 if (typeof module !== 'undefined' && module.exports) {

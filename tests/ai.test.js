@@ -114,6 +114,18 @@ test('ai: http errors are not retried', async () => {
   assertEqual(calls, 1);
 });
 
+test('ai: summary includes incident lines when given', () => {
+  const groups = [{ headline: 'h', host: null, items: [makeEvent({ raw: 'LINE-X' })] }];
+  const pl = buildSummaryMessages(groups, 'pl', (text) => text, ['Możliwy brute force z 10.0.0.5']);
+  const plText = pl.map((m) => m.content).join('\n');
+  assertTrue(plText.includes('Możliwy brute force z 10.0.0.5'));
+  assertTrue(/incydenty/i.test(plText));
+  const en = buildSummaryMessages(groups, 'en', (text) => text, ['Possible brute force from 10.0.0.5']);
+  assertTrue(/incidents/i.test(en.map((m) => m.content).join('\n')));
+  const none = buildSummaryMessages(groups, 'pl');
+  assertTrue(!/incydenty/i.test(none.map((m) => m.content).join('\n')));
+});
+
 test('ai: file summary sends a grouped digest, not every raw line', async () => {
   let captured = null;
   const fakeFetch = async (url, options) => {

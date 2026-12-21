@@ -2947,8 +2947,13 @@ function initAISummary() {
     result.classList.remove('ai-error');
     let streamed = '';
     try {
+      const incidentLines = getAnalysis(currentView()).incidents.map((incident) => {
+        const text = incidentText(incident, uiLang);
+        return `${masker.mask(text.headline)} - ${masker.mask(text.detail)}`;
+      });
       const answer = await summarizeWithAI(visibleGroups, {
         ...aiConfigFromForm(),
+        incidentLines,
         signal: controller.signal,
         onDelta: (delta) => {
           if (requestId !== summaryRequestId) return;
