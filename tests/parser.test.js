@@ -181,6 +181,24 @@ test('cloudtrail: api event json is mapped', () => {
   assertTrue(ev.message.includes('GetObject'));
 });
 
+test('zeek: tsv rows are parsed with the #fields header', () => {
+  const text = [
+    '#separator \\x09',
+    '#path\tconn',
+    '#fields\tts\tuid\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\tservice\tconn_state',
+    '#types\ttime\tstring\taddr\tport\taddr\tport\tenum\tstring\tstring',
+    '1700000000.123456\tC1\t10.0.0.5\t1234\t8.8.8.8\t53\tudp\tdns\tSF',
+    '#close\t2026-12-06-10-00-00',
+  ].join('\n');
+  const { events, unparsed } = parseLogText(text);
+  assertEqual(events.length, 1);
+  assertEqual(unparsed.length, 0);
+  assertEqual(events[0].source, 'zeek');
+  assertEqual(events[0].ip, '10.0.0.5');
+  assertEqual(events[0].extra.dst, '8.8.8.8');
+  assertEqual(events[0].time, new Date(1700000000.123456 * 1000).toISOString());
+});
+
 test('cri: kubernetes container log', () => {
   const ev = parseCriLine('2026-12-06T10:00:00.123456789Z stdout F GET / 200');
   assertEqual(ev.source, 'cri');

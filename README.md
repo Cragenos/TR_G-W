@@ -4,9 +4,12 @@
 
 ![CI](https://github.com/Cragenos/TR_G-W/actions/workflows/ci.yml/badge.svg)
 
-Lokalna aplikacja webowa, która zamienia surowe logi z Grayloga i Wazucha na
-czytelne po polsku wyjaśnienia - co się stało, jak poważne i gdzie. Dla osób,
-które nie chcą (lub nie muszą) rozumieć technicznego żargonu.
+Lokalna aplikacja webowa (jeden folder plików, bez instalacji i zależności),
+która zamienia surowe logi z Grayloga, Wazucha, zapór, routerów i systemów na
+czytelne wyjaśnienia po polsku lub angielsku - co się stało, jak poważne i gdzie.
+Dla osób, które nie chcą (lub nie muszą) rozumieć technicznego żargonu.
+Logi zostają na Twoim komputerze: nic nie jest nigdzie wysyłane, chyba że sam
+włączysz AI.
 
 ## Zrzuty ekranu
 
@@ -98,54 +101,44 @@ fragmenty są zastępowane placeholderami).
 
 ## Obsługiwane formaty logów
 
+Wszystko jest przetwarzane lokalnie. Dla każdego formatu rozpoznawane są typowe
+pola (czas, host, użytkownik, adres IP, poziom) i waga zdarzenia.
+
+**Platformy bezpieczeństwa i chmury**
 - **Wazuh** - alert JSON (`rule`, `agent`, `data`...), wagi 0-15.
 - **Graylog GELF** - JSON z `host`, `short_message`/`full_message`, `level`.
-- **Graylog server log** - plaintext `2026-12-06 17:44:43,684 INFO : logger - ...`.
-- **syslog / RFC3164** - `Dec  6 21:52:49 host proces[pid]: treść`.
-- **Apache / nginx access log** - format common i combined,
-  np. `10.0.0.5 - - [06/Dec/2026:21:52:49 +0100] "GET / HTTP/1.1" 200 512`. Kod
-  odpowiedzi ustawia wagę (4xx = uwaga, 5xx = ostrzeżenie), a adres klienta,
-  czas i user-agent trafiają do faktów.
-- **Stormshield, Fortinet i inne zapory KV** - linie `id=firewall ... src=...
-  dst=... proto=... dport=... action=...` (także `srcip`/`dstip`/`dstport`
-  Fortineta i `SRC`/`DST`/`DPT` iptables/UFW) są parsowane - adres źródłowy,
-  cel, port i akcja trafiają do faktów, a zdarzenie jest wyjaśniane jako ruch
-  zapory.
-- **Netgear, TP-Link i podobne routery/przełączniki** - komunikaty
-  `[Admin login]`, `[Login failed]`, `[DHCP IP: ...]`,
-  `[LAN/WAN access from remote]` dostają czytelne wyjaśnienia (logowanie do
-  panelu, nieudane logowanie, lease DHCP, zdalny dostęp).
-- **Cisco i zapory hosta** - `%LINK-3-UPDOWN`/`%LINEPROTO` (stan portu),
-  `%ASA-N-NNNNNN` (Cisco ASA) oraz `[UFW BLOCK]`/iptables (zapora hosta) mają
-  własne wyjaśnienia.
-- **Kubernetes / containerd (CRI)** - `2026-12-06T10:00:00.123Z stdout F …`
-  (czas, strumień stdout/stderr, treść).
-- **nginx error log** - `2026/12/06 10:00:00 [error] …` z wagą z poziomu
-  (crit/alert → krytyczne, error → ostrzeżenie).
-- **PostgreSQL** - `2026-12-06 10:00:00.123 CET [1234] ERROR: …` (pid, poziom,
-  strefa czasowa w szczegółach).
-- **Windows Event Log XML** - `<Event>` z `System` (EventID, Provider,
-  TimeCreated, Computer) i `EventData`; wielolinijkowe zdarzenia są łączone
-  w jedno, dopóki nie pojawi się `</Event>`.
-- **MySQL / MariaDB** - log błędów `2026-12-06T10:00:00Z 12 [ERROR] …` (wątek,
-  poziom, waga).
-- **HAProxy** - linie load balancera są wyjaśniane (kod odpowiedzi, backend,
-  czasy w treści).
-- **Suricata EVE JSON** - alerty/flow z `event_type`, `src_ip`, `dest_ip`,
-  sygnaturą i wagą (1 = krytyczna, 2 = ostrzeżenie, 3 = uwaga).
-- **k8s audit** - `{"kind":"Event","apiVersion":"audit.k8s.io/v1",…}`: użytkownik,
-  źródłowy adres IP, `verb` + zasób + kod odpowiedzi.
-- **AWS CloudTrail** - `eventSource`/`eventName`, użytkownik, adres źródłowy,
-  region i kod błędu (błąd → ostrzeżenie).
-- **Apache error log** - `[Sun Dec 06 … 2026] [core:error] [client …] …`
-  z poziomem, pid i adresem klienta.
-- **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
-  `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
-  mapowane na wspólne pola; działa też styl Dockera (`log`, `stream`),
-  journald (wielkie litery: `MESSAGE`, `PRIORITY`, `__REALTIME_TIMESTAMP`,
-  `_HOSTNAME`) i winlogbeat (`host.name`). Nieznane obiekty zachowują surową
-  linię jako treść.
-- **Dowolny tekst** - nieznane linie dostają fakty + surową treść; nic nie ginie.
+- **Graylog server log** - `2026-12-06 17:44:43,684 INFO : logger - ...`.
+- **Suricata EVE JSON** - alerty/flow: `event_type`, `src_ip`, `dest_ip`,
+  sygnatura, waga 1-3.
+- **Kubernetes audit** - `audit.k8s.io`: użytkownik, źródłowy IP, zasób, kod.
+- **AWS CloudTrail** - `eventSource`/`eventName`, tożsamość, region, kod błędu.
+- **Zeek** - logi TSV (`conn.log` itd.) z nagłówkiem `#fields`: czas, adres
+  źródłowy i docelowy, protokół, usługa, stan połączenia; linie nagłówkowe
+  `#...` są pomijane.
+
+**Zapory, routery i przełączniki**
+- **Stormshield, Fortinet, iptables/UFW** - zapory w formacie `klucz=wartość`
+  (`src`/`dst`/`proto`/`dport`/`action`, aliasy `srcip`, `SRC`, `DPT`...).
+- **Netgear, TP-Link i podobne** - `[Admin login]`, `[Login failed]`,
+  `[DHCP IP: ...]`, `[LAN/WAN access from remote]`.
+- **Cisco ASA i przełączniki** - `%ASA-N-NNNNNN`, `%LINK-3-UPDOWN`,
+  `%LINEPROTO`.
+- **HAProxy** - linie load balancera (kod odpowiedzi, backend, czasy).
+- **Apache / nginx access log** - common i combined; kod odpowiedzi ustawia wagę.
+
+**Systemy, serwery i aplikacje**
+- **syslog / RFC3164** - `Dec  6 21:52:49 host proces[pid]: treść` (rok
+  wywnioskowany z bieżącej daty, z obsługą przełomu grudzień/styczeń).
+- **Windows Event Log XML** - `<Event><System><EventData>`; wielolinijkowy
+  wpis to jedno zdarzenie.
+- **Kubernetes / containerd (CRI)** - `2026-12-06T10:00:00.123Z stdout F ...`.
+- **nginx error log** i **Apache error log** - poziom, pid, adres klienta.
+- **PostgreSQL** i **MySQL/MariaDB** - logi błędów (pid/wątek, poziom, waga).
+- **Dowolny JSON** - typowe pola (`level`, `msg`, `time`, `host`, `user`, `ip`,
+  `process`), w tym Docker (`log`, `stream`), journald (`MESSAGE`, `PRIORITY`,
+  `__REALTIME_TIMESTAMP`) i winlogbeat (`host.name`); nieznane obiekty
+  zachowują surową linię.
+- **Dowolny tekst** - nieznane linie dostają fakty i surową treść; nic nie ginie.
 
 Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 (np. `firedtimes` w Wazuh), wyjaśnienie go wspomina.

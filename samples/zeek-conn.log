@@ -1,0 +1,10 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	conn
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	service	conn_state
+#types	time	string	addr	port	addr	port	enum	string	string
+1700000000.123456	C1	203.0.113.5	1234	10.0.0.5	53	udp	dns	SF
+1700000001.654321	C2	203.0.113.6	4321	10.0.0.5	443	tcp	ssl	S1
+#close	2026-12-06-10-00-00

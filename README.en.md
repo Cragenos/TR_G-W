@@ -28,11 +28,15 @@ only in the browser tab's memory.
 
 ## What it does
 
-- **Formats**: Wazuh JSON, GELF, Graylog server log, syslog/RFC3164,
-  Apache/nginx access log, generic JSON (Docker, journald, winlogbeat),
-  firewalls (Stormshield, Fortinet, iptables/UFW), Netgear-like routers,
-  Cisco ASA/switches, CRI (Kubernetes), nginx error, PostgreSQL, MySQL,
-  HAProxy, Windows Event Log XML.
+- **Formats** (all processed locally):
+  - security platforms: Wazuh JSON, Graylog GELF and server log, Suricata EVE
+    JSON, Kubernetes audit, AWS CloudTrail;
+  - firewalls, routers, switches: Stormshield/Fortinet/iptables-ufw key=value,
+    Netgear-like routers, Cisco ASA and switches, HAProxy, Apache/nginx access
+    logs;
+  - systems and servers: syslog/RFC3164, Windows Event Log XML, CRI
+    (Kubernetes), nginx and Apache error logs, PostgreSQL, MySQL/MariaDB,
+    generic JSON (Docker, journald, winlogbeat) and plain text.
 - **Search**: words, "phrases", -exclusions, field:value, /regex/, match
   highlighting.
 - **Filters**: severity/host/source chips, time range (also by clicking a chart

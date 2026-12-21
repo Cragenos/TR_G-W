@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -491,6 +491,35 @@ function parseApacheErrorLine(line) {
   return event;
 }
 
+/**
+ * One Zeek TSV row, using the field names from the preceding #fields header.
+ * @param {string[]} fields
+ * @param {string[]} row
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
+function parseZeekRow(fields, row, raw) {
+  const data = {};
+  fields.forEach((name, index) => {
+    if (name) data[name] = row[index];
+  });
+  const event = emptyEvent();
+  event.source = 'zeek';
+  const ts = Number(data.ts);
+  if (Number.isFinite(ts)) event.time = new Date(ts * 1000).toISOString();
+  const orig = data['id.orig_h'];
+  if (orig && orig !== '-') event.ip = orig;
+  const resp = data['id.resp_h'];
+  if (resp && resp !== '-') event.extra.dst = resp;
+  if (data.proto && data.proto !== '-') event.extra.proto = data.proto;
+  event.message = [data.proto, data.service, data.conn_state]
+    .filter((value) => value && value !== '-')
+    .join(' ') || data.query || 'zeek';
+  event.rule = { id: null, name: null, groups: ['zeek'], level: null, scale: null };
+  event.raw = raw;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -849,12 +878,27 @@ function parseLogText(text) {
   const events = [];
   const unparsed = [];
   const lines = String(text ?? '').split(/\r\n|\r|\n/);
+  /** @type {string[]|null} */
+  let zeekFields = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
     const trimmed = line.trim();
     if (!trimmed) continue;
+
+    // Zeek: the #fields header names the TSV columns of the following rows.
+    if (trimmed.startsWith('#')) {
+      if (/^#fields\b/.test(trimmed)) zeekFields = trimmed.split(/\s+/).slice(1);
+      if (zeekFields || /^#(?:separator|set_separator|empty_field|unset_field|path|types|open|close)\b/.test(trimmed)) continue;
+    }
+    if (zeekFields && line.includes('\t')) {
+      const row = line.split('\t');
+      if (row.length === zeekFields.length) {
+        events.push(parseZeekRow(zeekFields, row, line));
+        continue;
+      }
+    }
 
     const firstCode = trimmed.charCodeAt(0);
     if (firstCode === 60 && /^<Event[\s>]/i.test(trimmed)) {
