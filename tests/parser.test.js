@@ -15,6 +15,7 @@ const {
   parseApacheErrorLine,
   detectFormat,
   parseLogText,
+  parseLogTextChunked,
 } = require('../parser.js');
 
 const WAZUH_ALERT = {
@@ -532,6 +533,19 @@ test('indented stack trace lines join the previous event', () => {
   assertMatch(events[0].message, /IllegalStateException/);
   assertMatch(events[0].message, /Main\.run/);
   assertMatch(events[0].raw, /Main\.main/);
+});
+
+test('parseLogTextChunked matches the sync parser and yields between chunks', async () => {
+  const text = Array.from({ length: 20000 }, (_, i) => `Dec  6 10:00:00 host${i} sshd[1]: msg ${i}`).join('\n');
+  const sync = parseLogText(text);
+  let timerFired = false;
+  const pending = parseLogTextChunked(text).then((result) => ({ result, fired: timerFired }));
+  setTimeout(() => { timerFired = true; }, 0);
+  const { result, fired } = await pending;
+  assertEqual(result.events.length, sync.events.length);
+  assertEqual(result.events.length, 20000);
+  assertEqual(result.unparsed.length, 0);
+  assertEqual(fired, true);
 });
 
 test('parseLogText handles 100k mixed lines without losing any', () => {

@@ -867,14 +867,17 @@ function pushJsonValue(events, unparsed, value, raw) {
   unparsed.push(raw);
 }
 
+const PARSE_CHUNK_LINES = 5000;
+
 /**
- * Parse a block of log text into normalized events.
+ * Parse a block of log text into normalized events, yielding every chunk so a
+ * huge input can be processed without freezing the page.
  * Multi-line pretty-printed JSON is joined into one event; broken lines are
  * collected in `unparsed` instead of failing the whole input.
  * @param {string} text
- * @returns {{events: LogEvent[], unparsed: string[]}}
+ * @returns {Generator<void, {events: LogEvent[], unparsed: string[]}, void>}
  */
-function parseLogText(text) {
+function* parseLogTextGen(text) {
   const events = [];
   const unparsed = [];
   const lines = String(text ?? '').split(/\r\n|\r|\n/);
@@ -882,6 +885,7 @@ function parseLogText(text) {
   let zeekFields = null;
 
   for (let i = 0; i < lines.length; i++) {
+    if (i % PARSE_CHUNK_LINES === 0) yield;
     const line = lines[i];
     if (!line) continue;
     const trimmed = line.trim();
@@ -987,6 +991,33 @@ function parseLogText(text) {
   return { events, unparsed };
 }
 
+/**
+ * Synchronous parse (tests, small inputs).
+ * @param {string} text
+ * @returns {{events: LogEvent[], unparsed: string[]}}
+ */
+function parseLogText(text) {
+  const iterator = parseLogTextGen(text);
+  let step = iterator.next();
+  while (!step.done) step = iterator.next();
+  return step.value;
+}
+
+/**
+ * Async parse for big inputs: gives the event loop a turn between chunks.
+ * @param {string} text
+ * @returns {Promise<{events: LogEvent[], unparsed: string[]}>}
+ */
+async function parseLogTextChunked(text) {
+  const iterator = parseLogTextGen(text);
+  let step = iterator.next();
+  while (!step.done) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    step = iterator.next();
+  }
+  return step.value;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     parseWazuhEvent,
@@ -1009,5 +1040,6 @@ if (typeof module !== 'undefined' && module.exports) {
     parsePlainLine,
     detectFormat,
     parseLogText,
+    parseLogTextChunked,
   };
 }

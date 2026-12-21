@@ -2892,23 +2892,34 @@ function refresh() {
   updateSummary(view.events, view.remainingUnparsed.length, analysis.counts, filtered.length);
 }
 
-function translateInput() {
-  const textarea = document.getElementById('log-input');
-  let text = resolveInputText(hiddenLargeText, textarea.value);
-  if (hiddenLargeText === null && text.length > LARGE_TEXT_CHARS) {
-    // A huge pasted log is moved out of the textarea so later renders do not relayout it.
-    showInputText(text);
-    text = hiddenLargeText;
+let translating = false;
+
+async function translateInput() {
+  if (translating) return;
+  translating = true;
+  try {
+    const textarea = document.getElementById('log-input');
+    let text = resolveInputText(hiddenLargeText, textarea.value);
+    if (hiddenLargeText === null && text.length > LARGE_TEXT_CHARS) {
+      // A huge pasted log is moved out of the textarea so later renders do not relayout it.
+      showInputText(text);
+      text = hiddenLargeText;
+    }
+    // Big inputs are parsed in chunks so the page stays responsive.
+    const parsed = text.length > LARGE_TEXT_CHARS
+      ? await parseLogTextChunked(text)
+      : parseLogText(text);
+    allEvents = parsed.events;
+    unparsedLines = parsed.unparsed;
+    if (text !== lastTranslatedText) {
+      lastTranslatedText = text;
+      invalidateAIResults();
+      resetMasker();
+    }
+    refresh();
+  } finally {
+    translating = false;
   }
-  const { events, unparsed } = parseLogText(text);
-  allEvents = events;
-  unparsedLines = unparsed;
-  if (text !== lastTranslatedText) {
-    lastTranslatedText = text;
-    invalidateAIResults();
-    resetMasker();
-  }
-  refresh();
 }
 
 function readFileIntoTextarea(file) {
