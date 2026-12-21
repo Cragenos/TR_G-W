@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -475,6 +475,18 @@ test('looksBinary spots decompressed archives instead of log text', () => {
   assertEqual(looksBinary('log\u0000line'), true);
   const tarLike = Buffer.from([0x6c, 0x6f, 0x67, 0x00, 0x00, 0x01, 0x02]).toString();
   assertEqual(looksBinary(tarLike), true);
+});
+
+test('addQuestionToHistory keeps the newest first, dedupes and caps', () => {
+  let history = [];
+  history = addQuestionToHistory(history, 'q1', 'a1');
+  history = addQuestionToHistory(history, 'q2', 'a2');
+  assertDeepEqual(history.map((e) => e.question), ['q2', 'q1']);
+  history = addQuestionToHistory(history, 'q1', 'a1b');
+  assertDeepEqual(history.map((e) => e.question), ['q1', 'q2']);
+  assertEqual(history[0].answer, 'a1b');
+  for (let i = 0; i < 30; i++) history = addQuestionToHistory(history, `q${i}`, `a${i}`);
+  assertEqual(history.length, 20);
 });
 
 test('diffGroups compares groups by key', () => {

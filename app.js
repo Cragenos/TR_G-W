@@ -363,6 +363,19 @@ function diffGroups(before, after) {
   };
 }
 
+/**
+ * Newest-first question history: deduplicated by question, capped.
+ * @param {Array<{question: string, answer: string}>} history
+ * @param {string} question
+ * @param {string} answer
+ * @param {number} [max]
+ * @returns {Array<{question: string, answer: string}>}
+ */
+function addQuestionToHistory(history, question, answer, max = 20) {
+  const rest = history.filter((entry) => entry.question !== question);
+  return [{ question, answer }, ...rest].slice(0, max);
+}
+
 const SEARCH_FIELDS = ['host', 'user', 'ip', 'process', 'source', 'severity', 'rule', 'message', 'raw', 'time', 'level'];
 
 function compileSearchRegex(pattern, flags = '', lang = 'pl') {
@@ -1744,6 +1757,7 @@ let lastQueryTokens = [];
 let apiController = null;
 let lastTranslatedText = null;
 const aiAnswers = new Map();
+let aiQuestionHistory = [];
 const activeAIControllers = new Set();
 let aiAnswersGeneration = 0;
 let summaryRequestId = 0;
@@ -1921,9 +1935,27 @@ function aiAnswerKey(event) {
 function invalidateAIResults() {
   aiAnswersGeneration++;
   aiAnswers.clear();
+  aiQuestionHistory = [];
+  renderQuestionHistory();
   for (const controller of activeAIControllers) controller.abort();
   activeAIControllers.clear();
   resetAISummary();
+}
+
+function renderQuestionHistory() {
+  const list = document.getElementById('ai-question-history');
+  if (!list) return;
+  list.textContent = '';
+  const masker = currentMasker();
+  for (const entry of aiQuestionHistory) {
+    const item = createElement('div', 'ai-history-item');
+    item.append(createElement('b', null, `${i18n.t('ai.questionLabel', uiLang)} `), document.createTextNode(entry.question));
+    item.append(document.createElement('br'));
+    item.append(document.createTextNode(masker.mask(entry.answer)));
+    list.append(item);
+  }
+  const clear = document.getElementById('ai-history-clear');
+  if (clear) clear.hidden = aiQuestionHistory.length === 0;
 }
 
 function resetAISummary() {
@@ -1947,6 +1979,8 @@ function applyAIProviderDefaults(providerId, overwrite = false) {
 function aiConfigFromForm() {
   const providerId = document.getElementById('ai-provider').value || AI_DEFAULTS.provider;
   applyAIProviderDefaults(providerId, false);
+  const blockEl = document.getElementById('ai-block');
+  if (blockEl && blockEl.checked) throw new Error(i18n.t('ai.blocked', uiLang));
   const endpoint = document.getElementById('ai-endpoint').value.trim();
   const allowHttpEl = document.getElementById('ai-allow-http');
   if (httpBlocked(endpoint, allowHttpEl && allowHttpEl.checked)) {
@@ -3028,6 +3062,8 @@ function initAISummary() {
         },
       });
       askResult.textContent = masker.mask(answer);
+      aiQuestionHistory = addQuestionToHistory(aiQuestionHistory, question, answer);
+      renderQuestionHistory();
     } catch (err) {
       askResult.textContent = err && err.code === 'ai-cancelled'
         ? i18n.t('ai.summaryCancelled', uiLang)
@@ -3039,6 +3075,10 @@ function initAISummary() {
     }
   };
   askButton.addEventListener('click', ask);
+  document.getElementById('ai-history-clear').addEventListener('click', () => {
+    aiQuestionHistory = [];
+    renderQuestionHistory();
+  });
   askInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -3542,5 +3582,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory };
 }
