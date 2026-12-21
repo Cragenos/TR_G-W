@@ -1768,15 +1768,12 @@ let uiLang = 'pl';
 
 let allEvents = [];
 let unparsedLines = [];
-let renderedCount = 0;
 let visibleGroups = [];
 let lastVisibleEvents = [];
 /** Events of the comparison log, or null when not comparing. */
 let compareEvents = null;
 /** @type {{grouped: boolean, lang: string, groups: Array<object>}|null} */
 let compareGroupsCache = null;
-/** @type {IntersectionObserver|null} */
-let moreObserver = null;
 /** @type {ReturnType<typeof parseSearchQuery>['tokens']} */
 let lastQueryTokens = [];
 let apiController = null;
@@ -2101,46 +2098,120 @@ function createAIButton(event, explanation, card, answerKey) {
 }
 
 /**
- * Next slice of groups to render.
- * @param {number} renderedCount
- * @param {number} total
- * @returns {{start: number, end: number, remaining: number}}
+ * Prefix offsets of the list items: measured heights where known, an estimate
+ * elsewhere.
+ * @param {Map<number, number>} measured
+ * @param {number} count
+ * @param {number} [estimate]
+ * @returns {number[]}
  */
-function nextBatch(renderedCount, total) {
-  const end = Math.min(total, renderedCount + RENDER_BATCH);
-  return { start: renderedCount, end, remaining: total - end };
+function computeOffsets(measured, count, estimate = 120) {
+  const offsets = new Array(count + 1);
+  offsets[0] = 0;
+  for (let i = 0; i < count; i++) {
+    offsets[i + 1] = offsets[i] + (measured.get(i) ?? estimate);
+  }
+  return offsets;
 }
 
-function renderMore() {
-  const results = document.getElementById('results');
-  const batch = nextBatch(renderedCount, displayGroups.length);
-  for (const group of displayGroups.slice(batch.start, batch.end)) results.append(renderGroupCard(group));
-  renderedCount = batch.end;
-
-  const oldButton = document.getElementById('more-btn');
-  if (oldButton) oldButton.remove();
-  if (batch.remaining > 0) {
-    const button = createElement('button', 'more-btn', i18n.t('results.more', uiLang, { count: batch.remaining }));
-    button.id = 'more-btn';
-    button.addEventListener('click', renderMore);
-    results.append(button);
-    // Load the next batch as soon as the button scrolls into view, so a long
-    // list stays responsive without keeping every card in the DOM up front.
-    if (moreObserver) {
-      moreObserver.disconnect();
-      moreObserver.observe(button);
+/**
+ * Index range intersecting the viewport (with overscan), from prefix offsets.
+ * @param {number[]} offsets
+ * @param {number} scrollTop
+ * @param {number} viewportHeight
+ * @param {number} [overscan]
+ * @returns {{start: number, end: number}}
+ */
+function visibleRange(offsets, scrollTop, viewportHeight, overscan = 0) {
+  const count = offsets.length - 1;
+  if (count <= 0) return { start: 0, end: 0 };
+  const top = Math.max(0, scrollTop - overscan);
+  const bottom = scrollTop + viewportHeight + overscan;
+  let lo = 0;
+  let hi = count - 1;
+  let start = count - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (offsets[mid + 1] > top) {
+      start = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
     }
   }
+  let end = start;
+  while (end < count && offsets[end] < bottom) end++;
+  return { start, end };
+}
+
+const LIST_OVERSCAN_PX = 600;
+
+/** @type {{groups: Array<any>, measured: Map<number, number>, offsets: number[]|null, start: number, end: number}|null} */
+let listState = null;
+
+function listOffsets() {
+  if (!listState.offsets) {
+    const measured = listState.measured;
+    let estimate = 120;
+    if (measured.size) {
+      let total = 0;
+      for (const height of measured.values()) total += height;
+      estimate = Math.max(40, Math.round(total / measured.size));
+    }
+    listState.offsets = computeOffsets(measured, listState.groups.length, estimate);
+  }
+  return listState.offsets;
+}
+
+function updateListSpacers(offsets) {
+  const top = document.getElementById('list-top-spacer');
+  const bottom = document.getElementById('list-bottom-spacer');
+  if (top) top.style.height = `${offsets[listState.start]}px`;
+  if (bottom) bottom.style.height = `${Math.max(0, offsets[offsets.length - 1] - offsets[listState.end])}px`;
+}
+
+/**
+ * Render only the cards around the viewport (the list can hold any number of
+ * groups without growing the DOM).
+ * @param {boolean} [force]
+ */
+function renderListWindow(force = false) {
+  if (!listState) return;
+  const holder = document.getElementById('list-window');
+  if (!holder) return;
+  const range = visibleRange(listOffsets(), window.scrollY, window.innerHeight || 800, LIST_OVERSCAN_PX);
+  if (!force && range.start === listState.start && range.end === listState.end) return;
+  listState.start = range.start;
+  listState.end = range.end;
+  holder.textContent = '';
+  for (let i = range.start; i < range.end; i++) holder.append(renderGroupCard(listState.groups[i]));
+  updateListSpacers(listOffsets());
+  // Measure once after layout, then correct the offsets with real heights.
+  let changed = false;
+  for (let i = 0; i < holder.children.length; i++) {
+    const height = holder.children[i].offsetHeight;
+    if (height && listState.measured.get(range.start + i) !== height) {
+      listState.measured.set(range.start + i, height);
+      changed = true;
+    }
+  }
+  if (changed) {
+    listState.offsets = null;
+    updateListSpacers(listOffsets());
+  }
+}
+
+function resetList(groups) {
+  listState = { groups, measured: new Map(), offsets: null, start: -1, end: -1 };
+  renderListWindow(true);
 }
 
 let displayGroups = [];
 
 function renderResults(groups) {
   visibleGroups = groups;
-  renderedCount = 0;
   const results = document.getElementById('results');
   results.innerHTML = '';
-  if (moreObserver) moreObserver.disconnect();
   const compare = currentCompareGroups();
   if (compare) {
     // Comparison mode shows only what is new in the current log.
@@ -2153,7 +2224,14 @@ function renderResults(groups) {
       ? i18n.t('compare.noNew', uiLang)
       : i18n.t('results.empty', uiLang)));
   }
-  renderMore();
+  const top = createElement('div', 'list-spacer');
+  top.id = 'list-top-spacer';
+  const holder = createElement('div', 'list-window');
+  holder.id = 'list-window';
+  const bottom = createElement('div', 'list-spacer');
+  bottom.id = 'list-bottom-spacer';
+  results.append(top, holder, bottom);
+  resetList(displayGroups);
   const exportActions = document.getElementById('export-actions');
   if (exportActions) exportActions.hidden = groups.length === 0;
 }
@@ -3527,18 +3605,10 @@ function initMaskingPanel() {
   renderMaskingPanel();
 }
 
-function initMoreObserver() {
-  if (typeof IntersectionObserver !== 'function') return;
-  moreObserver = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) renderMore();
-  }, { rootMargin: '400px' });
-}
-
 function init() {
   const textarea = document.getElementById('log-input');
   defaultInputPlaceholder = i18n.t('input.placeholder', uiLang);
   textarea.placeholder = defaultInputPlaceholder;
-  initMoreObserver();
   initTheme();
   document.getElementById('translate-btn').addEventListener('click', translateInput);
   document.getElementById('compare-input').addEventListener('change', (e) => {
@@ -3567,6 +3637,16 @@ function init() {
       textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
     }
   });
+  let scrollPending = false;
+  window.addEventListener('scroll', () => {
+    if (scrollPending) return;
+    scrollPending = true;
+    requestAnimationFrame(() => {
+      scrollPending = false;
+      renderListWindow();
+    });
+  }, { passive: true });
+  window.addEventListener('resize', () => renderListWindow(true));
   document.getElementById('query').addEventListener('input', scheduleQueryRefresh);
   document.getElementById('query').addEventListener('search', () => {
     if (searchDebounceTimer !== null) {
@@ -3689,5 +3769,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange };
 }

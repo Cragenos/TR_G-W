@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -641,10 +641,19 @@ test('print report items cover the title, counts, incidents and groups', () => {
   assertTrue(en.some((i) => i.text === 'Incidents (1)'));
 });
 
-test('nextBatch advances by a render batch and reports what is left', () => {
-  assertDeepEqual(nextBatch(0, 250), { start: 0, end: 100, remaining: 150 });
-  assertDeepEqual(nextBatch(200, 250), { start: 200, end: 250, remaining: 0 });
-  assertDeepEqual(nextBatch(250, 250), { start: 250, end: 250, remaining: 0 });
+test('computeOffsets uses measured heights and an estimate', () => {
+  const measured = new Map([[0, 100], [2, 300]]);
+  assertDeepEqual(computeOffsets(measured, 3, 50), [0, 100, 150, 450]);
+  assertDeepEqual(computeOffsets(new Map(), 2, 10), [0, 10, 20]);
+});
+
+test('visibleRange finds the window for the scroll position', () => {
+  const offsets = [0, 100, 200, 300, 400, 500];
+  assertDeepEqual(visibleRange(offsets, 0, 200, 0), { start: 0, end: 2 });
+  assertDeepEqual(visibleRange(offsets, 250, 100, 0), { start: 2, end: 4 });
+  assertDeepEqual(visibleRange(offsets, 1000, 100, 0), { start: 4, end: 5 });
+  assertDeepEqual(visibleRange(offsets, 0, 100, 50), { start: 0, end: 2 });
+  assertDeepEqual(visibleRange([0], 0, 100), { start: 0, end: 0 });
 });
 
 test('buildEventGroups groups repeats or keeps every event apart', () => {

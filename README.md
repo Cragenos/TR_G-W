@@ -157,8 +157,9 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   "Wyczyść", żeby wrócić do zwykłego trybu i wczytać inny log.
 - Parsowanie 100 tys. linii trwa zwykle 0,05-0,4 s (zależy od formatu i
   długości linii), a grupowanie i pierwsze karty pojawiają się od razu.
-- Wyniki pokazują się partiami: najpierw 100 grup (przycisk "Pokaż więcej"),
-  a lista nierozpoznanych linii po 50 pozycji.
+- Lista wyników jest wirtualizowana: renderuje się tylko okno kart wokół
+  widoku (setki tysięcy grup nie obciążają przeglądarki), a lista
+  nierozpoznanych linii pokazuje się po 50 pozycji.
 - Wyszukiwarka filtruje 150 ms po ostatnim wpisanym znaku (Enter działa od
   razu). Wyrażenia regularne patrzą na pierwsze 100 000 znaków linii -
   chroni to kartę przed zawieszeniem na jednej ogromnej linii. Analiza całego pliku (podsumowanie, incydenty, wykresy, chipy)
