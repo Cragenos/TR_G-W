@@ -796,6 +796,28 @@ function detectIncidents(events) {
 }
 
 /**
+ * Incidents as a JSON string in the chosen language.
+ * @param {Array<any>} incidents
+ * @param {string} [lang]
+ * @param {(text: string) => string} [maskText]
+ * @returns {string}
+ */
+function buildIncidentsJson(incidents, lang = 'pl', maskText = (text) => text) {
+  const rows = (Array.isArray(incidents) ? incidents : []).map((incident) => {
+    const text = incidentText(incident, lang);
+    return {
+      severity: incident.severity,
+      kind: incident.kind ?? null,
+      ip: incident.ip ?? null,
+      count: incident.count ?? null,
+      headline: maskText(text.headline),
+      detail: maskText(text.detail),
+    };
+  });
+  return JSON.stringify(rows, null, 2);
+}
+
+/**
  * Display text of an incident in the chosen language.
  * @param {{headline: string, detail: string, kind?: string, ip?: string, count?: number, windowed?: boolean}} incident
  * @param {string} [lang]
@@ -1624,13 +1646,15 @@ function sortEvents(events, mode) {
   if (mode === 'severity') {
     return [...events].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
   }
-  if (mode === 'newest') {
+  if (mode === 'newest' || mode === 'oldest') {
+    const oldestFirst = mode === 'oldest';
     return events
       .map((ev, index) => {
         const parsed = ev.time ? Date.parse(ev.time) : NaN;
-        return { ev, index, t: Number.isNaN(parsed) ? -Infinity : parsed };
+        const missing = oldestFirst ? Infinity : -Infinity;
+        return { ev, index, t: Number.isNaN(parsed) ? missing : parsed };
       })
-      .sort((a, b) => (b.t !== a.t ? b.t - a.t : a.index - b.index))
+      .sort((a, b) => (b.t !== a.t ? (oldestFirst ? a.t - b.t : b.t - a.t) : a.index - b.index))
       .map((entry) => entry.ev);
   }
   return events;
@@ -2275,6 +2299,24 @@ function printReportItems(analysis, groups, explain, options = {}) {
   return items;
 }
 
+function exportIncidents() {
+  flushPendingRefresh();
+  const incidents = getAnalysis(currentView()).incidents;
+  if (!incidents.length) return;
+  if (!confirmExport()) return;
+  const masker = currentMasker();
+  const json = buildIncidentsJson(incidents, uiLang, masker.mask);
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'incydenty.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 function fillPrintReport() {
   const container = document.getElementById('print-report');
   container.innerHTML = '';
@@ -2904,6 +2946,8 @@ function refresh() {
   }
   renderChips(analysis);
   renderCompareBanner(view.events);
+  const incidentsButton = document.getElementById('export-incidents');
+  if (incidentsButton) incidentsButton.hidden = getAnalysis(view).incidents.length === 0;
   highlightChartRange();
   updateSummary(view.events, view.remainingUnparsed.length, analysis.counts, filtered.length);
 }
@@ -3596,6 +3640,7 @@ function init() {
   document.getElementById('export-json').addEventListener('click', exportJson);
   document.getElementById('export-html').addEventListener('click', exportHtml);
   document.getElementById('export-raw').addEventListener('click', exportRawLines);
+  document.getElementById('export-incidents').addEventListener('click', exportIncidents);
   document.getElementById('export-pdf').addEventListener('click', printReport);
   document.getElementById('export-rules-btn').addEventListener('click', () => {
     exportCustomRules(loadCustomRules());
@@ -3644,5 +3689,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson };
 }

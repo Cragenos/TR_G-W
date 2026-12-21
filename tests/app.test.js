@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -284,6 +284,27 @@ test('groupEvents does not collide when a headline or host contains the key sepa
   assertEqual(groups[0].headline, 'A|B');
   assertEqual(groups[1].headline, 'A');
   assertEqual(groups[1].host, 'B|');
+});
+
+test('sortEvents: oldest puts the earliest first and untimed last', () => {
+  const evs = [
+    makeEvent({ raw: 'b', time: '2026-12-06T12:00:00Z' }),
+    makeEvent({ raw: 'a', time: '2026-12-06T10:00:00Z' }),
+    makeEvent({ raw: 'none', time: null }),
+  ];
+  assertDeepEqual(sortEvents(evs, 'oldest').map((e) => e.raw), ['a', 'b', 'none']);
+});
+
+test('buildIncidentsJson maps incidents in the chosen language', () => {
+  const incidents = [{
+    severity: 'critical', kind: 'successAfterFailures', ip: '1.2.3.4', count: 2,
+    headline: 'Możliwy udany atak z 1.2.3.4', detail: 'opis',
+  }];
+  const parsed = JSON.parse(buildIncidentsJson(incidents, 'en'));
+  assertEqual(parsed.length, 1);
+  assertEqual(parsed[0].ip, '1.2.3.4');
+  assertTrue(parsed[0].headline.includes('Possible successful attack'));
+  assertEqual(JSON.parse(buildIncidentsJson([], 'pl')).length, 0);
 });
 
 test('filter: severity, host and source chips', () => {

@@ -129,6 +129,7 @@
         <option value="original" data-i18n="search.sortOriginal">Kolejność w logu</option>
         <option value="severity" data-i18n="search.sortSeverity">Najpoważniejsze najpierw</option>
         <option value="newest" data-i18n="search.sortNewest">Najnowsze najpierw</option>
+        <option value="oldest" data-i18n="search.sortOldest">Najstarsze najpierw</option>
       </select>
       <span class="time-filter" title="Pokaż tylko zdarzenia z wybranego zakresu czasu (czas lokalny)" data-i18n-title="search.timeTitle">
         <label><span data-i18n="search.timeFrom">od</span> <input type="datetime-local" id="filter-from"></label>
@@ -175,6 +176,7 @@
       <button id="export-json" type="button" data-i18n="export.json">Pobierz raport (JSON)</button>
       <button id="export-html" type="button" data-i18n="export.html">Pobierz raport (HTML)</button>
       <button id="export-raw" type="button" data-i18n="export.rawLines">Pobierz przefiltrowane linie (.log)</button>
+      <button id="export-incidents" type="button" hidden data-i18n="export.incidents">Pobierz incydenty (JSON)</button>
       <button id="export-pdf" type="button" data-i18n="export.pdf">Drukuj / zapisz PDF</button>
     </section>
     <div id="print-report"></div>
