@@ -49,6 +49,10 @@
         <label><input type="checkbox" id="masking-iban"> <span data-i18n="masking.iban">numery IBAN</span></label>
       </div>
       <p class="masking-hint" data-i18n="masking.hint">Wyszukiwarka nadal działa na oryginalnym logu - możesz szukać po ukrytym IP lub e-mailu. Placeholdery są numerowane, np. [IP-1], więc widać powtórzenia tej samej wartości.</p>
+      <div class="masking-preview">
+        <input type="text" id="masking-preview" placeholder="Wklej przykład, żeby zobaczyć maskowanie" data-i18n-placeholder="masking.previewPlaceholder" aria-label="Podgląd maskowania" data-i18n-aria-label="masking.previewAria" spellcheck="false">
+        <p id="masking-preview-result" class="masking-preview-result"></p>
+      </div>
       <div class="masking-actions">
         <button id="masking-all" type="button" data-i18n="masking.enableAll">Włącz wszystkie kategorie</button>
       </div>

@@ -3297,6 +3297,16 @@ function renderMaskingPanel() {
   const enabledEl = document.getElementById('masking-enabled');
   if (!enabledEl) return;
   enabledEl.checked = s.enabled;
+  const previewInput = document.getElementById('masking-preview');
+  if (previewInput) {
+    previewInput.addEventListener('input', () => {
+      const result = document.getElementById('masking-preview-result');
+      if (!result) return;
+      // Fresh masker: the preview must not consume placeholder numbers of the app.
+      const previewMasker = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
+      result.textContent = previewMasker.mask(previewInput.value);
+    });
+  }
   const maskAllBtn = document.getElementById('masking-all');
   if (maskAllBtn) {
     maskAllBtn.addEventListener('click', () => {
