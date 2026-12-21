@@ -1893,25 +1893,31 @@ function renderGroupCard(group) {
   details.append(createElement('summary', null, group.items.length > 1
     ? i18n.t('card.showDetailsCount', uiLang, { count: group.items.length, word: i18n.plural(uiLang, group.items.length, DETAIL_FORMS) })
     : i18n.t('card.showDetails', uiLang)));
-  const shown = group.items.slice(0, 50);
-  for (const item of shown) {
-    const rawLine = createElement('pre');
-    appendHighlighted(rawLine, mask(item.raw), lastQueryTokens);
-    rawLine.title = i18n.t('card.selectHint', uiLang);
-    rawLine.addEventListener('click', () => selectNodeContents(rawLine));
-    details.append(rawLine);
-  }
-  if (group.items.length > shown.length) {
-    details.append(createElement('p', 'group-more', i18n.t('card.moreItems', uiLang, { count: group.items.length - shown.length })));
-  }
-  const extraKeys = group.items.length === 1 ? Object.keys(first.extra) : [];
-  if (extraKeys.length) {
-    const list = createElement('ul', 'event-extra');
-    for (const key of extraKeys) {
-      list.append(createElement('li', null, `${key}: ${mask(first.extra[key])}`));
+  // The raw lines are the heaviest part of a card - build them only when the
+  // details are opened for the first time.
+  details.addEventListener('toggle', () => {
+    if (!details.open || details.dataset.filled) return;
+    details.dataset.filled = '1';
+    const shown = group.items.slice(0, 50);
+    for (const item of shown) {
+      const rawLine = createElement('pre');
+      appendHighlighted(rawLine, mask(item.raw), lastQueryTokens);
+      rawLine.title = i18n.t('card.selectHint', uiLang);
+      rawLine.addEventListener('click', () => selectNodeContents(rawLine));
+      details.append(rawLine);
     }
-    details.append(list);
-  }
+    if (group.items.length > shown.length) {
+      details.append(createElement('p', 'group-more', i18n.t('card.moreItems', uiLang, { count: group.items.length - shown.length })));
+    }
+    const extraKeys = group.items.length === 1 ? Object.keys(first.extra) : [];
+    if (extraKeys.length) {
+      const list = createElement('ul', 'event-extra');
+      for (const key of extraKeys) {
+        list.append(createElement('li', null, `${key}: ${mask(first.extra[key])}`));
+      }
+      details.append(list);
+    }
+  });
   card.append(details);
 
   const aiEnabled = document.getElementById('ai-enabled');

@@ -270,6 +270,14 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   `{ "format": "log-translator-rules", "version": 1, "rules": [{ "match": "tekst w logu", "headline": "wyjaśnienie" }] }`
   (import akceptuje też samą tablicę reguł).
 
+## Pakiet offline
+
+Cały projekt to zwykłe pliki - skopiuj folder (albo zrób z niego ZIP i rozpakuj
+gdzie indziej) i otwórz `index.html`. Nic nie wymaga internetu ani instalacji;
+AI jest opcjonalne i potrzebuje tylko wskazanego endpointu (np. lokalnego
+modelu). W folderze są też próbki logów, dokumentacja, testy i narzędzia
+(`node tools/verify-integrity.js`).
+
 ## Testy
 
 ```

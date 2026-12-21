@@ -13,6 +13,7 @@ const {
   parseWindowsEventXml,
   parseMysqlLine,
   parseApacheErrorLine,
+  parseEnvoyAccessLine,
   detectFormat,
   parseLogText,
   parseLogTextChunked,
@@ -198,6 +199,16 @@ test('zeek: tsv rows are parsed with the #fields header', () => {
   assertEqual(events[0].ip, '10.0.0.5');
   assertEqual(events[0].extra.dst, '8.8.8.8');
   assertEqual(events[0].time, new Date(1700000000.123456 * 1000).toISOString());
+});
+
+test('envoy access log: parsed', () => {
+  const ev = parseEnvoyAccessLine('[2026-12-06T10:00:00.123Z] "GET /api HTTP/1.1" 503 UF 0 123 45 2 "10.0.0.5" "curl/8" "uuid" "example.com" "10.0.0.9:8080" "http"');
+  assertEqual(ev.source, 'envoy');
+  assertEqual(ev.ip, '10.0.0.5');
+  assertEqual(ev.severity, 'warning');
+  assertEqual(ev.message, 'GET /api HTTP/1.1 - 503');
+  assertEqual(ev.extra.dst, '10.0.0.9:8080');
+  assertEqual(parseEnvoyAccessLine('[INFO] boot'), null);
 });
 
 test('cri: kubernetes container log', () => {

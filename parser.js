@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'|'envoy'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -520,6 +520,35 @@ function parseZeekRow(fields, row, raw) {
   return event;
 }
 
+const ENVOY_ACCESS_RE = /^\[([^\]]+)\] "([^"]*)" (\d{3}) (\S+) (\d+) (\d+) (\d+) (\d+|-)? "([^"]*)" "([^"]*)"(?: "([^"]*)" "([^"]*)" "([^"]*)")?/;
+
+/**
+ * Envoy access log (default text format):
+ * "[time] \"GET / HTTP/1.1\" 200 - 0 123 45 2 \"10.0.0.5\" \"curl\" ..."
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseEnvoyAccessLine(line) {
+  const m = ENVOY_ACCESS_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'envoy';
+  const parsed = new Date(m[1]);
+  event.time = Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  const status = Number(m[3]);
+  event.severity = status >= 500 ? 'warning' : status >= 400 ? 'notice' : 'info';
+  event.message = `${m[2]} - ${status}`;
+  const client = m[9];
+  if (client && /^[0-9a-f:.]+$/i.test(client)) event.ip = client;
+  if (m[10]) event.extra.userAgent = m[10];
+  if (m[12]) event.extra.authority = m[12];
+  if (m[13]) event.extra.dst = m[13];
+  if (m[4] && m[4] !== '-') event.extra.flags = m[4];
+  event.rule = { id: null, name: null, groups: ['envoy'], level: null, scale: null };
+  event.raw = line;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -735,6 +764,7 @@ function detectFormat(line) {
   if (POSTGRES_RE.test(line)) return 'postgres';
   if (MYSQL_RE.test(line)) return 'mysql';
   if (APACHE_ERROR_RE.test(line)) return 'apache';
+  if (ENVOY_ACCESS_RE.test(line)) return 'envoy';
   if (/^<Event[\s>]/i.test(line.trim())) return 'windows-eventlog';
   return 'plaintext';
 }
@@ -802,7 +832,8 @@ function parseTextLine(line) {
   if (first >= 65 && first <= 90) {
     return parseRsyslogLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
   }
-  return parseAccessLogLine(line) || parseApacheErrorLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
+  return parseAccessLogLine(line) || parseApacheErrorLine(line) || parseApplianceKvLine(line)
+    || parseEnvoyAccessLine(line) || parsePlainLine(line);
 }
 
 // Pretty-printed JSON alerts can easily exceed a few thousand lines. Keep a
@@ -1037,6 +1068,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseSuricataEvent,
     parseK8sAuditEvent,
     parseCloudTrailEvent,
+    parseEnvoyAccessLine,
     parsePlainLine,
     detectFormat,
     parseLogText,
