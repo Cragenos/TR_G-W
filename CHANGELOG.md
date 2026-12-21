@@ -6,6 +6,33 @@ Wersjonowanie: [Semantic Versioning](https://semver.org/lang/pl/).
 Wcześniejsza historia projektu nie była wersjonowana tagami - poniższa wersja
 opisuje stan pierwszego wydania.
 
+## [1.1.0] - 2026-12-21
+
+### Dodano
+- **Typecheck JSDoc** całego kodu (`jsconfig.json`, `types/`, `npx tsc`) - bez zmian
+  w działaniu aplikacji; workflow **GitHub Actions** (testy + typecheck +
+  integralność) i badge CI.
+- **„Zapytaj o logi”** - wolny tekst pytania do AI ze skrótem zdarzeń i incydentów,
+  z historią pytań per plik (tylko w pamięci) i **twardym wyłącznikiem** wysyłki.
+- **Nowe formaty**: Suricata EVE JSON, Kubernetes audit, AWS CloudTrail,
+  Apache error log, Zeek TSV, Envoy access log (wszystkie z regułami wyjaśnień).
+- **Podgląd maskowania** na żywo w panelu.
+- **Chunkowane parsowanie** dużych logów - strona nie zamarza.
+- **Leniwe budowanie szczegółów karty** (mniejszy DOM przy setkach kart).
+- **Próbki logów wszystkich formatów** + strażnik pilnujący ich źródeł.
+- **README po angielsku** (`README.en.md`), sekcja o pakiecie offline, wersja
+  aplikacji w nagłówku.
+
+### Naprawiono
+- Nieaktualne wyniki po nałożeniu się parsowania (token generacji), ożywianie
+  wyczyszczonego logu przez trwający parse.
+- Pytania AI nie unieważniane ze stanem AI (stara maska, powracająca historia).
+- Lepki stan Zeek (pochłanianie komentarzy `#` i obcych linii z tabulatorami).
+- Wyjątek w wierszu Zeek z niepoprawną datą, mnożenie listenerów podglądu.
+- `detectFormat` dla Apache wymaga poprawnej daty.
+- Drobne: nieaktualne JSDoc, przypięta wersja TypeScript w CI, etykiety historii
+  po zmianie języka.
+
 ## [1.0.0] - 2026-12-21
 
 ### Dodano
