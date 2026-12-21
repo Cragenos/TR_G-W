@@ -131,6 +131,14 @@ fragmenty są zastępowane placeholderami).
   poziom, waga).
 - **HAProxy** - linie load balancera są wyjaśniane (kod odpowiedzi, backend,
   czasy w treści).
+- **Suricata EVE JSON** - alerty/flow z `event_type`, `src_ip`, `dest_ip`,
+  sygnaturą i wagą (1 = krytyczna, 2 = ostrzeżenie, 3 = uwaga).
+- **k8s audit** - `{"kind":"Event","apiVersion":"audit.k8s.io/v1",…}`: użytkownik,
+  źródłowy adres IP, `verb` + zasób + kod odpowiedzi.
+- **AWS CloudTrail** - `eventSource`/`eventName`, użytkownik, adres źródłowy,
+  region i kod błędu (błąd → ostrzeżenie).
+- **Apache error log** - `[Sun Dec 06 … 2026] [core:error] [client …] …`
+  z poziomem, pid i adresem klienta.
 - **Dowolny JSON** - obiekty JSON z typowymi polami (`level`/`severity`,
   `msg`/`message`, `time`/`timestamp`, `host`, `user`, `ip`, `process`) są
   mapowane na wspólne pola; działa też styl Dockera (`log`, `stream`),

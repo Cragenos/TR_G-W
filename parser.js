@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -459,6 +459,38 @@ function parseMysqlLine(line) {
   return event;
 }
 
+const APACHE_ERROR_RE = /^\[([^\]]+)\] \[([^\]]+)\](?: \[pid (\d+)(?::tid \d+)?\])?(?: \[client ([^\]:]+)(?::\d+)?\])? (.*)$/;
+
+/**
+ * Apache error log: "[Sun Dec 06 10:00:00.123456 2026] [core:error] [pid …] [client …] message"
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseApacheErrorLine(line) {
+  const m = APACHE_ERROR_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const dateMatch = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d+)? (\d{4})$/.exec(m[1]);
+  if (!dateMatch) return null;
+  const month = ACCESS_MONTHS[dateMatch[1]];
+  if (!month) return null;
+  const event = emptyEvent();
+  event.source = 'apache';
+  const date = new Date(Number(dateMatch[6]), month - 1, Number(dateMatch[2]), Number(dateMatch[3]), Number(dateMatch[4]), Number(dateMatch[5]));
+  event.time = Number.isNaN(date.getTime()) ? null : date.toISOString();
+  const levelText = m[2].includes(':') ? m[2].split(':').pop() : m[2];
+  const level = levelText.toLowerCase();
+  event.severity = level === 'error' ? 'warning'
+    : (level === 'crit' || level === 'alert' || level === 'emerg') ? 'critical'
+      : level === 'warn' ? 'notice' : 'info';
+  event.process = 'apache';
+  if (m[3]) event.extra.pid = Number(m[3]);
+  if (m[4]) event.ip = m[4];
+  event.rule = { id: null, name: levelText, groups: ['apache'], level: null, scale: null };
+  event.message = m[5];
+  event.raw = line;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -537,6 +569,86 @@ function lowerKeyView(obj) {
  * @param {string} raw
  * @returns {LogEvent}
  */
+/**
+ * Suricata EVE JSON (alert/flow/dns/... events).
+ * @param {JsonObject} obj
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
+function parseSuricataEvent(obj, raw) {
+  const event = emptyEvent();
+  event.source = 'suricata';
+  event.time = jsonTimestamp(typeof obj.timestamp === 'string' ? normalizeOffset(obj.timestamp) : null);
+  event.ip = typeof obj.src_ip === 'string' ? obj.src_ip : null;
+  if (obj.dest_ip) event.extra.dst = String(obj.dest_ip);
+  if (obj.dest_port != null) event.extra.dport = String(obj.dest_port);
+  if (obj.proto) event.extra.proto = String(obj.proto);
+  const alert = obj.alert || {};
+  const severity = Number(alert.severity);
+  event.severity = severity === 1 ? 'critical' : severity === 2 ? 'warning' : severity === 3 ? 'notice' : 'info';
+  event.message = alert.signature || `${obj.event_type} event`;
+  event.rule = {
+    id: alert.signature_id != null ? String(alert.signature_id) : null,
+    name: alert.signature ?? null,
+    groups: ['suricata'],
+    level: Number.isFinite(severity) ? severity : null,
+    scale: null,
+  };
+  if (alert.action) event.extra.action = String(alert.action);
+  event.process = 'suricata';
+  event.raw = raw;
+  return event;
+}
+
+/**
+ * Kubernetes audit event JSON (audit.k8s.io).
+ * @param {JsonObject} obj
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
+function parseK8sAuditEvent(obj, raw) {
+  const event = emptyEvent();
+  event.source = 'k8s-audit';
+  event.time = jsonTimestamp(firstDefined(obj, ['requestReceivedTimestamp', 'stageTimestamp']));
+  event.ip = Array.isArray(obj.sourceIPs) && obj.sourceIPs.length ? String(obj.sourceIPs[0]) : null;
+  event.user = obj.user && typeof obj.user.username === 'string' ? obj.user.username : null;
+  const ref = obj.objectRef || {};
+  const target = [ref.resource, ref.namespace, ref.name].filter(Boolean).join('/');
+  const code = obj.responseStatus && obj.responseStatus.code;
+  event.message = `${obj.verb ?? '?'} ${target}${code != null ? ` -> ${code}` : ''}`.trim();
+  event.rule = { id: null, name: null, groups: ['k8s-audit'], level: null, scale: null };
+  event.severity = code >= 400 ? 'warning' : 'info';
+  event.process = 'kube-apiserver';
+  event.raw = raw;
+  return event;
+}
+
+/**
+ * AWS CloudTrail event JSON.
+ * @param {JsonObject} obj
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
+function parseCloudTrailEvent(obj, raw) {
+  const event = emptyEvent();
+  event.source = 'cloudtrail';
+  event.time = jsonTimestamp(obj.eventTime);
+  event.ip = typeof obj.sourceIPAddress === 'string' ? obj.sourceIPAddress : null;
+  const identity = obj.userIdentity || {};
+  event.user = identity.userName || identity.arn
+    || (identity.sessionContext && identity.sessionContext.sessionIssuer && identity.sessionContext.sessionIssuer.userName)
+    || null;
+  const error = obj.errorCode;
+  event.message = `${obj.eventSource} ${obj.eventName}${error ? ` - ${error}` : ''}`;
+  event.rule = { id: null, name: null, groups: ['cloudtrail'], level: null, scale: null };
+  event.severity = error ? 'warning' : 'info';
+  if (obj.awsRegion) event.extra.region = String(obj.awsRegion);
+  if (error) event.extra.errorCode = String(error);
+  event.process = 'cloudtrail';
+  event.raw = raw;
+  return event;
+}
+
 function parseGenericJsonEvent(obj, raw) {
   const fields = lowerKeyView(obj);
   const event = emptyEvent();
@@ -569,7 +681,7 @@ function parseGenericJsonEvent(obj, raw) {
 
 /**
  * @param {string} line
- * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'}
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'}
  */
 function detectFormat(line) {
   const trimmed = line.trim();
@@ -579,6 +691,9 @@ function detectFormat(line) {
       if (obj && typeof obj === 'object') {
         if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return 'wazuh';
         if (obj.version === '1.1' || (typeof obj.host === 'string' && ('short_message' in obj || 'message' in obj))) return 'gelf';
+        if (obj.event_type && (obj.src_ip || obj.flow_id)) return 'suricata';
+        if (obj.kind === 'Event' && typeof obj.apiVersion === 'string' && obj.apiVersion.startsWith('audit.k8s.io')) return 'k8s-audit';
+        if (obj.eventSource && obj.eventName) return 'cloudtrail';
         return 'json';
       }
     } catch (e) { /* not JSON - fall through */ }
@@ -590,6 +705,7 @@ function detectFormat(line) {
   if (NGINX_ERROR_RE.test(line)) return 'nginx';
   if (POSTGRES_RE.test(line)) return 'postgres';
   if (MYSQL_RE.test(line)) return 'mysql';
+  if (APACHE_ERROR_RE.test(line)) return 'apache';
   if (/^<Event[\s>]/i.test(line.trim())) return 'windows-eventlog';
   return 'plaintext';
 }
@@ -639,6 +755,9 @@ function salvageJsonPrefix(text) {
 function eventFromJson(obj, raw) {
   if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
   if (obj.version === '1.1' || (typeof obj.host === 'string' && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);
+  if (obj.event_type && (obj.src_ip || obj.flow_id)) return parseSuricataEvent(obj, raw);
+  if (obj.kind === 'Event' && typeof obj.apiVersion === 'string' && obj.apiVersion.startsWith('audit.k8s.io')) return parseK8sAuditEvent(obj, raw);
+  if (obj.eventSource && obj.eventName) return parseCloudTrailEvent(obj, raw);
   return parseGenericJsonEvent(obj, raw);
 }
 
@@ -654,7 +773,7 @@ function parseTextLine(line) {
   if (first >= 65 && first <= 90) {
     return parseRsyslogLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
   }
-  return parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
+  return parseAccessLogLine(line) || parseApacheErrorLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
 }
 
 // Pretty-printed JSON alerts can easily exceed a few thousand lines. Keep a
@@ -839,6 +958,10 @@ if (typeof module !== 'undefined' && module.exports) {
     parsePostgresLine,
     parseWindowsEventXml,
     parseMysqlLine,
+    parseApacheErrorLine,
+    parseSuricataEvent,
+    parseK8sAuditEvent,
+    parseCloudTrailEvent,
     parsePlainLine,
     detectFormat,
     parseLogText,

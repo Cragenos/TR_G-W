@@ -12,6 +12,7 @@ const {
   parsePostgresLine,
   parseWindowsEventXml,
   parseMysqlLine,
+  parseApacheErrorLine,
   detectFormat,
   parseLogText,
 } = require('../parser.js');
@@ -138,6 +139,46 @@ test('mysql: error log line', () => {
   const note = parseMysqlLine('2026-12-06 10:00:00 0 [Note] mysqld: ready for connections');
   assertEqual(note.severity, 'info');
   assertEqual(parseMysqlLine('Dec  6 21:52:49 web-01 sshd[1]: x'), null);
+});
+
+test('suricata: eve json alert is parsed', () => {
+  const line = '{"timestamp":"2026-12-06T10:00:00.123456+0000","flow_id":123,"event_type":"alert","src_ip":"203.0.113.5","src_port":1234,"dest_ip":"10.0.0.5","dest_port":443,"proto":"TCP","alert":{"action":"allowed","signature_id":2000000,"signature":"ET SCAN Potential SSH Scan","severity":2}}';
+  const ev = parseLogText(line).events[0];
+  assertEqual(ev.source, 'suricata');
+  assertEqual(ev.ip, '203.0.113.5');
+  assertEqual(ev.extra.dst, '10.0.0.5');
+  assertEqual(ev.severity, 'warning');
+  assertTrue(ev.message.includes('ET SCAN'));
+});
+
+test('apache error: log line with client and level', () => {
+  const ev = parseApacheErrorLine('[Sun Dec 06 10:00:00.123456 2026] [core:error] [pid 1234:tid 5678] [client 10.0.0.5:1234] AH00037: Symbolic link not allowed: /x');
+  assertEqual(ev.source, 'apache');
+  assertEqual(ev.severity, 'warning');
+  assertEqual(ev.ip, '10.0.0.5');
+  assertEqual(ev.process, 'apache');
+  assertTrue(ev.message.includes('Symbolic link not allowed'));
+  assertEqual(parseApacheErrorLine('[INFO] boot'), null);
+});
+
+test('k8s audit: event json is mapped', () => {
+  const line = '{"kind":"Event","apiVersion":"audit.k8s.io/v1","requestReceivedTimestamp":"2026-12-06T10:00:00.123456Z","user":{"username":"admin"},"sourceIPs":["10.0.0.5"],"verb":"delete","objectRef":{"resource":"pods","name":"web-1","namespace":"prod"},"responseStatus":{"code":200}}';
+  const ev = parseLogText(line).events[0];
+  assertEqual(ev.source, 'k8s-audit');
+  assertEqual(ev.ip, '10.0.0.5');
+  assertEqual(ev.user, 'admin');
+  assertTrue(ev.message.includes('delete'));
+  assertTrue(ev.message.includes('pods/prod/web-1'));
+});
+
+test('cloudtrail: api event json is mapped', () => {
+  const line = '{"eventVersion":"1.05","userIdentity":{"type":"IAMUser","userName":"alice"},"eventTime":"2026-12-06T10:00:00Z","eventSource":"s3.amazonaws.com","eventName":"GetObject","awsRegion":"eu-west-1","sourceIPAddress":"203.0.113.5","errorCode":"AccessDenied","errorMessage":"denied"}';
+  const ev = parseLogText(line).events[0];
+  assertEqual(ev.source, 'cloudtrail');
+  assertEqual(ev.ip, '203.0.113.5');
+  assertEqual(ev.user, 'alice');
+  assertEqual(ev.severity, 'warning');
+  assertTrue(ev.message.includes('GetObject'));
 });
 
 test('cri: kubernetes container log', () => {
