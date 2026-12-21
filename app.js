@@ -1055,6 +1055,21 @@ function bucketTimeRange(min, bucketMs, index, bucketCount, max) {
 }
 
 /**
+ * True when a chart bar lies outside the active time filter (it is dimmed).
+ * @param {number} barFrom
+ * @param {number} barTo
+ * @param {number|null} fromMs
+ * @param {number|null} toMs
+ * @returns {boolean}
+ */
+function barOutsideRange(barFrom, barTo, fromMs, toMs) {
+  if (fromMs === null && toMs === null) return false;
+  if (fromMs !== null && barTo <= fromMs) return true;
+  if (toMs !== null && barFrom >= toMs) return true;
+  return false;
+}
+
+/**
  * Bucket events with a parseable time into N equal time slots.
  * @param {import('./parser.js').LogEvent[]} events
  * @param {number} bucketCount
@@ -2610,6 +2625,8 @@ function renderStats(analysis) {
         bar.title = `${formatTime(range.fromMs, uiLang)} – ${formatTime(range.toMs, uiLang)} · ${label}`;
       }
       bar.title += i18n.t('stats.clickHint', uiLang);
+      bar.dataset.fromMs = String(range.fromMs);
+      bar.dataset.toMs = String(range.toMs);
       bar.setAttribute('role', 'button');
       bar.tabIndex = 0;
       bar.setAttribute('aria-label', bar.title);
@@ -2692,6 +2709,17 @@ function updateQueryError(query) {
   }
 }
 
+function highlightChartRange() {
+  const fromMs = filterState.fromMs;
+  const toMs = filterState.toMs;
+  for (const bar of document.querySelectorAll('#chart-time .bar')) {
+    const barFrom = Number(bar.dataset.fromMs);
+    const barTo = Number(bar.dataset.toMs);
+    if (!Number.isFinite(barFrom) || !Number.isFinite(barTo)) continue;
+    bar.classList.toggle('bar--dimmed', barOutsideRange(barFrom, barTo, fromMs, toMs));
+  }
+}
+
 function refresh() {
   if (searchDebounceTimer !== null) {
     clearTimeout(searchDebounceTimer);
@@ -2741,6 +2769,7 @@ function refresh() {
     rulesPanelKey = rulesPanelViewKey;
   }
   renderChips(analysis);
+  highlightChartRange();
   updateSummary(view.events, view.remainingUnparsed.length, analysis.counts, filtered.length);
 }
 
@@ -3355,5 +3384,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, nextBatch, barOutsideRange };
 }

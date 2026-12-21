@@ -679,6 +679,10 @@ mark {
   cursor: pointer;
 }
 
+.bar--dimmed {
+  opacity: 0.25;
+}
+
 .bar:hover {
   opacity: 1;
 }
