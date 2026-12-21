@@ -16,6 +16,11 @@
  */
 
 /**
+ * Loose shape of a parsed JSON log object.
+ * @typedef {Record<string, any>} JsonObject
+ */
+
+/**
  * Map a Wazuh rule level (0-15) to a normalized severity.
  * 0-3 info, 4-7 notice, 8-11 warning, 12-15 critical.
  * @param {number|null} level
@@ -43,6 +48,9 @@ function severityFromSyslogLevel(level) {
   return 'info';
 }
 
+/**
+ * @returns {LogEvent}
+ */
 function emptyEvent() {
   return {
     time: null,
@@ -71,7 +79,7 @@ function isoFromEpochSeconds(seconds) {
 }
 
 /**
- * @param {object} obj - parsed Wazuh alert JSON
+ * @param {JsonObject} obj - parsed Wazuh alert JSON
  * @param {string} raw - the original line
  * @returns {LogEvent}
  */
@@ -102,7 +110,7 @@ function parseWazuhEvent(obj, raw) {
 }
 
 /**
- * @param {object} obj - parsed GELF JSON
+ * @param {JsonObject} obj - parsed GELF JSON
  * @param {string} raw
  * @returns {LogEvent}
  */
@@ -623,6 +631,11 @@ function salvageJsonPrefix(text) {
   return null;
 }
 
+/**
+ * @param {JsonObject} obj
+ * @param {string} raw
+ * @returns {LogEvent}
+ */
 function eventFromJson(obj, raw) {
   if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
   if (obj.version === '1.1' || (typeof obj.host === 'string' && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);

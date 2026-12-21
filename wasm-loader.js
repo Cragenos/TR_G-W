@@ -21,6 +21,7 @@ function decodeBase64(text) {
 
 const wasmApi = (() => {
   // `null` from a function means "Rust cannot handle this - use the JS engine".
+  /** @type {{available: boolean, maskIpv4: Function, regexTest: Function, regexSpans: Function}} */
   const api = {
     available: false,
     maskIpv4: (text) => String(text ?? ''),
@@ -31,7 +32,7 @@ const wasmApi = (() => {
   try {
     const module = new WebAssembly.Module(decodeBase64(WASM_BASE64));
     const instance = new WebAssembly.Instance(module, {});
-    const exports = instance.exports;
+    const exports = /** @type {any} */ (instance.exports);
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
 

@@ -314,6 +314,21 @@ Linux zwykle `google-chrome` w `PATH`.
 Ostatni wynik: performance 100, accessibility 100, best-practices 100.
 Lighthouse nie jest zależnością projektu - uruchamia się przez `npx`.
 
+## Sprawdzanie typów (opcjonalne, tylko przy rozwoju)
+
+Kod pozostaje czystym JS bez buildu, ale wszystkie moduły aplikacji
+(`parser.js`, `mask.js`, `explain.js`, `i18n.js`, `ai.js`, `app.js`) mają
+adnotacje JSDoc i można je sprawdzić TypeScriptem bez żadnych zmian
+w działaniu aplikacji:
+
+```
+npx -y -p typescript tsc -p jsconfig.json
+```
+
+Konfiguracja: `jsconfig.json` (`checkJs`, `noEmit`, bez ścisłego `any`).
+Deklaracje globali Node/przeglądarki dla klasycznych skryptów są w `types/`
+(`getElementById` celowo zwraca `any` - patrz `types/dom-stubs.d.ts`).
+
 ## Struktura plików
 
 ```
