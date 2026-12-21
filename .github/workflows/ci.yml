@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Tests
+        run: node tests/run.js
+      - name: Typecheck (JSDoc)
+        run: npx -y -p typescript tsc -p jsconfig.json
+      - name: Integrity manifest
+        run: node tools/verify-integrity.js

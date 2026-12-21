@@ -1,5 +1,7 @@
 # Graylog / Wazuh log translator
 
+![CI](https://github.com/Cragenos/TR_G-W/actions/workflows/ci.yml/badge.svg)
+
 A local web app that turns raw Graylog, Wazuh and generic logs into plain-language
 explanations - what happened, how serious it is and where - in Polish or English.
 For people who do not want (or need) to read technical jargon.

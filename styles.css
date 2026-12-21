@@ -124,6 +124,15 @@ h1 {
   border-radius: 0.375rem;
 }
 
+.app-version {
+  padding: 0.1rem 0.4rem;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+  border: 1px solid var(--summary-border);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 .subtitle {
   margin: 0.25rem 0 0;
   color: var(--text-muted);
