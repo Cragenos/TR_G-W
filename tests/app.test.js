@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -1107,6 +1107,19 @@ test('aiSendWarning only warns when data could leave unmasked or the machine', (
   assertTrue(both.includes('Maskowanie'));
   assertTrue(both.includes('api.example.com'));
   assertTrue(aiSendWarning({ endpoint: 'https://api.example.com/v1', maskingEnabled: true, lang: 'en' }).includes('remote'));
+});
+
+test('aiEgressBlock reports the first blocking reason', () => {
+  const base = {
+    blocked: false, localOnly: false, requireMasking: false,
+    maskingEnabled: true, endpoint: 'http://localhost:11434/v1',
+  };
+  assertEqual(aiEgressBlock(base), null);
+  assertEqual(aiEgressBlock({ ...base, blocked: true }), 'ai.blocked');
+  assertEqual(aiEgressBlock({ ...base, localOnly: true, endpoint: 'https://api.example.com/v1' }), 'ai.blockedRemote');
+  assertEqual(aiEgressBlock({ ...base, requireMasking: true, maskingEnabled: false }), 'ai.blockedUnmasked');
+  assertEqual(aiEgressBlock({ ...base, localOnly: true, endpoint: 'http://127.0.0.1:9000' }), null);
+  assertEqual(aiEgressBlock({ ...base, masked: true }), null);
 });
 
 test('httpBlocked blocks plain http to remote hosts unless allowed', () => {

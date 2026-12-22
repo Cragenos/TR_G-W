@@ -1434,6 +1434,18 @@ function aiSendWarning({ endpoint, maskingEnabled, lang = 'pl' }) {
 }
 
 /**
+ * Decide whether an AI request may leave the app.
+ * @param {{blocked?: boolean, localOnly?: boolean, requireMasking?: boolean, maskingEnabled?: boolean, endpoint?: string}} options
+ * @returns {string|null} i18n key of the blocking reason, or null when allowed
+ */
+function aiEgressBlock(options = {}) {
+  if (options.blocked) return 'ai.blocked';
+  if (options.localOnly && !isLocalEndpoint(options.endpoint || '')) return 'ai.blockedRemote';
+  if (options.requireMasking && !options.maskingEnabled) return 'ai.blockedUnmasked';
+  return null;
+}
+
+/**
  * Translate the chosen range (relative seconds or custom datetime-local bounds) into absolute times.
  * @param {string} rangeValue
  * @param {string} customFrom
@@ -2016,13 +2028,23 @@ function applyAIProviderDefaults(providerId, overwrite = false) {
 function aiConfigFromForm() {
   const providerId = document.getElementById('ai-provider').value || AI_DEFAULTS.provider;
   applyAIProviderDefaults(providerId, false);
-  const blockEl = document.getElementById('ai-block');
-  if (blockEl && blockEl.checked) throw new Error(i18n.t('ai.blocked', uiLang));
   const endpoint = document.getElementById('ai-endpoint').value.trim();
   const allowHttpEl = document.getElementById('ai-allow-http');
   if (httpBlocked(endpoint, allowHttpEl && allowHttpEl.checked)) {
     throw new Error(i18n.t('ai.httpBlocked', uiLang));
   }
+  const checked = (id) => {
+    const el = document.getElementById(id);
+    return Boolean(el && el.checked);
+  };
+  const blockKey = aiEgressBlock({
+    blocked: checked('ai-block'),
+    localOnly: checked('ai-local-only'),
+    requireMasking: checked('ai-require-masking'),
+    maskingEnabled: currentMasker().enabled,
+    endpoint,
+  });
+  if (blockKey) throw new Error(i18n.t(blockKey, uiLang));
   return {
     provider: providerId,
     endpoint,
@@ -3820,5 +3842,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock };
 }
