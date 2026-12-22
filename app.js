@@ -1424,13 +1424,54 @@ function isLocalEndpoint(url) {
  * @param {{endpoint: string, maskingEnabled: boolean, lang?: string}} params
  * @returns {string|null}
  */
-function aiSendWarning({ endpoint, maskingEnabled, lang = 'pl' }) {
-  const remote = !isLocalEndpoint(endpoint);
-  const host = remote ? new URL(endpoint).host : '';
-  if (!maskingEnabled && remote) return i18n.t('ai.guardUnmaskedRemote', lang, { host });
+/** Remote AI host the user already approved (in memory only). */
+let approvedAIHost = null;
+
+/**
+ * Confirmation text when the endpoint host was not approved yet.
+ * @param {string} endpoint
+ * @param {string} [lang]
+ * @returns {string|null}
+ */
+function aiPinWarning(endpoint, lang = 'pl') {
+  if (isLocalEndpoint(endpoint)) return null;
+  const host = new URL(endpoint).host;
+  if (host === approvedAIHost) return null;
+  return i18n.t('ai.pinConfirm', lang, { host });
+}
+
+/**
+ * Remember a host after the user accepted it.
+ * @param {string} endpoint
+ */
+function approveAIHost(endpoint) {
+  if (isLocalEndpoint(endpoint)) return;
+  approvedAIHost = new URL(endpoint).host;
+}
+
+function resetAIHostApproval() {
+  approvedAIHost = null;
+}
+
+function aiSendWarning({ maskingEnabled, lang = 'pl' }) {
   if (!maskingEnabled) return i18n.t('ai.guardUnmasked', lang);
-  if (remote) return i18n.t('ai.guardRemote', lang, { host });
   return null;
+}
+
+/**
+ * Ask before a risky AI send (new remote host, unmasked data), then remember
+ * an approved host.
+ * @param {string} endpoint
+ * @returns {boolean}
+ */
+function confirmAISend(endpoint) {
+  const messages = [
+    aiPinWarning(endpoint, uiLang),
+    aiSendWarning({ maskingEnabled: currentMasker().enabled, lang: uiLang }),
+  ].filter(Boolean);
+  if (messages.length && !window.confirm(messages.join(' '))) return false;
+  approveAIHost(endpoint);
+  return true;
 }
 
 /**
@@ -2074,12 +2115,7 @@ function createAIButton(event, explanation, card, answerKey) {
     card.append(answerEl);
     let streamed = '';
     try {
-      const warning = aiSendWarning({
-        endpoint: aiConfigFromForm().endpoint,
-        maskingEnabled: currentMasker().enabled,
-        lang: uiLang,
-      });
-      if (warning && !window.confirm(warning)) {
+      if (!confirmAISend(aiConfigFromForm().endpoint)) {
         answerEl.remove();
         button.textContent = i18n.t('ai.explain', uiLang);
         button.classList.remove('ai-button--cancel');
@@ -3179,8 +3215,10 @@ function initAISummary() {
     if (!isLocalEndpoint(endpoint)) {
       maskingNote += ' ' + i18n.t('ai.confirmRemote', uiLang, { host: new URL(endpoint).host });
     }
-    const confirmed = window.confirm(i18n.t('ai.confirm', uiLang, { masking: maskingNote }));
+    const pin = aiPinWarning(endpoint, uiLang);
+    const confirmed = window.confirm([pin, i18n.t('ai.confirm', uiLang, { masking: maskingNote })].filter(Boolean).join(' '));
     if (!confirmed) return;
+    approveAIHost(endpoint);
     const result = document.getElementById('ai-summary-result');
     const requestId = ++summaryRequestId;
     const controller = new AbortController();
@@ -3232,8 +3270,7 @@ function initAISummary() {
     if (!question || !visibleGroups.length) return;
     const endpoint = document.getElementById('ai-endpoint').value.trim()
       || (AI_PROVIDERS[document.getElementById('ai-provider').value] || AI_PROVIDERS[AI_DEFAULTS.provider]).defaultEndpoint;
-    const warning = aiSendWarning({ endpoint, maskingEnabled: currentMasker().enabled, lang: uiLang });
-    if (warning && !window.confirm(warning)) return;
+    if (!confirmAISend(endpoint)) return;
     const controller = new AbortController();
     questionController = controller;
     const generation = aiAnswersGeneration;
@@ -3871,5 +3908,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval };
 }

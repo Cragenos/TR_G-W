@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -1095,14 +1095,21 @@ test('masked headline count stays outside masking in reports', () => {
   assertMatch(md, /### Błąd \[NUM-1\] ×2/);
 });
 
-test('aiSendWarning only warns when data could leave unmasked or the machine', () => {
-  assertEqual(aiSendWarning({ endpoint: 'http://localhost:11434/v1', maskingEnabled: true }), null);
-  assertTrue(aiSendWarning({ endpoint: 'http://localhost:11434/v1', maskingEnabled: false }).includes('Maskowanie'));
-  assertTrue(aiSendWarning({ endpoint: 'https://api.example.com/v1', maskingEnabled: true }).includes('api.example.com'));
-  const both = aiSendWarning({ endpoint: 'https://api.example.com/v1', maskingEnabled: false });
-  assertTrue(both.includes('Maskowanie'));
-  assertTrue(both.includes('api.example.com'));
-  assertTrue(aiSendWarning({ endpoint: 'https://api.example.com/v1', maskingEnabled: true, lang: 'en' }).includes('remote'));
+test('aiSendWarning only warns about unmasked data', () => {
+  assertEqual(aiSendWarning({ maskingEnabled: true }), null);
+  assertTrue(aiSendWarning({ maskingEnabled: false }).includes('Maskowanie'));
+  assertTrue(aiSendWarning({ maskingEnabled: false, lang: 'en' }).includes('Masking'));
+});
+
+test('aiPinWarning confirms a remote host once and again when it changes', () => {
+  resetAIHostApproval();
+  assertEqual(aiPinWarning('http://localhost:11434/v1'), null);
+  assertTrue(aiPinWarning('https://api.example.com/v1').includes('api.example.com'));
+  approveAIHost('https://api.example.com/v1');
+  assertEqual(aiPinWarning('https://api.example.com/v1'), null);
+  assertTrue(aiPinWarning('https://other.example.com/v1').includes('other.example.com'));
+  resetAIHostApproval();
+  assertTrue(aiPinWarning('https://api.example.com/v1').includes('api.example.com'));
 });
 
 test('aiEgressBlock reports the first blocking reason', () => {
