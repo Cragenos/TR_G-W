@@ -2271,7 +2271,17 @@ function flushPendingRefresh() {
  * @returns {boolean}
  */
 function confirmExport() {
-  if (currentMasker().enabled) return true;
+  if (currentMasker().enabled) {
+    const status = document.getElementById('export-status');
+    if (status) status.textContent = '';
+    return true;
+  }
+  const blockEl = document.getElementById('block-unmasked-export');
+  if (blockEl && blockEl.checked) {
+    const status = document.getElementById('export-status');
+    if (status) status.textContent = i18n.t('export.blockedBySwitch', uiLang);
+    return false;
+  }
   return window.confirm(i18n.t('export.unmaskedConfirm', uiLang));
 }
 
@@ -3264,6 +3274,25 @@ function initAISummary() {
     }
   };
   askButton.addEventListener('click', ask);
+  document.getElementById('ai-payload-btn').addEventListener('click', (e) => {
+    const pre = document.getElementById('ai-payload');
+    if (!pre) return;
+    if (!pre.hidden) {
+      pre.hidden = true;
+      e.target.textContent = i18n.t('ai.showPayload', uiLang);
+      return;
+    }
+    const masker = currentMasker();
+    const incidentLines = getAnalysis(currentView()).incidents.map((incident) => {
+      const text = incidentText(incident, uiLang);
+      return `${masker.mask(text.headline)} - ${masker.mask(text.detail)}`;
+    });
+    const question = document.getElementById('ai-question')?.value.trim() || '';
+    const messages = buildSummaryMessages(visibleGroups, uiLang, masker.mask, incidentLines, question);
+    pre.textContent = messages.map((m) => `[${m.role}]\n${m.content}`).join('\n\n');
+    pre.hidden = false;
+    e.target.textContent = i18n.t('ai.hidePayload', uiLang);
+  });
   document.getElementById('ai-history-clear').addEventListener('click', () => {
     aiQuestionHistory = [];
     renderQuestionHistory();

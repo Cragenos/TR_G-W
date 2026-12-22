@@ -167,6 +167,8 @@
         <button id="ai-question-btn" type="button" data-i18n="ai.questionButton">Zapytaj</button>
       </div>
       <p id="ai-question-result"></p>
+      <button id="ai-payload-btn" type="button" data-i18n="ai.showPayload">Pokaż treść żądania</button>
+      <pre id="ai-payload" class="ai-payload" hidden></pre>
       <div id="ai-question-history" class="ai-question-history"></div>
       <button id="ai-history-clear" type="button" hidden data-i18n="ai.historyClear">Wyczyść historię</button>
     </section>
@@ -180,6 +182,8 @@
       <button id="export-raw" type="button" data-i18n="export.rawLines">Pobierz przefiltrowane linie (.log)</button>
       <button id="export-incidents" type="button" hidden data-i18n="export.incidents">Pobierz incydenty (JSON)</button>
       <button id="export-pdf" type="button" data-i18n="export.pdf">Drukuj / zapisz PDF</button>
+      <label class="ai-toggle"><input type="checkbox" id="block-unmasked-export"> <span data-i18n="export.blockUnmasked">blokuj eksport niezamaskowanych danych</span></label>
+      <span id="export-status" class="rules-status" role="status"></span>
     </section>
     <div id="print-report"></div>
     <section id="unparsed-section" hidden>
