@@ -47,6 +47,8 @@ async function run(name, engine) {
   await page.waitForTimeout(100);
   const headerEn = await page.textContent('h1');
 
+  const advice = await page.locator('.event-advice').first().textContent();
+  const risk = await page.locator('.event-risk').first().textContent();
   const masked = await page.evaluate(() => currentMasker().mask('password=abc123 mail anna@example.com'));
   const regexWorks = await page.evaluate(() => {
     const { tokens } = parseSearchQuery('re:failed');
@@ -55,6 +57,7 @@ async function run(name, engine) {
 
   console.log(`\n${name}: cards=${cards} summary=${JSON.stringify(summary)} h1EN=${JSON.stringify(headerEn)}`);
   console.log(`  masked=${JSON.stringify(masked)} regexWorks=${regexWorks} features=${JSON.stringify(features)}`);
+  console.log(`  risk=${JSON.stringify(risk)} advice=${JSON.stringify((advice || '').slice(0, 70))}`);
   if (errors.length) {
     console.log(`  ERRORS (${errors.length}):`);
     for (const error of errors) console.log('   -', error.slice(0, 300));
