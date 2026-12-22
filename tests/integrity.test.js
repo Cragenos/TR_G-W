@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { test, assertEqual, assertTrue } = require('./assert.js');
 const { FILES, MANIFEST, sha256 } = require('../tools/verify-integrity.js');
+const crypto = require('crypto');
+const { signManifest, verifyManifest } = require('../tools/sign-integrity.js');
 
 test('integrity manifest matches the runtime files', () => {
   // After an intended change run: node tools/verify-integrity.js --write
@@ -9,6 +11,16 @@ test('integrity manifest matches the runtime files', () => {
   for (const file of FILES) {
     assertEqual(manifest[file], sha256(file));
   }
+});
+
+test('a manifest signature detects tampering', () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const data = Buffer.from('{"app.js":"abc"}');
+  const signature = signManifest(data, privatePem);
+  assertEqual(verifyManifest(data, signature, publicPem), true);
+  assertEqual(verifyManifest(Buffer.from('{"app.js":"xyz"}'), signature, publicPem), false);
 });
 
 test('the version shown in the UI matches the newest CHANGELOG entry', () => {

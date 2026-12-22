@@ -305,6 +305,12 @@ zablokować modyfikacji plików, które masz na dysku. Dostępne są za to:
   `integrity.json` (skróty SHA-256). Uruchom to na otrzymanej kopii, zanim ją
   otworzysz. `--write` odtwarza manifest po własnych zmianach; jeśli nie ufasz
   też manifestowi, porównaj go z zaufaną kopią (np. z GitHuba).
+- Podpis manifestu (ed25519, bez zależności): `node tools/sign-integrity.js --keygen`
+  tworzy raz parę kluczy (prywatny poza repo, w `~/.config/tr-g-w/`),
+  `node tools/sign-integrity.js` podpisuje manifest (`integrity.sig`), a
+  `node tools/sign-integrity.js --verify` sprawdza go kluczem publicznym
+  (`integrity.pub`). Podpis wykryje podmianę kodu **i** manifestu razem - pod
+  warunkiem, że porównasz klucz publiczny z zaufaną kopią.
 - `tests/code-guard.test.js` - blokuje w kodzie `eval`, `new Function`,
   `document.write`, wstawianie treści przez `innerHTML`, inline handlery
   zdarzeń, `javascript:` i zdalne skrypty, czyli typowe drogi dodania
