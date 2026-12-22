@@ -1,0 +1,12 @@
+#!/bin/sh
+# Pre-commit guard: the full suite (formats, masking, samples, fuzz, secrets,
+# public IPs, dangerous code, a11y, integrity manifest) must pass.
+# Install once per clone: git config core.hooksPath .githooks
+node tests/run.js
+status=$?
+if [ $status -ne 0 ]; then
+  echo ""
+  echo "Commit przerwany: testy nie przeszły."
+  echo "Po świadomej zmianie plików runtime odśwież manifest: node tools/verify-integrity.js --write"
+  exit 1
+fi

@@ -138,6 +138,11 @@ test('mask: patterns with nested repetitions are rejected as unsafe', () => {
   assertEqual(hasNestedQuantifiers('((ab)*)+'), true);
   assertEqual(hasNestedQuantifiers('(a{2,})*'), true);
   assertEqual(hasNestedQuantifiers('(https?://)+'), false);
+  // Overlapping alternation under an unbounded quantifier is exponential too.
+  assertEqual(hasNestedQuantifiers('(a|a)*'), true);
+  assertEqual(hasNestedQuantifiers('(foo|foobar)+'), true);
+  assertEqual(hasNestedQuantifiers('(failed|accepted)\\s+password'), false);
+  assertEqual(hasNestedQuantifiers('(GET|POST) /x'), false);
   assertEqual(hasNestedQuantifiers('\\b\\d{16}\\b'), false);
   assertEqual(hasNestedQuantifiers('[a+]+'), false);
   assertEqual(hasNestedQuantifiers('\\(a+\\)+'), false);

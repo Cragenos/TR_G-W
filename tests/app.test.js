@@ -143,14 +143,10 @@ test('search: slash without closing slash and unknown fields stay literal', () =
   assertEqual(filterEvents(evs, { query: '/var/log/' }).length, 1);
 });
 
-test('search: alternation-overlap regex stays fast through the wasm engine', () => {
-  const { wasmApi } = require('../wasm-loader.js');
-  if (!wasmApi.available) return; // needs the built artifact
-  const ev = makeEvent({ raw: 'a'.repeat(4000) + 'b' });
-  const started = Date.now();
-  const result = filterEvents([ev], { query: 're:^(a|a)*$' });
-  assertEqual(result.length, 0);
-  assertTrue(Date.now() - started < 2000);
+test('search: alternation-overlap regex is rejected statically', () => {
+  const { errors, tokens } = parseSearchQuery('re:^(a|a)*$');
+  assertEqual(errors.length, 1);
+  assertEqual(tokens.length, 0);
 });
 
 test('search: regex matching is capped on very long lines', () => {

@@ -208,18 +208,22 @@ function hasNestedQuantifiers(pattern) {
       continue;
     }
     if (ch === '(') {
-      groups.push({ hasUnbounded: false });
+      groups.push({ hasUnbounded: false, hasAlternation: false });
       continue;
     }
     if (ch === ')') {
-      const group = groups.pop() || { hasUnbounded: false };
+      const group = groups.pop() || { hasUnbounded: false, hasAlternation: false };
       const outerUnbounded = isUnboundedAt(i + 1);
       if (group.hasUnbounded && outerUnbounded) return true;
-      if (groups.length && (group.hasUnbounded || outerUnbounded)) {
-        groups[groups.length - 1].hasUnbounded = true;
+      // A repeated alternation backtracks exponentially when branches overlap.
+      if (group.hasAlternation && outerUnbounded) return true;
+      if (groups.length && (group.hasUnbounded || group.hasAlternation || outerUnbounded)) {
+        groups[groups.length - 1].hasUnbounded = groups[groups.length - 1].hasUnbounded || group.hasUnbounded || outerUnbounded;
+        groups[groups.length - 1].hasAlternation = groups[groups.length - 1].hasAlternation || group.hasAlternation;
       }
       continue;
     }
+    if (ch === '|' && groups.length) groups[groups.length - 1].hasAlternation = true;
     if (isUnboundedAt(i) && groups.length) groups[groups.length - 1].hasUnbounded = true;
   }
   return false;
