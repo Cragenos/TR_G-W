@@ -293,6 +293,19 @@ zależności: `node tools/bench.js` (domyślnie 10 MB) albo
 `node tools/bench.js --mb=50` (limit pliku). Przykładowo przy 50 MB:
 parsowanie ~0,5 s, wyjaśnienia ~0,2 s, filtrowanie ~15 ms.
 
+Testy w innych przeglądarkach (Firefox, WebKit/Safari) uruchomisz przez
+Playwright - narzędzie deweloperskie, nie zależność projektu:
+
+```
+npm install --no-save playwright
+npx playwright install firefox webkit
+node tools/cross-browser.js
+```
+
+Skrypt otwiera `index.html` z dysku, przetwarza mieszany log, przełącza język,
+sprawdza maskowanie i regex oraz zgłasza każdy błąd strony. Ostatni wynik:
+Firefox i WebKit bez błędów.
+
 ## Licencja i integralność kodu
 
 Projekt jest udostępniany na licencji **MIT** (plik `LICENSE`) - możesz go
