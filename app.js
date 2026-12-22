@@ -3760,6 +3760,41 @@ function init() {
     const file = e.dataTransfer.files[0];
     if (file) readFileIntoTextarea(file);
   });
+  document.getElementById('clear-session-btn').addEventListener('click', () => {
+    if (!window.confirm(i18n.t('footer.clearSessionConfirm', uiLang))) return;
+    // Stop whatever is running, then drop every piece of in-memory session data.
+    translateGeneration++;
+    if (apiController) {
+      apiController.abort();
+      apiController = null;
+    }
+    if (summaryController) {
+      summaryController.abort();
+      summaryController = null;
+    }
+    if (questionController) {
+      questionController.abort();
+      questionController = null;
+    }
+    resetInputField();
+    allEvents = [];
+    unparsedLines = [];
+    lastVisibleEvents = [];
+    lastTranslatedText = '';
+    compareEvents = null;
+    compareGroupsCache = null;
+    invalidateAIResults();
+    resetMasker();
+    resetFilters();
+    const keyInput = document.getElementById('ai-key');
+    if (keyInput) keyInput.value = '';
+    const questionInput = document.getElementById('ai-question');
+    if (questionInput) questionInput.value = '';
+    document.getElementById('file-status').textContent = '';
+    document.getElementById('api-status').textContent = '';
+    refresh();
+    document.getElementById('storage-status').textContent = i18n.t('footer.sessionCleared', uiLang);
+  });
   document.getElementById('clear-storage-btn').addEventListener('click', () => {
     if (!window.confirm(i18n.t('footer.clearConfirm', uiLang))) return;
     for (const key of [THEME_KEY, CUSTOM_RULES_KEY, maskApi.MASKING_SETTINGS_KEY]) {
