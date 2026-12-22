@@ -2233,7 +2233,7 @@ let displayGroups = [];
 function renderResults(groups) {
   visibleGroups = groups;
   const results = document.getElementById('results');
-  results.innerHTML = '';
+  results.replaceChildren();
   const compare = currentCompareGroups();
   if (compare) {
     // Comparison mode shows only what is new in the current log.
@@ -2419,7 +2419,7 @@ function exportIncidents() {
 
 function fillPrintReport() {
   const container = document.getElementById('print-report');
-  container.innerHTML = '';
+  container.replaceChildren();
   const masker = currentMasker();
   const items = printReportItems(getAnalysis(currentView()), visibleGroups, explainEvent, {
     lang: uiLang,
@@ -2554,7 +2554,7 @@ function renderChips(analysis) {
     return;
   }
   chipsKey = key;
-  container.innerHTML = '';
+  container.replaceChildren();
   const addChip = (label, active, onToggle) => {
     const chip = createElement('button', `chip${active ? ' chip--active' : ''}`, label);
     chip.type = 'button';
@@ -2670,7 +2670,7 @@ function renderUnparsedSection(lines, rules) {
   if (unparsedNeedsRebuild(unparsedState, lines, rulesKey)) {
     const oldMore = document.getElementById('unparsed-more-btn');
     if (oldMore) oldMore.remove();
-    list.innerHTML = '';
+    list.replaceChildren();
     unparsedState = { lines, rules, rulesKey, maskingKey, rendered: 0 };
     if (lines.length) {
       document.getElementById('unparsed-title').textContent = i18n.t('unparsed.title', uiLang, { count: lines.length });
@@ -2698,7 +2698,7 @@ function renderRulesPanel(rules) {
   const rulesList = document.getElementById('custom-rules-list');
   if (!rulesList) return;
   if (editingRuleIndex >= rules.length) editingRuleIndex = -1;
-  rulesList.innerHTML = '';
+  rulesList.replaceChildren();
 
   const heading = document.getElementById('rules-summary');
   if (heading) heading.textContent = i18n.t('rules.summary', uiLang, { count: rules.length });
@@ -2834,8 +2834,8 @@ function renderStats(analysis) {
   const section = document.getElementById('stats');
   const timeChart = document.getElementById('chart-time');
   const hostChart = document.getElementById('chart-hosts');
-  timeChart.innerHTML = '';
-  hostChart.innerHTML = '';
+  timeChart.replaceChildren();
+  hostChart.replaceChildren();
 
   const { buckets, min, max, bucketMs } = analysis.histogram;
   const hosts = analysis.hosts;
@@ -2906,7 +2906,7 @@ function renderStats(analysis) {
 function renderIncidents(incidents) {
   const section = document.getElementById('incidents');
   if (!section) return;
-  section.innerHTML = '';
+  section.replaceChildren();
   if (!incidents.length) {
     section.hidden = true;
     return;
@@ -3515,7 +3515,7 @@ function renderMaskingPanel() {
 
   const list = document.getElementById('masking-patterns-list');
   if (list) {
-    list.innerHTML = '';
+    list.replaceChildren();
     if (!s.customPatterns.length) {
       list.append(createElement('p', 'rules-empty', i18n.t('masking.noPatterns', uiLang)));
     } else {
