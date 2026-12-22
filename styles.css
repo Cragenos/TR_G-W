@@ -432,6 +432,17 @@ mark {
   color: var(--confidence-likely);
 }
 
+.event-risk,
+.event-advice {
+  margin: 0.15rem 0;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+.event-risk b {
+  color: var(--text);
+}
+
 .event-detail {
   margin: 0.35rem 0;
   color: var(--text-muted);

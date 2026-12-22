@@ -11,23 +11,27 @@ const SEVERITY_LABELS = {
  * its `pattern` matches the rule name + message. Both present = AND.
  * @type {Array<{groups?: string[], pattern?: RegExp, headline: string, detail: string, confidence: 'certain'|'likely'}>}
  */
+/** @type {Array<{groups?: string[], pattern?: RegExp, headline: string, detail: string, confidence?: string, advice?: string, adviceEn?: string, headlineEn?: string, detailEn?: string}>} */
 const EXPLANATION_RULES = [
   {
     groups: ['authentication_failures'],
     headline: 'Wiele nieudanych logowań',
     detail: 'Powtarzające się nieudane logowania - typowy sygnał ataku zgadywania hasła (brute force).',
+    advice: 'Zablokuj adres źródłowy po serii prób, sprawdź atakowane konta i włącz MFA.',
     confidence: 'certain',
   },
   {
     groups: ['authentication_failed'],
     headline: 'Nieudana próba logowania',
     detail: 'Ktoś próbował się zalogować, ale próba została odrzucona - np. błędne hasło. Jeśli powtarza się to często z jednego adresu, może to być próba włamania.',
+    advice: 'Jeśli powtarza się z jednego adresu, zablokuj go; upewnij się, że hasła są mocne.',
     confidence: 'certain',
   },
   {
     groups: ['authentication_success'],
     headline: 'Udane logowanie',
     detail: 'Ktoś zalogował się poprawnie. Jeśli to nie Ty lub nie znasz użytkownika, warto sprawdzić.',
+    advice: 'Upewnij się, że to Ty lub znana usługa - jeśli nie, zmień hasło i wyloguj inne sesje.',
     confidence: 'certain',
   },
   {
@@ -40,30 +44,35 @@ const EXPLANATION_RULES = [
     groups: ['rootcheck'],
     headline: 'Podejrzana zmiana w systemie (rootcheck)',
     detail: 'Wazuh sprawdził system pod kątem śladów włamania: ukryte pliki, podejrzane procesy, zmiany w kluczowych plikach.',
+    advice: 'Zweryfikuj wskazane pliki i procesy, porównaj z oczekiwanym stanem hosta i przeskanuj go.',
     confidence: 'certain',
   },
   {
     groups: ['vulnerability-detector'],
     headline: 'Wykryto podatność w oprogramowaniu',
     detail: 'Skaner znalazł podatne oprogramowanie na maszynie - warto zaktualizować.',
+    advice: 'Zaplanuj aktualizację podatnego oprogramowania.',
     confidence: 'certain',
   },
   {
     pattern: /\bfailed password\b/i,
     headline: 'Nieudane logowanie hasłem',
     detail: 'Serwer odrzucił próbę logowania - ktoś podał złe hasło lub nieznanego użytkownika.',
+    advice: 'Jeśli powtarza się z jednego adresu, zablokuj go; upewnij się, że hasła są mocne.',
     confidence: 'likely',
   },
   {
     pattern: /\baccepted password\b/i,
     headline: 'Udane logowanie hasłem',
     detail: 'Ktoś zalogował się poprawnie przez hasło.',
+    advice: 'Upewnij się, że to Ty lub znana usługa - jeśli nie, zmień hasło i wyloguj inne sesje.',
     confidence: 'likely',
   },
   {
     pattern: /\binvalid user\b/i,
     headline: 'Próba logowania nieznanym użytkownikiem',
     detail: 'Ktoś użył nazwy użytkownika, która nie istnieje - częsty element skanowania lub ataku.',
+    advice: 'To często skanowanie - rozważ blokadę źródła i sprawdź inne próby z tego adresu.',
     confidence: 'likely',
   },
   {
@@ -82,6 +91,7 @@ const EXPLANATION_RULES = [
     pattern: /(access|permission) denied/i,
     headline: 'Odmowa dostępu',
     detail: 'System odmówił dostępu do jakiegoś zasobu.',
+    advice: 'Sprawdź, kto i do czego próbował uzyskać dostęp; powtarzające się odmowy mogą być atakiem.',
     confidence: 'likely',
   },
   {
@@ -94,6 +104,7 @@ const EXPLANATION_RULES = [
     pattern: /Service startup type was changed/i,
     headline: 'Zmieniono typ uruchamiania usługi',
     detail: 'Konfiguracja usługi Windows została zmieniona - robić to może administrator, ale też złośliwe oprogramowanie.',
+    advice: 'Sprawdź, kto i po co zmienił usługę - instalatory tak robią, ale złośliwe oprogramowanie też.',
     confidence: 'likely',
   },
   {
@@ -124,6 +135,7 @@ const EXPLANATION_RULES = [
     pattern: /New Windows Service Created/i,
     headline: 'Utworzono nową usługę Windows',
     detail: 'W systemie powstała nowa usługa - często robią to instalatory, bywa też metodą utrzymania złośliwego oprogramowania.',
+    advice: 'Sprawdź, kto utworzył usługę i skąd pochodzi jej plik wykonywalny.',
     confidence: 'likely',
   },
   {
@@ -220,6 +232,7 @@ const EXPLANATION_RULES = [
     groups: ['suricata'],
     headline: 'Alert analizatora Suricata',
     detail: 'Suricata wykrył ruch sieciowy pasujący do reguły IDS. Sprawdź sygnaturę, adres źródłowy i docelowy - alerty z jednego adresu w krótkim czasie mogą być skanowaniem lub atakiem.',
+    advice: 'Zweryfikuj adres źródłowy alertu i powiązane połączenia; przy powtórzeniach zablokuj źródło.',
     confidence: 'certain',
   },
   {
@@ -310,25 +323,25 @@ const SEVERITY_LABELS_EN = {
 };
 
 const RULE_TRANSLATIONS_EN = {
-  'Wiele nieudanych logowań': { headline: 'Many failed logins', detail: 'Repeated failed logins - a typical sign of a password guessing attack (brute force).' },
-  'Nieudana próba logowania': { headline: 'Failed login attempt', detail: 'Someone tried to log in but the attempt was rejected - e.g. a wrong password. If this repeats from one address, it may be a break-in attempt.' },
-  'Udane logowanie': { headline: 'Successful login', detail: 'Someone logged in successfully. If this was not you or you do not know the user, it is worth checking.' },
+  'Wiele nieudanych logowań': { headline: 'Many failed logins', detail: 'Repeated failed logins - a typical sign of a password guessing attack (brute force).', advice: 'Block the source address after a burst of attempts, check the targeted accounts and enable MFA.' },
+  'Nieudana próba logowania': { headline: 'Failed login attempt', detail: 'Someone tried to log in but the attempt was rejected - e.g. a wrong password. If this repeats from one address, it may be a break-in attempt.', advice: 'If it repeats from one address, block it; make sure the passwords are strong.' },
+  'Udane logowanie': { headline: 'Successful login', detail: 'Someone logged in successfully. If this was not you or you do not know the user, it is worth checking.', advice: 'Make sure it was you or a known service - if not, change the password and sign out other sessions.' },
   'Kontrola zgodności konfiguracji (SCA)': { headline: 'Configuration compliance check (SCA)', detail: 'An automatic scanner checked system settings against security best practices (e.g. the CIS benchmark). Results below.' },
-  'Podejrzana zmiana w systemie (rootcheck)': { headline: 'Suspicious system change (rootcheck)', detail: 'Wazuh checked the system for signs of compromise: hidden files, suspicious processes, changes to key files.' },
-  'Wykryto podatność w oprogramowaniu': { headline: 'Vulnerable software detected', detail: 'The scanner found vulnerable software on this machine - updating is recommended.' },
-  'Nieudane logowanie hasłem': { headline: 'Failed password login', detail: 'The server rejected a login - someone supplied a wrong password or an unknown user.' },
-  'Udane logowanie hasłem': { headline: 'Successful password login', detail: 'Someone logged in successfully with a password.' },
-  'Próba logowania nieznanym użytkownikiem': { headline: 'Login attempt with an unknown user', detail: 'Someone used a username that does not exist - a common part of scanning or attacks.' },
+  'Podejrzana zmiana w systemie (rootcheck)': { headline: 'Suspicious system change (rootcheck)', detail: 'Wazuh checked the system for signs of compromise: hidden files, suspicious processes, changes to key files.', advice: 'Verify the listed files and processes, compare with the expected host state and scan it.' },
+  'Wykryto podatność w oprogramowaniu': { headline: 'Vulnerable software detected', detail: 'The scanner found vulnerable software on this machine - updating is recommended.', advice: 'Schedule an update of the vulnerable software.' },
+  'Nieudane logowanie hasłem': { headline: 'Failed password login', detail: 'The server rejected a login - someone supplied a wrong password or an unknown user.', advice: 'If it repeats from one address, block it; make sure the passwords are strong.' },
+  'Udane logowanie hasłem': { headline: 'Successful password login', detail: 'Someone logged in successfully with a password.', advice: 'Make sure it was you or a known service - if not, change the password and sign out other sessions.' },
+  'Próba logowania nieznanym użytkownikiem': { headline: 'Login attempt with an unknown user', detail: 'Someone used a username that does not exist - a common part of scanning or attacks.', advice: 'Often scanning - consider blocking the source and check for other attempts from that address.' },
   'Połączenie odrzucone': { headline: 'Connection refused', detail: 'A connection attempt was refused - the service is not listening on that port or blocks the source.' },
   'Przekroczono czas operacji': { headline: 'Operation timed out', detail: 'The operation took too long and was aborted - usually a network or load problem.' },
-  'Odmowa dostępu': { headline: 'Access denied', detail: 'The system denied access to some resource.' },
+  'Odmowa dostępu': { headline: 'Access denied', detail: 'The system denied access to some resource.', advice: 'Check who tried to access what; repeated denials may be an attack.' },
   'Udane logowanie do Windows': { headline: 'Successful Windows logon', detail: 'Someone logged on to a Windows computer.' },
-  'Zmieniono typ uruchamiania usługi': { headline: 'Service startup type was changed', detail: 'A Windows service configuration was changed - an administrator may do this, but so can malware.' },
+  'Zmieniono typ uruchamiania usługi': { headline: 'Service startup type was changed', detail: 'A Windows service configuration was changed - an administrator may do this, but so can malware.', advice: 'Check who changed the service and why - installers do this, but so does malware.' },
   'Zaplanowano zadanie ochrony oprogramowania': { headline: 'Software protection task scheduled', detail: 'The Windows software protection service performed a routine action.' },
   'Wylogowanie użytkownika': { headline: 'User logged off', detail: 'A user account was logged off from Windows.' },
   'Błąd systemu Windows': { headline: 'Windows system error', detail: 'Windows reported an error - details in the expanded entry.' },
   'Nadano uprawnienia przy logowaniu': { headline: 'Privileges assigned at logon', detail: 'A process received special system privileges at logon - standard for services, suspicious in an unusual context.' },
-  'Utworzono nową usługę Windows': { headline: 'New Windows service created', detail: 'A new service appeared in the system - installers often do this, but it is also a way to persist malware.' },
+  'Utworzono nową usługę Windows': { headline: 'New Windows service created', detail: 'A new service appeared in the system - installers often do this, but it is also a way to persist malware.', advice: 'Check who created the service and where its executable comes from.' },
   'Zdarzenie bezpieczeństwa Windows': { headline: 'Windows security event', detail: 'Windows recorded a security-related event (logon, privileges, services).' },
   'Zdarzenie aplikacji Windows': { headline: 'Windows application event', detail: 'Windows reported an event from the application log.' },
   'Zdarzenie systemu Windows': { headline: 'Windows system event', detail: 'Windows reported an event from the system log (e.g. a service change).' },
@@ -344,7 +357,7 @@ const RULE_TRANSLATIONS_EN = {
   'Zdarzenie zapory Cisco ASA': { headline: 'Cisco ASA firewall event', detail: 'A Cisco ASA firewall recorded traffic. Check the action (deny/permit) and the source and destination addresses in the message - repeated "deny" from one address may be scanning.' },
   'Zapora hosta zablokowała połączenie': { headline: 'Host firewall blocked a connection', detail: 'The local system firewall (iptables/UFW) rejected or allowed a connection. SRC/DST addresses and the DPT port are in the message. Frequent blocks from one address may be an attack.' },
   'Zdarzenie load balancera HAProxy': { headline: 'HAProxy load balancer event', detail: 'HAProxy logged a handled connection. The message carries the client address, target server, response code and timings. 5xx codes mean a backend problem; repeated 4xx from one address may be scanning.' },
-  'Alert analizatora Suricata': { headline: 'Suricata IDS alert', detail: 'Suricata saw network traffic matching an IDS rule. Check the signature and the source/destination addresses - alerts from one address in a short time may be scanning or an attack.' },
+  'Alert analizatora Suricata': { headline: 'Suricata IDS alert', detail: 'Suricata saw network traffic matching an IDS rule. Check the signature and the source/destination addresses - alerts from one address in a short time may be scanning or an attack.', advice: 'Verify the alert source address and related connections; block the source if it repeats.' },
   'Zdarzenie audytu Kubernetes': { headline: 'Kubernetes audit event', detail: 'Someone (a user or a service) performed an action on the Kubernetes cluster. Check the user, resource and response code - administrative operations from unknown accounts are worth verifying.' },
   'Zdarzenie AWS CloudTrail': { headline: 'AWS CloudTrail event', detail: 'An API call in AWS. Check the account/user, region and any error - unusual accounts or runs of AccessDenied errors may be an access attempt.' },
   'Zdarzenie analizatora Zeek': { headline: 'Zeek analyzer event', detail: 'Zeek recorded an observed network connection (source and destination address, protocol, service). Useful for correlating with Wazuh/Suricata alerts.' },
@@ -363,10 +376,9 @@ const RULE_TRANSLATIONS_EN = {
 for (const rule of EXPLANATION_RULES) {
   const en = RULE_TRANSLATIONS_EN[rule.headline];
   if (en) {
-    /** @type {any} */
-    const mutable = rule;
-    mutable.headlineEn = en.headline;
-    mutable.detailEn = en.detail;
+    rule.headlineEn = en.headline;
+    rule.detailEn = en.detail;
+    if (en.advice) rule.adviceEn = en.advice;
   }
 }
 

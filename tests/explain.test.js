@@ -142,6 +142,27 @@ test('explanation facts show local time in the chosen language', () => {
   assertEqual(en.value, '2026-12-06 10:00:05');
 });
 
+test('explanations carry a threat scale and advice', () => {
+  const critical = explainEvent(makeEvent({ severity: 'critical' }));
+  assertEqual(critical.risk.rank, 4);
+  assertEqual(critical.risk.label, 'krytyczna');
+  assertTrue(critical.advice.length > 0);
+  const en = explainEvent(makeEvent({ severity: 'warning' }), 'en');
+  assertEqual(en.risk.rank, 3);
+  assertEqual(en.risk.label, 'high');
+  assertTrue(en.advice.length > 0);
+});
+
+test('known rules give specific advice, unknown events a fallback', () => {
+  const brute = explainEvent(makeEvent({ rule: { groups: ['authentication_failures'] } }));
+  assertTrue(/MFA|blokuj/i.test(brute.advice));
+  const unknown = explainEvent(makeEvent({}));
+  assertTrue(unknown.advice.length > 0);
+  assertTrue(unknown.advice !== brute.advice);
+  const enBrute = explainEvent(makeEvent({ rule: { groups: ['authentication_failures'] } }), 'en');
+  assertTrue(/MFA|block/i.test(enBrute.advice));
+});
+
 test('explanation facts carry stable keys for filtering', () => {
   const ev = makeEvent({ host: 'web-01', user: 'root', ip: '10.0.0.5' });
   const facts = explainEvent(ev).facts;

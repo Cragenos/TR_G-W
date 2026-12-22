@@ -963,9 +963,12 @@ test('buildCsvReport builds CSV rows for groups', () => {
     { key: 'k1', headline: 'Failed login', severity: 'critical', host: 'WEB-01', items: [makeEvent({ raw: 'RAW-1' })] },
     { key: 'k2', headline: 'Other, thing', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-2' })] },
   ];
-  const explain = () => ({ headline: 'x', detail: 'Szczegóły, pierwsze.', confidence: 'likely', severity: 'critical', facts: [] });
+  const explain = () => ({
+    headline: 'x', detail: 'Szczegóły, pierwsze.', confidence: 'likely', severity: 'critical', facts: [],
+    risk: { label: 'wysoka', rank: 3, max: 4 }, advice: 'Zrób to.',
+  });
   const csv = buildCsvReport(groups, explain, {});
-  assertEqual(csv, 'severity,headline,host,events,confidence,detail\ncritical,Failed login,WEB-01,1,likely,"Szczegóły, pierwsze."\ninfo,"Other, thing",-,1,likely,"Szczegóły, pierwsze."');
+  assertEqual(csv, 'severity,headline,host,events,confidence,detail,risk,advice\ncritical,Failed login,WEB-01,1,likely,"Szczegóły, pierwsze.",wysoka (3/4),Zrób to.\ninfo,"Other, thing",-,1,likely,"Szczegóły, pierwsze.",wysoka (3/4),Zrób to.');
 });
 
 test('buildCsvReport neutralizes formula-like cells', () => {

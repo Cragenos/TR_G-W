@@ -9,6 +9,8 @@ const RULES = (typeof module !== 'undefined' && module.exports)
  * @property {'certain'|'likely'|'unknown'} confidence
  * @property {import('./parser.js').Severity} severity
  * @property {Array<{label: string, value: string}>} facts
+ * @property {string} advice - what to do about it
+ * @property {{rank: number, max: number, label: string}} risk - threat scale
  */
 
 function pad2(n) {
@@ -58,6 +60,43 @@ function formatTimeShort(value, lang = 'pl') {
     ? `${p.month}-${p.day} ${p.hours}:${p.minutes}`
     : `${p.day}.${p.month} ${p.hours}:${p.minutes}`;
 }
+
+const RISK_SCALE = {
+  info: { rank: 1, pl: 'niska', en: 'low' },
+  notice: { rank: 2, pl: 'średnia', en: 'medium' },
+  warning: { rank: 3, pl: 'wysoka', en: 'high' },
+  critical: { rank: 4, pl: 'krytyczna', en: 'critical' },
+};
+
+/**
+ * Threat scale of a severity, 1-4.
+ * @param {import('./parser.js').Severity} severity
+ * @param {string} [lang]
+ * @returns {{rank: number, max: number, label: string}}
+ */
+function riskScale(severity, lang = 'pl') {
+  const entry = RISK_SCALE[severity] || RISK_SCALE.info;
+  return { rank: entry.rank, max: 4, label: lang === 'en' ? entry.en : entry.pl };
+}
+
+const ADVICE_FALLBACK = {
+  info: {
+    pl: 'Zwykle informacja - reaguj, jeśli to nietypowe dla Twojego środowiska.',
+    en: 'Usually informational - act if it is unusual for your environment.',
+  },
+  notice: {
+    pl: 'Zerknij na szczegóły i sprawdź, czy powtarza się z tego samego hosta lub adresu.',
+    en: 'Look at the details and check whether it repeats from the same host or address.',
+  },
+  warning: {
+    pl: 'Sprawdź źródło i sąsiednie zdarzenia z tego hosta; powtarzające się ostrzeżenia z jednego adresu zablokuj lub zgłoś.',
+    en: 'Check the source and nearby events from this host; repeated warnings from one address should be blocked or escalated.',
+  },
+  critical: {
+    pl: 'Zareaguj teraz: sprawdź host i konto pod kątem śladów włamania i rozważ odcięcie hosta od sieci.',
+    en: 'Act now: check the host and account for signs of compromise and consider isolating the host.',
+  },
+};
 
 const FACT_LABELS = {
   pl: {
@@ -181,7 +220,20 @@ function explainEvent(event, lang = 'pl') {
       : ` To zdarzenie powtórzyło się ${event.extra.firedtimes} razy.`;
   }
 
-  return { headline, detail, confidence, severity: event.severity, facts };
+  const severity = event.severity;
+  const ruleAdvice = found.rule
+    ? (isEn ? (found.rule.adviceEn ?? found.rule.advice) : found.rule.advice)
+    : null;
+  const fallback = ADVICE_FALLBACK[severity] || ADVICE_FALLBACK.info;
+  return {
+    headline,
+    detail,
+    confidence,
+    severity,
+    facts,
+    advice: ruleAdvice || (isEn ? fallback.en : fallback.pl),
+    risk: riskScale(severity, lang),
+  };
 }
 
 if (typeof module !== 'undefined' && module.exports) {

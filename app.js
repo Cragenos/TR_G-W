@@ -867,6 +867,8 @@ function reportLabels(en) {
       confidence: CONFIDENCE_LABELS_EN,
       confidenceLabel: 'Confidence',
       severity: severityLabelsEn,
+      risk: 'Threat scale',
+      advice: 'What to do',
       incidents: (count) => `Incidents (${count})`,
     }
     : {
@@ -877,6 +879,8 @@ function reportLabels(en) {
       confidence: CONFIDENCE_LABELS,
       confidenceLabel: 'Pewność',
       severity: severityLabels,
+      risk: 'Skala zagrożenia',
+      advice: 'Co zrobić',
       incidents: (count) => `Incydenty (${count})`,
     };
 }
@@ -884,7 +888,7 @@ function reportLabels(en) {
 /**
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
- * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, confidence: string}} explain
+ * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, confidence: string, risk?: any, advice?: string}} explain
  * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: string, incidents?: Array<{headline: string, detail: string}>}} [options]
  * @returns {string}
  */
@@ -925,6 +929,9 @@ function buildMarkdownReport(groups, explain, options = {}) {
       lines.push('');
       lines.push(mask(explanation.detail));
       lines.push('');
+      if (explanation.risk) lines.push(`- ${labels.risk}: ${explanation.risk.label} (${explanation.risk.rank}/${explanation.risk.max})`);
+      if (explanation.advice) lines.push(`- ${labels.advice}: ${mask(explanation.advice)}`);
+      lines.push('');
       // A fence longer than any backtick run in the content - a log line must
       // not be able to close the code block and inject Markdown/HTML.
       const rawFirst = mask(group.items[0].raw).split('\n')[0].slice(0, 500);
@@ -959,19 +966,20 @@ function csvEscape(value) {
  * Build a CSV report from rendered groups.
  * Columns: severity, headline, host, events, confidence, detail.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
- * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, confidence: string}} explain
+ * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, confidence: string, risk?: any, advice?: string}} explain
  * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: string}} [options]
- * @returns {Array<{severity: string, headline: string, host: string, events: number, confidence: string, detail: string}>}
+ * @returns {Array<{severity: string, headline: string, host: string, events: number, confidence: string, detail: string, risk: string, advice: string}>}
  */
 function buildCsvReportRows(groups, explain, options = {}) {
   const maskText = typeof options.maskText === 'function' ? options.maskText : (text) => text;
-  /** @type {Array<{severity: string, headline: string, host: string, events: number, confidence: string, detail: string}>} */
+  /** @type {Array<{severity: string, headline: string, host: string, events: number, confidence: string, detail: string, risk: string, advice: string}>} */
   const rows = [];
   for (const group of groups) {
     const explanation = explain(group.items[0], options.lang);
     const headline = maskedHeadlineWithCount(group.headline, group.items.length, maskText);
     const host = group.host === null || group.host === undefined ? '-' : maskText(String(group.host));
     const detail = maskText(explanation.detail);
+    const advice = explanation.advice ? maskText(explanation.advice) : '';
     rows.push({
       severity: group.severity,
       headline,
@@ -979,6 +987,8 @@ function buildCsvReportRows(groups, explain, options = {}) {
       events: group.items.length,
       confidence: explanation.confidence ?? '',
       detail,
+      risk: explanation.risk ? `${explanation.risk.label} (${explanation.risk.rank}/${explanation.risk.max})` : '',
+      advice: advice ?? '',
     });
   }
   return rows;
@@ -986,9 +996,9 @@ function buildCsvReportRows(groups, explain, options = {}) {
 
 function buildCsvReport(groups, explain, options = {}) {
   const rows = buildCsvReportRows(groups, explain, options);
-  const lines = ['severity,headline,host,events,confidence,detail'];
+  const lines = ['severity,headline,host,events,confidence,detail,risk,advice'];
   for (const row of rows) {
-    const values = [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail];
+    const values = [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail, row.risk, row.advice];
     lines.push(values.map(csvEscape).join(','));
   }
   return lines.join('\n');
@@ -1017,10 +1027,10 @@ function buildHtmlReport(groups, explain, options = {}) {
   const labels = reportLabels(en);
   const rows = buildCsvReportRows(groups, explain, options);
   const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const header = ['severity', 'headline', 'host', 'events', 'confidence', 'detail'];
+  const header = ['severity', 'headline', 'host', 'events', 'confidence', 'detail', 'risk', 'advice'];
   const headerCells = header.map((h) => `<th>${esc(h)}</th>`).join('');
   const bodyRows = rows.map((row) => {
-    const cells = [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail].map((v) => `<td>${esc(v)}</td>`).join('');
+    const cells = [row.severity, row.headline, row.host, String(row.events), row.confidence, row.detail, row.risk, row.advice].map((v) => `<td>${esc(v)}</td>`).join('');
     return `<tr class="severity--${esc(row.severity)}">${cells}</tr>`;
   }).join('\n');
   const totalEvents = groups.reduce((sum, g) => sum + g.items.length, 0);
@@ -1939,6 +1949,23 @@ function renderGroupCard(group) {
   appendHighlighted(detailEl, mask(explanation.detail), lastQueryTokens);
   card.append(detailEl);
 
+  if (explanation.risk) {
+    const riskEl = createElement('p', 'event-risk');
+    riskEl.append(
+      createElement('b', null, `${i18n.t('risk.label', uiLang)}: `),
+      document.createTextNode(`${explanation.risk.label} (${explanation.risk.rank}/${explanation.risk.max})`),
+    );
+    card.append(riskEl);
+  }
+  if (explanation.advice) {
+    const adviceEl = createElement('p', 'event-advice');
+    adviceEl.append(
+      createElement('b', null, `${i18n.t('advice.label', uiLang)}: `),
+      document.createTextNode(mask(explanation.advice)),
+    );
+    card.append(adviceEl);
+  }
+
   if (explanation.facts.length) {
     const facts = createElement('div', 'event-facts');
     for (const fact of explanation.facts) {
@@ -2411,7 +2438,7 @@ function exportRawLines() {
  * Content of the print/PDF report as plain item descriptors.
  * @param {{counts: {total: number}, incidents: Array<{headline: string, detail: string}>}} analysis
  * @param {Array<{headline: string, items: import('./parser.js').LogEvent[]}>} groups
- * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, facts: Array<{label: string, value: string}>}} explain
+ * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, facts: Array<{label: string, value: string}>, risk?: any, advice?: string}} explain
  * @param {{lang?: string, maskText?: (text: string) => string}} [options]
  * @returns {Array<{tag: string, className?: string, text: string}>}
  */
@@ -2434,6 +2461,11 @@ function printReportItems(analysis, groups, explain, options = {}) {
     const explanation = explain(group.items[0], lang);
     items.push({ tag: 'h3', text: maskedHeadlineWithCount(group.headline, group.items.length, mask) });
     items.push({ tag: 'p', text: mask(explanation.detail) });
+    const meta = [
+      explanation.risk ? `${labels.risk}: ${explanation.risk.label} (${explanation.risk.rank}/${explanation.risk.max})` : '',
+      explanation.advice ? `${labels.advice}: ${mask(explanation.advice)}` : '',
+    ].filter(Boolean).join(' · ');
+    if (meta) items.push({ tag: 'p', className: 'print-facts', text: meta });
     if (explanation.facts.length) {
       items.push({
         tag: 'p',
