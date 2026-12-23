@@ -43,6 +43,33 @@ Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 > `python -m http.server` w WSL albo `npx serve`) i otwórz aplikację pod
 > `http://localhost:...`. Podstawowe funkcje działają zawsze, bez serwera.
 
+### Połączenie z lokalną Ollamą (CORS)
+
+Ollama domyślnie przyjmuje żądania z `http://localhost:*`, ale odrzuca origin
+`null`, którym jest strona otwarta z `file://`. Dwie drogi:
+
+1. **Najprościej - otwórz aplikację przez HTTP** (origin `http://localhost:8000`
+   jest domyślnie dozwolony):
+   ```
+   python -m http.server 8000
+   ```
+   potem `http://localhost:8000/index.html`, endpoint AI
+   `http://localhost:11434/v1`.
+
+2. **Albo dopuść origin `null` w Ollamie** i zrestartuj ją:
+
+   Windows (PowerShell, na stałe dla użytkownika - potem uruchom Ollamę ponownie):
+   ```
+   [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS','null','User')
+   ```
+   macOS / Linux (przy uruchamianiu):
+   ```
+   OLLAMA_ORIGINS="null" ollama serve
+   ```
+
+Model wybierzesz przez `ollama list` / `ollama pull <model>` i wpiszesz jego
+nazwę w pole „Model".
+
 Wymagania: nowoczesna przeglądarka (Chrome/Edge 80+, Firefox 113+, Safari 16.4+)
 - aplikacja używa `DecompressionStream` (pliki `.gz`/`.zip`), `ReadableStream`
 i `BigInt64` w `DataView`. Bez tych API wczytywanie archiwów AI nie zadziała;
