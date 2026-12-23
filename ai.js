@@ -6,8 +6,10 @@ const aiI18n = (typeof module !== 'undefined' && module.exports)
   : { t };
 
 const AI_PROVIDERS = {
-  openai: { label: 'OpenAI-compatible (Ollama, OpenAI, ...)', defaultEndpoint: 'http://localhost:11434/v1', defaultModel: 'llama3.2' },
+  openai: { label: 'Lokalny / OpenAI-compatible (Ollama, ...)', defaultEndpoint: 'http://localhost:11434/v1', defaultModel: 'llama3.2' },
+  chatgpt: { label: 'ChatGPT (OpenAI)', defaultEndpoint: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini' },
   gemini: { label: 'Google Gemini', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta', defaultModel: 'gemini-2.0-flash' },
+  claude: { label: 'Claude (Anthropic)', defaultEndpoint: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-4-5' },
 };
 
 const AI_TIMEOUT_MS = 60000;
@@ -97,6 +99,24 @@ function buildProviderRequest(messages, config) {
     };
   }
 
+  if (resolved.provider === 'claude') {
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    const chat = messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+    const body = { model: resolved.model, max_tokens: 300, messages: chat };
+    if (system) body.system = system;
+    if (typeof resolved.onDelta === 'function') body.stream = true;
+    const headers = {
+      'Content-Type': 'application/json',
+      'anthropic-version': '2023-06-01',
+      // Anthropic requires this header for direct browser calls.
+      'anthropic-dangerous-direct-browser-access': 'true',
+    };
+    if (resolved.apiKey) headers['x-api-key'] = resolved.apiKey;
+    return { url: `${resolved.endpoint}/messages`, options: { method: 'POST', headers, body: JSON.stringify(body) } };
+  }
+
   const headers = { 'Content-Type': 'application/json' };
   if (resolved.apiKey) headers.Authorization = `Bearer ${resolved.apiKey}`;
   return {
@@ -122,6 +142,11 @@ function responseText(value) {
 }
 
 function parseProviderResponse(provider, data) {
+  if (provider === 'claude') {
+    const blocks = data?.content;
+    if (!Array.isArray(blocks)) return '';
+    return blocks.map((part) => part?.text).filter((text) => typeof text === 'string').join('');
+  }
   if (provider === 'gemini') {
     const parts = data?.candidates?.[0]?.content?.parts;
     if (!Array.isArray(parts)) return '';
@@ -149,6 +174,8 @@ function parseProviderResponse(provider, data) {
  * @returns {string}
  */
 function streamDelta(payload) {
+  const claude = payload?.delta?.text;
+  if (typeof claude === 'string' && claude) return claude;
   const openai = payload?.choices?.[0]?.delta?.content;
   if (typeof openai === 'string' && openai) return openai;
   const parts = payload?.candidates?.[0]?.content?.parts;

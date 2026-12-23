@@ -208,6 +208,40 @@ test('ai: structured content blocks become readable text instead of a TypeError'
   assertEqual(answer, 'block one\nblock two');
 });
 
+test('ai: claude provider builds an Anthropic request', async () => {
+  let captured = null;
+  const fakeFetch = async (url, options) => {
+    captured = { url, headers: options.headers, body: JSON.parse(options.body) };
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'Odpowiedź Claude.' }] }) };
+  };
+  const ev = makeEvent({ raw: 'LINE-C' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { provider: 'claude', endpoint: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5', apiKey: 'key-c' }, fakeFetch);
+  assertEqual(answer, 'Odpowiedź Claude.');
+  assertEqual(captured.url, 'https://api.anthropic.com/v1/messages');
+  assertEqual(captured.headers['x-api-key'], 'key-c');
+  assertEqual(captured.headers['anthropic-version'], '2023-06-01');
+  assertTrue(captured.body.system.length > 0);
+  assertTrue(captured.body.messages.every((m) => m.role !== 'system'));
+  assertEqual(captured.body.max_tokens > 0, true);
+});
+
+test('ai: chatgpt preset uses the OpenAI endpoint', () => {
+  const request = buildProviderRequest([{ role: 'user', content: 'x' }], { provider: 'chatgpt' });
+  assertEqual(request.url, 'https://api.openai.com/v1/chat/completions');
+});
+
+test('ai: claude streaming deltas are read', async () => {
+  const fakeFetch = sseFetch([
+    'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}\n\n',
+    'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}\n\n',
+  ]);
+  const deltas = [];
+  const ev = makeEvent({ raw: 'LINE-C2' });
+  const answer = await explainWithAI(ev, explainEvent(ev), { provider: 'claude', endpoint: 'http://x/v1', model: 'm', onDelta: (d) => deltas.push(d) }, fakeFetch);
+  assertEqual(answer, 'Hello');
+  assertDeepEqual(deltas, ['Hel', 'lo']);
+});
+
 function sseFetch(chunks) {
   return async () => ({
     ok: true,

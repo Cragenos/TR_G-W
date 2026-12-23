@@ -35,7 +35,9 @@ a testy uruchomisz na każdym OS z Node.js 18+ (`node tests/run.js`).
 
 Do opcjonalnych funkcji AI potrzebny jest model - np. lokalnie
 [Ollama](https://ollama.com) (`ollama serve`, domyślny endpoint
-`http://localhost:11434/v1`) albo dowolny inny serwer zgodny z API OpenAI.
+`http://localhost:11434/v1`), dowolny serwer zgodny z API OpenAI, **ChatGPT**
+(OpenAI), **Google Gemini** albo **Claude** (Anthropic) - dostawcę wybierasz
+w panelu „Ustawienia AI", a klucz API wpisujesz w polu „Klucz API".
 
 > **Uwaga przy AI:** gdy strona jest otwarta bezpośrednio z dysku (`file://`),
 > przeglądarka może blokować połączenie z lokalnym modelem (CORS). Wtedy
