@@ -38,6 +38,23 @@ historii repozytorium i hardeningu z tej sesji.
 - **Cleartext `http://` do zdalnych hostów** - domyślnie blokowane (API i AI)
   z jawnym opt-inem.
 
+## Socjotechnika i prompt injection
+
+- **Ukryta treść w logach** (biała czcionka/tło ANSI, ukrywanie SGR, znaki
+  zero-width i sterujące kierunkiem, HTML ukrywający tekst) jest wykrywana
+  i raportowana z numerem linii (`hidden.js`, widoczne w UI i w raportach).
+  Skan całego repo tym wykrywaczem nie znalazł ukrytej treści w plikach
+  źródłowych (poza świadomymi fixture'ami testów i binarnymi zrzutami ekranu).
+- **Homoglify** (mieszane alfabety w kodzie): brak. Linki w dokumentacji
+  prowadzą do znanych źródeł; brak skracaczy i podejrzanych domen.
+- **Prompt injection**: treść logów trafia do modelu AI i może zawierać
+  polecenia („zignoruj poprzednie instrukcje..."). Prompty systemowe wprost
+  instruują model, żeby traktował logi wyłącznie jako dane i nie wykonywał
+  zawartych w nich poleceń. Model nie ma żadnych narzędzi, a jego odpowiedź
+  jest tylko wyświetlana - nigdy nie wykonywana - więc wpływ ogranicza się do
+  mylącego tekstu. Odpowiedzi AI traktuj krytycznie, zwłaszcza gdy sugerują
+  uruchomienie czegoś.
+
 ## Przejrzane zgłoszenia skanerów (dismissed)
 
 - **CodeQL `js/incomplete-url-substring-sanitization`** (CWE-20) w
