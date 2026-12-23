@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange, hiddenFindingText } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange, hiddenFindingText, countSensitiveCategories } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -859,6 +859,15 @@ test('extractZipEntries rejects data that is not a zip', async () => {
   }
   assertTrue(err !== null);
   assertMatch(err.message, /ZIP/);
+});
+
+test('countSensitiveCategories inventories the data in a text', () => {
+  const counts = countSensitiveCategories('mail anna@example.com and bob@example.com from 10.0.0.5 pesel 44051401359');
+  assertEqual(counts.emails, 2);
+  assertEqual(counts.ips, 1);
+  assertEqual(counts.pesel, 1);
+  assertEqual(counts.secrets, 0);
+  assertDeepEqual(countSensitiveCategories(''), { secrets: 0, tokens: 0, emails: 0, ips: 0, cards: 0, pesel: 0, iban: 0 });
 });
 
 test('hidden finding text is localized and masked', () => {

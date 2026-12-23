@@ -124,6 +124,7 @@ const auditLogForSocialEngineering = (() => {
       else if (parsed.username || parsed.password) detail = 'urlCredentials';
       else if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) detail = 'urlIpHost';
       else if (EXECUTABLE_EXT_RE.test(parsed.pathname + parsed.search)) detail = 'urlExecutable';
+      else if (parsed.protocol === 'http:' && !['localhost', '127.0.0.1', '::1'].includes(host)) detail = 'urlInsecureHttp';
       if (detail) push({ line: lineOf(starts, m.index), category: 'url', kind: 'url', detail, snippet: snippetAround(source, m.index, raw.length) });
       if (findings.length >= MAX_FINDINGS) break;
     }

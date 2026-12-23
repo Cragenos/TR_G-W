@@ -46,6 +46,13 @@ test('soceng: homoglyphs and encoded payloads are flagged', () => {
   assertTrue(findings.some((f) => f.category === 'encoded'));
 });
 
+test('soceng: plain http URLs to remote hosts are flagged', () => {
+  const insecure = auditLogForSocialEngineering('open http://example.com/x');
+  assertTrue(insecure.some((f) => f.detail === 'urlInsecureHttp'));
+  const local = auditLogForSocialEngineering('open http://localhost:9000/x');
+  assertEqual(local.filter((f) => f.detail === 'urlInsecureHttp').length, 0);
+});
+
 test('soceng: hidden content is included and ordinary logs stay clean', () => {
   const hidden = auditLogForSocialEngineering('x \u001b[37mwhite\u001b[0m');
   assertTrue(hidden.some((f) => f.category === 'hidden'));

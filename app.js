@@ -3061,10 +3061,61 @@ let hiddenScanCache = { text: null, findings: [] };
  * @returns {Array<{line: number, kind: string, detail: string, snippet: string}>}
  */
 function currentHiddenFindings() {
-  const text = lastTranslatedText || '';
+  const textarea = document.getElementById('log-input');
+  const text = resolveInputText(hiddenLargeText, textarea ? textarea.value : '');
   if (hiddenScanCache.text === text) return hiddenScanCache.findings;
-  hiddenScanCache = { text, findings: auditLogForSocialEngineering(text) };
+  hiddenScanCache = { text, findings: auditLogForSocialEngineering(text), counts: countSensitiveCategories(text) };
   return hiddenScanCache.findings;
+}
+
+/**
+ * @returns {{secrets: number, tokens: number, emails: number, ips: number, cards: number, pesel: number, iban: number}}
+ */
+function currentSensitiveCounts() {
+  currentHiddenFindings();
+  return hiddenScanCache.counts;
+}
+
+let hiddenScanTimer = null;
+
+const AUDIT_MASK_SETTINGS = Object.freeze({
+  enabled: true, secrets: true, tokens: true, emails: true, ips: true, cards: true, pesel: true, iban: true,
+});
+const AUDIT_PLACEHOLDER_KINDS = {
+  'HASŁO': 'secrets', TOKEN: 'tokens', 'E-MAIL': 'emails', IP: 'ips', KARTY: 'cards', PESEL: 'pesel', IBAN: 'iban',
+};
+
+/**
+ * Inventory of sensitive values in a text (GDPR view): one masker with every
+ * category on, then count the distinct placeholders per kind.
+ * @param {string} text
+ * @returns {{secrets: number, tokens: number, emails: number, ips: number, cards: number, pesel: number, iban: number}}
+ */
+function countSensitiveCategories(text) {
+  const counts = { secrets: 0, tokens: 0, emails: 0, ips: 0, cards: 0, pesel: 0, iban: 0 };
+  const input = String(text ?? '');
+  if (!input) return counts;
+  const masker = maskApi.createMasker({ ...AUDIT_MASK_SETTINGS }, 'pl');
+  const masked = masker.mask(input);
+  const seen = new Set();
+  for (const match of masked.matchAll(/\[([^\]\n]+)-(\d+)\]/g)) {
+    const kind = AUDIT_PLACEHOLDER_KINDS[match[1]];
+    if (!kind) continue;
+    const key = `${kind}:${match[2]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    counts[kind]++;
+  }
+  return counts;
+}
+
+/** Scan shortly after typing/pasting, not on every keystroke. */
+function scheduleHiddenScan() {
+  if (hiddenScanTimer !== null) clearTimeout(hiddenScanTimer);
+  hiddenScanTimer = setTimeout(() => {
+    hiddenScanTimer = null;
+    renderHiddenWarning();
+  }, 350);
 }
 
 /**
@@ -3087,12 +3138,27 @@ function renderHiddenWarning() {
   const section = document.getElementById('hidden-warning');
   if (!section) return;
   const findings = currentHiddenFindings();
-  section.hidden = findings.length === 0;
+  const counts = currentSensitiveCounts();
+  const present = Object.entries(counts).filter(([, n]) => n > 0);
+  section.hidden = findings.length === 0 && present.length === 0;
   section.textContent = '';
-  if (!findings.length) return;
+  if (section.hidden) return;
   const masker = currentMasker();
-  section.append(createElement('h2', null, i18n.t('hidden.title', uiLang, { count: findings.length })));
-  section.append(createElement('p', null, i18n.t('hidden.hint', uiLang)));
+  if (findings.length) {
+    section.append(createElement('h2', null, i18n.t('hidden.title', uiLang, { count: findings.length })));
+    section.append(createElement('p', null, i18n.t('hidden.hint', uiLang)));
+  }
+  if (present.length) {
+    const list = present.map(([kind, n]) => `${i18n.t(`audit.kind.${kind}`, uiLang)} ${n}`).join(' · ');
+    section.append(createElement('p', null, i18n.t('audit.inventory', uiLang, { list })));
+    const settings = maskingSettings || loadMaskingSettings();
+    const uncovered = present.filter(([kind]) => !(settings.enabled && settings[kind]));
+    if (uncovered.length) {
+      const missing = uncovered.map(([kind, n]) => `${i18n.t(`audit.kind.${kind}`, uiLang)} ${n}`).join(', ');
+      section.append(createElement('p', 'audit-uncovered', i18n.t('audit.uncovered', uiLang, { list: missing })));
+    }
+  }
+  if (!findings.length) return;
   const list = document.createElement('ul');
   const shown = findings.slice(0, 20);
   for (const finding of shown) {
@@ -3823,6 +3889,7 @@ function init() {
       translateInput();
     }
   });
+  textarea.addEventListener('input', scheduleHiddenScan);
   textarea.addEventListener('input', () => {
     // Defensive: the textarea is read-only while a large log is hidden, but a
     // programmatic edit must not replace the loaded log either.
@@ -4014,5 +4081,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText, countSensitiveCategories };
 }
