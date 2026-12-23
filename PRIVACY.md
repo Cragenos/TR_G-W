@@ -1,6 +1,6 @@
 # Prywatność i RODO
 
-Dotyczy aplikacji **Translator logów Graylog / Wazuh** (wersja 1.x).
+Dotyczy aplikacji **Translator logów** (wersja 1.x).
 
 ## Czym jest aplikacja
 

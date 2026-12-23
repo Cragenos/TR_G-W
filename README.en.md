@@ -1,4 +1,4 @@
-# Graylog / Wazuh log translator
+# Log translator
 
 ![CI](https://github.com/Cragenos/TR_G-W/actions/workflows/ci.yml/badge.svg)
 

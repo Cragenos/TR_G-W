@@ -1,4 +1,4 @@
-# Translator logów Graylog / Wazuh
+# Translator logów
 
 > English version: [README.en.md](README.en.md)
 

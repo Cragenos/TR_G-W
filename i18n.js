@@ -6,7 +6,7 @@
 /** @type {Record<string, Record<string, string>>} */
 const I18N = {
   pl: {
-    'app.title': 'Translator logów Graylog / Wazuh',
+    'app.title': 'Translator logów',
     'header.subtitle': 'Wklej surowy log - dostaniesz wyjaśnienie po ludzku.',
     'header.offline': 'tryb offline',
     'network.blocked': 'Tryb offline: połączenia sieciowe są zablokowane.',
@@ -302,7 +302,7 @@ const I18N = {
     'test.greeting': 'Cześć {name}!',
   },
   en: {
-    'app.title': 'Graylog / Wazuh log translator',
+    'app.title': 'Log translator',
     'header.subtitle': 'Paste a raw log - you will get an explanation in plain language.',
     'header.offline': 'offline mode',
     'network.blocked': 'Offline mode: network connections are blocked.',
