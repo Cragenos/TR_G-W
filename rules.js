@@ -313,6 +313,62 @@ const EXPLANATION_RULES = [
     detail: 'Graylog korzysta z adresów wyszukiwarki podanych w konfiguracji. Informacja porządkowa.',
     confidence: 'certain',
   },
+  {
+    pattern: /\b(?:fan \d+|fan module|went to a non-recoverable state)[^\n]*(?:fail|out of range|non-recoverable|speed)|\bfan failure\b/i,
+    headline: 'Problem z wentylatorem',
+    detail: 'Serwer lub urządzenie zgłasza awarię albo nietypowe obroty wentylatora - to grozi przegrzaniem. Sprawdź fizycznie wentylator i temperaturę urządzenia.',
+    advice: 'Sprawdź wentylator i temperaturę urządzenia; przy awarii wymień go lub ogranicz obciążenie.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /power supply|\bpsu\s*\d|zasilacz/i,
+    headline: 'Problem z zasilaniem',
+    detail: 'Zasilacz (PSU) zgłosił utratę zasilania, awarię lub przywrócenie. Serwer może działać na drugim zasilaczu - sprawdź redundancję.',
+    advice: 'Sprawdź kabel i gniazdo zasilacza; przy trwałej awarii wymień PSU, zanim zabraknie redundancji.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /temperature[^\n]*(?:threshold|exceeded|critical)|thermal (?:event|shutdown)/i,
+    headline: 'Przekroczenie temperatury',
+    detail: 'Urządzenie przekroczyło próg temperatury - zwykle z powodu wentylatora, kurzu albo przeciążenia.',
+    advice: 'Oczyść wentylację i sprawdź wentylatory; jeśli temperatura wraca, ogranicz obciążenie.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /(?:virtual disk|logical drive|raid|perc)[^\n]*(?:degraded|failed|offline)/i,
+    headline: 'Problem z macierzą dyskową (RAID)',
+    detail: 'Macierz RAID jest zdegradowana lub uszkodzona - dysk prawdopodobnie wypadł. Dane mogą być nadal dostępne, ale bez redundancji.',
+    advice: 'Zrób kopię zapasową teraz i wymień uszkodzony dysk; sprawdź status w kontrolerze RAID.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /memory[^\n]*(?:error|failure)|\bdimm\b[^\n]*(?:error|fail)/i,
+    headline: 'Błąd pamięci RAM',
+    detail: 'Zgłoszono błąd pamięci (DIMM) - może powodować crashe albo uszkadzanie danych.',
+    advice: 'Uruchom test pamięci i wymień wskazany moduł DIMM.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\biLO\b/,
+    headline: 'Zdarzenie HP iLO',
+    detail: 'To log kontrolera zarządzania HP iLO (zdalna konsola serwera ProLiant). Zwykle informacja o stanie sprzętu - sprawdź poziom w treści.',
+    advice: 'Zajrzyj do iLO, jeśli komunikat dotyczy sprzętu lub logowania.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\biDRAC\b/i,
+    headline: 'Zdarzenie Dell iDRAC',
+    detail: 'To log kontrolera zarządzania Dell iDRAC (zdalna konsola serwera PowerEdge). Zwykle informacja o stanie sprzętu - sprawdź poziom w treści.',
+    advice: 'Zajrzyj do iDRAC, jeśli komunikat dotyczy sprzętu lub logowania.',
+    confidence: 'certain',
+  },
+  {
+    pattern: /\b(?:procurve|powerconnect|aruba)\b/i,
+    headline: 'Zdarzenie przełącznika HP/Aruba/Dell',
+    detail: 'Log przełącznika sieciowego - zwykle o stanie portów, łączach lub logowaniu do panelu.',
+    advice: 'Sprawdź wskazany port albo logowanie i czy zmiana była planowana.',
+    confidence: 'certain',
+  },
 ];
 
 const SEVERITY_LABELS_EN = {
@@ -371,6 +427,14 @@ const RULE_TRANSLATIONS_EN = {
   'Oczekiwanie na dostępność serwera': { headline: 'Waiting for a server to become available', detail: 'Graylog waits for a dependent service (e.g. the search engine) to be ready. If this takes long, check that service.' },
   'Uruchomiono zadanie cykliczne': { headline: 'Periodical task started', detail: 'A Graylog background thread started recurring work (e.g. cleaning state). Housekeeping.' },
   'Konfiguracja adresów wyszukiwarki': { headline: 'Search engine addresses configured', detail: 'Graylog uses the search engine addresses from its configuration. Housekeeping.' },
+  'Problem z wentylatorem': { headline: 'Fan problem', detail: 'The server or device reports a fan failure or unusual speed - overheating risk. Check the fan physically and the device temperature.', advice: 'Check the fan and device temperature; replace it or reduce load if it failed.' },
+  'Problem z zasilaniem': { headline: 'Power supply problem', detail: 'A power supply (PSU) reported lost input, a failure or a restore. The server may run on the second PSU - check redundancy.', advice: 'Check the PSU cable and outlet; replace a failed PSU before redundancy is lost.' },
+  'Przekroczenie temperatury': { headline: 'Temperature threshold exceeded', detail: 'The device exceeded a temperature threshold - usually a fan, dust or load issue.', advice: 'Clean the airflow and check the fans; reduce load if it keeps happening.' },
+  'Problem z macierzą dyskową (RAID)': { headline: 'RAID array problem', detail: 'The RAID array is degraded or failed - a disk probably dropped out. Data may still be available but without redundancy.', advice: 'Back up now and replace the failed disk; check the status in the RAID controller.' },
+  'Błąd pamięci RAM': { headline: 'RAM error', detail: 'A memory (DIMM) error was reported - it can cause crashes or data corruption.', advice: 'Run a memory test and replace the indicated DIMM.' },
+  'Zdarzenie HP iLO': { headline: 'HP iLO event', detail: 'Log from the HP iLO management controller (remote console of a ProLiant server). Usually hardware status information - check the level in the message.', advice: 'Open iLO if the message is about hardware or logins.' },
+  'Zdarzenie Dell iDRAC': { headline: 'Dell iDRAC event', detail: 'Log from the Dell iDRAC management controller (remote console of a PowerEdge server). Usually hardware status information - check the level in the message.', advice: 'Open iDRAC if the message is about hardware or logins.' },
+  'Zdarzenie przełącznika HP/Aruba/Dell': { headline: 'HP/Aruba/Dell switch event', detail: 'Switch log - usually about port state, links or a panel login.', advice: 'Check the named port or login and whether the change was planned.' },
 };
 
 for (const rule of EXPLANATION_RULES) {

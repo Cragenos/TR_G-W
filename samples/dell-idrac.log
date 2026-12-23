@@ -1,0 +1,3 @@
+Dec  6 10:00:00 srv-dell-01 iDRAC: Power supply PSU1 lost input
+Dec  6 10:01:00 srv-dell-01 iDRAC: Virtual disk 0 is degraded
+Dec  6 10:05:00 srv-dell-01 iDRAC: Log in attempt failed

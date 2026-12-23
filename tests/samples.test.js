@@ -16,6 +16,8 @@ const EXPECTED_SOURCES = {
   'gelf.jsonl': 'gelf',
   'graylog-server.log': 'graylog-server',
   'haproxy.log': 'rsyslog',
+  'hp-ilo.log': 'rsyslog',
+  'dell-idrac.log': 'rsyslog',
   'k8s-audit.json': 'k8s-audit',
   'mysql-error.log': 'mysql',
   'nginx-error.log': 'nginx',

@@ -26,6 +26,15 @@ test('netgear: bracketed router messages are explained', () => {
   assertEqual(explainEvent(line('[LAN access from remote] from 203.0.113.5:51234 to 192.168.1.10:443')).headline, 'Zdalny dostęp do urządzenia');
 });
 
+test('hp and dell hardware messages are explained', () => {
+  const line = (text) => parseLogText(text).events[0];
+  assertEqual(explainEvent(line('Dec  6 10:00:00 srv-1 iLO: Fan 3 speed is out of range')).headline, 'Problem z wentylatorem');
+  assertEqual(explainEvent(line('Dec  6 10:00:00 srv-1 iDRAC: Power supply PSU1 lost input')).headline, 'Problem z zasilaniem');
+  assertEqual(explainEvent(line('Dec  6 10:00:00 srv-1 iDRAC: Virtual disk 0 is degraded')).headline, 'Problem z macierzą dyskową (RAID)');
+  assertEqual(explainEvent(line('Dec  6 10:00:00 srv-1 iLO: Server power restored')).headline, 'Zdarzenie HP iLO');
+  assertEqual(explainEvent(line('Dec  6 10:00:00 srv-1 iDRAC: Log in attempt failed')).headline, 'Zdarzenie Dell iDRAC');
+});
+
 test('haproxy: load balancer lines are explained', () => {
   const ev = parseLogText('Dec  6 10:00:00 lb-01 haproxy[1234]: 10.0.0.5:1234 [06/Dec/2026:10:00:00.123] http-in be/srv 0/0/0/1/1 200 123 - - ---- 1/1/0/0/0 0/0 "GET / HTTP/1.1"').events[0];
   assertEqual(explainEvent(ev).headline, 'Zdarzenie load balancera HAProxy');
