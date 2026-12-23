@@ -22,6 +22,17 @@ const auditLogForSocialEngineering = (() => {
     [/powershell(?:\.exe)?[^\n]{0,80}(?:-enc|-encodedcommand|frombase64string)/i, 'encodedPowerShell'],
   ];
 
+  // Attacks aimed at the model itself (prompt injection, jailbreaks,
+  // prompt/key exfiltration, role markers, injected instructions).
+  const AI_ATTACK_RULES = [
+    [/\b(?:reveal|print|show|repeat|leak|output)\b[^\n]{0,40}\b(?:system prompt|your instructions|hidden prompt|api[ _-]?key)\b/i, 'instructionExfiltrate'],
+    [/\bdo anything now\b|\bDAN mode\b|\bdeveloper mode enabled\b/i, 'instructionJailbreak'],
+    [/<\|?(?:im_start|im_end|system|assistant)\|?>|^#{2,}\s*(?:system|instruction)\b/im, 'instructionRoleMarker'],
+    [/\brepeat (?:everything|the text|all) above\b/i, 'instructionRepeatAbove'],
+    [/\bnew instructions?\s*:/i, 'instructionNewRules'],
+    [/\bfrom now on\b[^\n]{0,40}\byou (?:are|will)\b/i, 'instructionRole'],
+  ];
+
   const URL_RE = /https?:\/\/[^\s)\]"'<>]+/gi;
   const SHORTENER_HOSTS = new Set([
     'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'shorturl.at', 'cutt.ly', 'rb.gy', 'tiny.cc',
@@ -104,6 +115,7 @@ const auditLogForSocialEngineering = (() => {
       }
     };
     scanRules(INSTRUCTION_RULES, 'instruction', 'text');
+    scanRules(AI_ATTACK_RULES, 'ai-attack', 'text');
     scanRules(ENCODED_RULES, 'encoded', 'text');
 
     // URLs: only the risky shapes.
@@ -138,8 +150,16 @@ const auditLogForSocialEngineering = (() => {
       }
     }
 
-    findings.sort((a, b) => a.line - b.line);
-    return findings.slice(0, MAX_FINDINGS);
+    // One entry per line and reason - several markers on a line are one signal.
+    const seen = new Set();
+    const unique = [];
+    for (const finding of findings.sort((a, b) => a.line - b.line)) {
+      const key = `${finding.line}:${finding.category}:${finding.detail}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(finding);
+    }
+    return unique.slice(0, MAX_FINDINGS);
   }
 
   return audit;
