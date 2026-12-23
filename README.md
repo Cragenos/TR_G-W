@@ -124,6 +124,9 @@ pola (czas, host, użytkownik, adres IP, poziom) i waga zdarzenia.
 - **Cisco ASA i przełączniki** - `%ASA-N-NNNNNN`, `%LINK-3-UPDOWN`,
   `%LINEPROTO`.
 - **HAProxy** - linie load balancera (kod odpowiedzi, backend, czasy).
+- **HP i Dell** - logi kontrolerów zarządzania (`iLO`, `iDRAC`), przełączniki
+  HP/Aruba/Dell oraz typowe awarie sprzętowe (zasilacz/PSU, wentylator,
+  temperatura, RAID, pamięć DIMM) mają wyjaśnienia z poradą, co sprawdzić.
 - **Apache / nginx access log** - common i combined; kod odpowiedzi ustawia wagę.
 
 **Systemy, serwery i aplikacje**
