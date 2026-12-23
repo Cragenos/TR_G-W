@@ -3,6 +3,7 @@
 > English version: [README.en.md](README.en.md)
 
 ![CI](https://github.com/Cragenos/TR_G-W/actions/workflows/ci.yml/badge.svg)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Cragenos/TR_G-W/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Cragenos/TR_G-W)
 
 Lokalna aplikacja webowa (jeden folder plików, bez instalacji i zależności),
 która zamienia surowe logi z Grayloga, Wazucha, zapór, routerów i systemów na
@@ -435,8 +436,10 @@ zablokować modyfikacji plików, które masz na dysku. Dostępne są za to:
 - **HTTPS** dotyczy tylko sytuacji, gdy hostujesz aplikację: GitHub Pages
   daje certyfikat automatycznie, a lokalnie (np. dla Ollamy po https) użyj
   `mkcert`.
-- **Attestacje** (opcjonalne): OpenSSF Scorecard / SLSA provenance uruchamia
-  się po stronie GitHuba dla publicznego repo.
+- **Attestacje**: OpenSSF Scorecard działa jako workflow (`.github/workflows/scorecard.yml`)
+  i publikuje wyniki do API OpenSSF (badge w README). SLSA provenance
+  dotyczy artefaktów buildu - ten projekt nie ma buildu aplikacji (tylko
+  opcjonalny WASM), więc Scorecard jest tu właściwą attestacją.
 
 ## Audyt Lighthouse (opcjonalny, tylko przy rozwoju)
 
