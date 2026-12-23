@@ -1,3 +1,4 @@
 .superpowers/
 wasm-core/target/
 node_modules/
+release/

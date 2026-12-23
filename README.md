@@ -415,6 +415,29 @@ zablokować modyfikacji plików, które masz na dysku. Dostępne są za to:
 - CSP w `index.html` - blokuje wykonanie wstrzykniętego kodu, a treść logów
   jest zawsze renderowana jako tekst (bez interpretacji HTML).
 
+## Certyfikaty i podpisy wydania
+
+- **Podpisany manifest integralności** jest w repo: `integrity.pub` (klucz
+  publiczny ed25519) i `integrity.sig` (podpis `integrity.json`). Weryfikacja:
+  `node tools/sign-integrity.js --verify` - po porównaniu `integrity.pub`
+  z zaufaną kopią. Klucz prywatny leży poza repo
+  (`~/.config/tr-g-w/integrity-key.pem`) - zrób jego kopię.
+- **Paczka wydania**: lokalnie w `release/` leży ZIP projektu i `SHA256SUMS`
+  (`Get-FileHash -Algorithm SHA256 <plik>`). Dołącz oba do GitHub Release.
+- **Podpisywanie commitów i tagów** (GitHub pokaże „Verified") - wymaga
+  Twojego klucza GPG lub SSH:
+  ```
+  git config user.signingkey <klucz>
+  git config commit.gpgsign true
+  git tag -s v1.2.0 -m "opis wydania"
+  ```
+  Klucz publiczny dodaj w GitHub → Settings → SSH and GPG keys.
+- **HTTPS** dotyczy tylko sytuacji, gdy hostujesz aplikację: GitHub Pages
+  daje certyfikat automatycznie, a lokalnie (np. dla Ollamy po https) użyj
+  `mkcert`.
+- **Attestacje** (opcjonalne): OpenSSF Scorecard / SLSA provenance uruchamia
+  się po stronie GitHuba dla publicznego repo.
+
 ## Audyt Lighthouse (opcjonalny, tylko przy rozwoju)
 
 Lighthouse nie obsługuje adresów `file://`, więc uruchom chwilowy serwer
