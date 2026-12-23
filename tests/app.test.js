@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange, hiddenFindingText, countSensitiveCategories, aiAttackFindings } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange, hiddenFindingText, countSensitiveCategories, aiAttackFindings, extractLokiLines } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -1324,6 +1324,47 @@ test('fetchApiLogs can be cancelled with an external signal', async () => {
   }
   assertTrue(err !== null);
   assertMatch(err.message, /Anulowano/);
+});
+
+test('buildApiRequest builds a Loki range query with nanosecond bounds', () => {
+  const range = { kind: 'custom', fromMs: Date.UTC(2026, 11, 6, 10, 0, 0), toMs: Date.UTC(2026, 11, 6, 11, 0, 0), rangeSeconds: 3600 };
+  const request = buildApiRequest('loki', 'http://l:3100/', range, 0, 100, '{job="app"}');
+  assertTrue(request.url.startsWith('http://l:3100/loki/api/v1/query_range?'));
+  assertTrue(request.url.includes('query=%7Bjob%3D%22app%22%7D'));
+  assertTrue(request.url.includes(`start=${BigInt(range.fromMs) * 1000000n}`));
+  assertTrue(request.url.includes(`end=${BigInt(range.toMs) * 1000000n}`));
+  assertTrue(request.url.includes('limit=100'));
+  assertEqual(request.options.method, 'GET');
+  const fallback = buildApiRequest('loki', 'http://l:3100', range, 0, 50);
+  assertTrue(fallback.url.includes('query=%7Bjob%3D~%22.%2B%22%7D'));
+});
+
+test('extractLokiLines returns the messages of every stream', () => {
+  const data = { data: { result: [
+    { stream: { job: 'a' }, values: [['1700000000000000000', 'line one'], ['1700000001000000000', 'line two']] },
+    { stream: { job: 'b' }, values: [['1700000002000000000', 'line three']] },
+  ] } };
+  assertDeepEqual(extractLokiLines(data), ['line one', 'line two', 'line three']);
+  assertDeepEqual(extractLokiLines({}), []);
+});
+
+test('fetchApiLogs fetches one Loki page and extracts the lines', async () => {
+  const calls = [];
+  const fakeFetch = async (url) => {
+    calls.push(url);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { result: [{ stream: {}, values: [['1', 'a'], ['2', 'b']] }] } }),
+    };
+  };
+  const result = await fetchApiLogs({
+    kind: 'loki', base: 'http://l:3100', limit: 10, fetchImpl: fakeFetch,
+    range: { kind: 'relative', fromMs: 1, toMs: 2, rangeSeconds: 60 },
+    query: '{job="x"}',
+  });
+  assertDeepEqual(result.lines, ['a', 'b']);
+  assertEqual(calls.length, 1);
 });
 
 test('fetchApiLogs paginates graylog results until the limit is reached', async () => {

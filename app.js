@@ -1392,6 +1392,22 @@ function extractGraylogLines(data) {
  * @param {{hits?: {hits?: Array<{_source?: object}>}}} data
  * @returns {string[]}
  */
+/**
+ * Grafana Loki query_range response -> log lines (newest stream first order kept).
+ * @param {{data?: {result?: Array<{values?: Array<[string, string]>}>}}} data
+ * @returns {string[]}
+ */
+function extractLokiLines(data) {
+  const result = data && data.data && Array.isArray(data.data.result) ? data.data.result : [];
+  const lines = [];
+  for (const stream of result) {
+    for (const value of stream && stream.values || []) {
+      if (Array.isArray(value) && typeof value[1] === 'string') lines.push(value[1]);
+    }
+  }
+  return lines;
+}
+
 function extractWazuhIndexerLines(data) {
   const hits = Array.isArray(data?.hits?.hits) ? data.hits.hits : [];
   // Hits without a usable _source carry no log data - skip them instead of
@@ -1547,26 +1563,37 @@ function resolveApiTimeRange(rangeValue, customFrom, customTo, nowMs = Date.now(
 
 /**
  * Build one page request for Graylog (universal search) or Wazuh indexer (OpenSearch query).
- * @param {'graylog'|'wazuh'} kind
+ * @param {'graylog'|'wazuh'|'loki'} kind
  * @param {string} base
  * @param {{kind: string, fromMs: number, toMs: number, rangeSeconds: number}} range
  * @param {number} offset
  * @param {number} pageSize
+ * @param {string} [query] - custom query (Loki selector / Graylog query)
  * @returns {{url: string, options: {method: string, headers?: object, body?: string}}}
  */
-function buildApiRequest(kind, base, range, offset, pageSize) {
+function buildApiRequest(kind, base, range, offset, pageSize, query = '') {
   const cleanBase = String(base).replace(/\/+$/, '');
+  if (kind === 'loki') {
+    // Loki wants nanosecond bounds and a LogQL selector (no offset paging).
+    const selector = String(query ?? '').trim() || '{job=~".+"}';
+    const startNs = BigInt(Math.round(range.fromMs)) * 1000000n;
+    const endNs = BigInt(Math.round(range.toMs)) * 1000000n;
+    return {
+      url: `${cleanBase}/loki/api/v1/query_range?query=${encodeURIComponent(selector)}&start=${startNs}&end=${endNs}&limit=${pageSize}&direction=backward`,
+      options: { method: 'GET' },
+    };
+  }
   if (kind === 'graylog') {
     if (range.kind === 'custom') {
       const from = encodeURIComponent(new Date(range.fromMs).toISOString());
       const to = encodeURIComponent(new Date(range.toMs).toISOString());
       return {
-        url: `${cleanBase}/api/search/universal/absolute?query=*&from=${from}&to=${to}&limit=${pageSize}&offset=${offset}`,
+        url: `${cleanBase}/api/search/universal/absolute?query=${encodeURIComponent(String(query ?? '').trim() || '*')}&from=${from}&to=${to}&limit=${pageSize}&offset=${offset}`,
         options: { method: 'GET' },
       };
     }
     return {
-      url: `${cleanBase}/api/search/universal/relative?query=*&range=${range.rangeSeconds}&limit=${pageSize}&offset=${offset}`,
+      url: `${cleanBase}/api/search/universal/relative?query=${encodeURIComponent(String(query ?? '').trim() || '*')}&range=${range.rangeSeconds}&limit=${pageSize}&offset=${offset}`,
       options: { method: 'GET' },
     };
   }
@@ -1656,7 +1683,7 @@ async function fetchWithTimeout(url, options = {}, fetchImpl = fetch, timeoutMs 
 
 /**
  * Fetch logs from Graylog or Wazuh indexer page by page, up to the requested limit.
- * @param {{kind: 'graylog'|'wazuh', base: string, user?: string, pass?: string, limit?: number, range: {kind: string, fromMs: number, toMs: number, rangeSeconds: number}, fetchImpl?: Function, timeoutMs?: number, pageSize?: number, onProgress?: Function, signal?: AbortSignal, lang?: string}} params
+ * @param {{kind: 'graylog'|'wazuh'|'loki', base: string, user?: string, pass?: string, limit?: number, range: {kind: string, fromMs: number, toMs: number, rangeSeconds: number}, fetchImpl?: Function, timeoutMs?: number, pageSize?: number, onProgress?: Function, signal?: AbortSignal, lang?: string, query?: string}} params
  * @returns {Promise<{lines: string[], pages: number, total: number|null}>}
  */
 async function fetchApiLogs({
@@ -1672,6 +1699,7 @@ async function fetchApiLogs({
   onProgress = () => {},
   signal = undefined,
   lang = 'pl',
+  query = '',
 }) {
   const max = Math.max(1, Math.min(10000, Math.floor(Number(limit)) || 100));
   const perPage = Math.max(1, Math.min(pageSize, max));
@@ -1684,7 +1712,7 @@ async function fetchApiLogs({
   while (lines.length < max) {
     const size = Math.min(perPage, max - lines.length);
     onProgress({ pages, loaded: lines.length, limit: max });
-    const request = buildApiRequest(kind, base, range, offset, size);
+    const request = buildApiRequest(kind, base, range, offset, size, query);
     const options = Object.assign({}, request.options, {
       headers: Object.assign({}, auth, request.options.headers || {}),
     });
@@ -1715,11 +1743,15 @@ async function fetchApiLogs({
       const rawTotal = typeof data?.hits?.total === 'object' ? data.hits.total.value : data?.hits?.total;
       if (rawTotal != null && Number.isFinite(Number(rawTotal))) total = Number(rawTotal);
     }
-    const pageLines = kind === 'graylog' ? extractGraylogLines(data) : extractWazuhIndexerLines(data);
+    const pageLines = kind === 'graylog' ? extractGraylogLines(data)
+      : kind === 'loki' ? extractLokiLines(data)
+        : extractWazuhIndexerLines(data);
     if (!pageLines.length) break;
     lines.push(...pageLines.slice(0, max - lines.length));
     offset += pageLines.length;
     onProgress({ pages, loaded: lines.length, limit: max });
+    // Loki has no offset paging - one page per fetch.
+    if (kind === 'loki') break;
     if (pageLines.length < size) break;
     if (total !== null && total > 0 && offset >= total) break;
   }
@@ -3634,6 +3666,7 @@ async function fetchFromApi() {
       limit,
       range,
       lang: uiLang,
+      query: document.getElementById('api-query').value,
       onProgress: ({ loaded, limit: max }) => {
         status.textContent = i18n.t('api.fetchingProgress', uiLang, { loaded, max });
       },
@@ -4135,5 +4168,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText, countSensitiveCategories, aiAttackFindings };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText, countSensitiveCategories, aiAttackFindings, extractLokiLines };
 }

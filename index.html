@@ -86,12 +86,13 @@
       <p class="ai-privacy" data-i18n="ai.privacy">Po włączeniu AI wybrane linie logów zostaną wysłane do wskazanego modelu. Gdy maskowanie jest włączone, do modelu trafiają placeholdery zamiast haseł, tokenów i e-maili. Gdy maskowanie jest wyłączone, nie wysyłaj logów z danymi wrażliwymi, jeśli nie ufasz endpointowi.</p>
     </details>
     <details id="api-import">
-      <summary data-i18n="api.importTitle">Import z Graylog / Wazuh API</summary>
+      <summary data-i18n="api.importTitle">Import z API systemów logów</summary>
       <div class="api-grid">
         <label><span data-i18n="api.source">Źródło</span>
           <select id="api-kind">
             <option value="graylog">Graylog API</option>
             <option value="wazuh" data-i18n="api.sourceWazuh">Wazuh indexer</option>
+            <option value="loki">Grafana Loki</option>
           </select>
         </label>
         <label><span data-i18n="api.address">Adres</span> <input type="text" id="api-url" placeholder="http://localhost:9000" spellcheck="false"></label>
@@ -113,6 +114,7 @@
           <label><span data-i18n="api.to">Do</span> <input type="datetime-local" id="api-to"></label>
         </div>
         <label><span data-i18n="api.limit">Limit</span> <input type="number" id="api-limit" value="100" min="1" max="10000"></label>
+        <label><span data-i18n="api.query">Zapytanie (opcjonalnie)</span> <input type="text" id="api-query" placeholder='{job="myapp"}' spellcheck="false"></label>
       </div>
       <p id="api-http-warning" class="api-warning" hidden data-i18n="api.httpWarning">Uwaga: adres używa http://, więc hasło i logi są przesyłane jawnym tekstem. W sieci używaj https:// - http:// na localhost jest w porządku.</p>
       <label id="api-allow-http-label" class="api-warning" hidden><input type="checkbox" id="api-allow-http"> <span data-i18n="api.allowHttp">pozwól na http (hasło i logi jawnym tekstem)</span></label>
