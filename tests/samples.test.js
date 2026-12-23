@@ -27,6 +27,7 @@ const EXPECTED_SOURCES = {
   'wazuh-alerts.jsonl': 'wazuh',
   'windows-eventlog.xml': 'windows-eventlog',
   'zeek-conn.log': 'zeek',
+  'zabbix-server.log': 'zabbix',
 };
 
 test('every sample log parses without leftover lines', () => {

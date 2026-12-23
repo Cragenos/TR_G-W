@@ -1,0 +1,4 @@
+  1234:20261206:100000.123 Starting Zabbix Server. Zabbix 7.0.0 (revision abc123).
+  1234:20261206:100000.456 [Z3001] connection to database 'zabbix' failed: [2002] Can't connect to MySQL server on '203.0.113.9'
+  1234:20261206:100001.789 cannot send list of active checks to "10.0.0.5": host [web-01] not found
+  5678:20261206:100002.012 Zabbix Agent stopped. Zabbix 7.0.0.

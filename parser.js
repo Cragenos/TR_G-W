@@ -879,7 +879,7 @@ function parseTextLine(line) {
     return parseAccessLogLine(line) || parseApplianceKvLine(line) || parsePlainLine(line);
   }
   return parseAccessLogLine(line) || parseApacheErrorLine(line) || parseApplianceKvLine(line)
-    || parseEnvoyAccessLine(line) || parsePlainLine(line);
+    || parseEnvoyAccessLine(line) || parseZabbixLine(line) || parsePlainLine(line);
 }
 
 // Pretty-printed JSON alerts can easily exceed a few thousand lines. Keep a
@@ -968,6 +968,14 @@ function* parseLogTextGen(text) {
     if (!line) continue;
     const trimmed = line.trim();
     if (!trimmed) continue;
+
+    // Zabbix daemon lines start with indentation + pid:date:time - each is a
+    // complete record, so they must not be joined as continuation lines.
+    const zabbixLine = parseZabbixLine(line);
+    if (zabbixLine) {
+      events.push(zabbixLine);
+      continue;
+    }
 
     // Zeek: the #fields header names the TSV columns of the following rows.
     // Only real Zeek directives are skipped - ordinary "# comment" lines from

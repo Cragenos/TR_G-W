@@ -136,7 +136,8 @@ pola (czas, host, użytkownik, adres IP, poziom) i waga zdarzenia.
   wpis to jedno zdarzenie.
 - **Kubernetes / containerd (CRI)** - `2026-12-06T10:00:00.123Z stdout F ...`.
 - **nginx error log** i **Apache error log** - poziom, pid, adres klienta.
-- **PostgreSQL** i **MySQL/MariaDB** - logi błędów (pid/wątek, poziom, waga).
+- **PostgreSQL**, **MySQL/MariaDB** i **Zabbix** - logi błędów baz i platformy
+  monitoringu Zabbix (serwer/proxy/agent: `pid:data:czas`), z wagą z treści.
 - **Dowolny JSON** - typowe pola (`level`, `msg`, `time`, `host`, `user`, `ip`,
   `process`), w tym Docker (`log`, `stream`), journald (`MESSAGE`, `PRIORITY`,
   `__REALTIME_TIMESTAMP`) i winlogbeat (`host.name`); nieznane obiekty
