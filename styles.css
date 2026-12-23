@@ -1005,6 +1005,9 @@ mark {
 
 .ai-question-history {
   margin-top: 0.5rem;
+  /* Bounded so a long history never pushes the results away. */
+  max-height: 18rem;
+  overflow-y: auto;
 }
 
 .ai-history-item {
