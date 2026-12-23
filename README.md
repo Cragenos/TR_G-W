@@ -187,6 +187,16 @@ pola (czas, host, użytkownik, adres IP, poziom) i waga zdarzenia.
 Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
 (np. `firedtimes` w Wazuh), wyjaśnienie go wspomina.
 
+## Dostępność (WCAG 2.2 AA)
+
+- Kontrast: tekst ≥ 4.5:1, obramowania kontrolek ≥ 3:1 we wszystkich motywach
+  (jasny, ciemny, systemowy i wysoki kontrast - zmierzone, nie zgadywane).
+- Pełna obsługa klawiaturą: wczytywanie plików, słupki wykresu (Enter/Spacja),
+  pole logów przez link „Przejdź do pola logów".
+- Każde pole ma dostępną nazwę (`<label>`, `aria-label`), komunikaty mają
+  `role="status"`/`aria-live`, nagłówki są uporządkowane, a ikony przycisków
+  mają `aria-label`. Pilnują tego testy `tests/a11y.test.js`.
+
 ## Duże pliki i wydajność
 
 - Pliki wczytywane przyciskiem "Wczytaj plik" i przez przeciągnięcie mogą mieć

@@ -7,14 +7,14 @@
   --surface-2: #f3f4f6;
   --surface-3: #eef2ff;
   --border: #e5e7eb;
-  --border-strong: #d1d5db;
+  --border-strong: #6b7280;
   --input-bg: #ffffff;
   --input-text: #111827;
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
   --accent-text: #ffffff;
   --summary-bg: #eef2ff;
-  --summary-border: #c7d2fe;
+  --summary-border: #6b7280;
   --summary-text: #374151;
   --btn-bg: #ffffff;
   --btn-hover: #f3f4f6;
@@ -78,14 +78,14 @@
   --surface-2: #0b1220;
   --surface-3: #1e2a44;
   --border: #334155;
-  --border-strong: #475569;
+  --border-strong: #94a3b8;
   --input-bg: #0f172a;
   --input-text: #e2e8f0;
   --accent: #3b82f6;
   --accent-hover: #2563eb;
   --accent-text: #ffffff;
   --summary-bg: #1e2a44;
-  --summary-border: #334155;
+  --summary-border: #94a3b8;
   --summary-text: #cbd5e1;
   --btn-bg: #1e293b;
   --btn-hover: #334155;
@@ -100,6 +100,35 @@
   --ai-err-bg: #2a1215;
   --ai-err-text: #fca5a5;
   --ai-privacy: #fbbf24;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: 0 0 0.5rem 0;
+}
+
+.skip-link:focus {
+  left: 0;
 }
 
 * {

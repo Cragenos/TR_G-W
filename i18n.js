@@ -7,6 +7,7 @@
 const I18N = {
   pl: {
     'app.title': 'Translator logów',
+    'header.skipLink': 'Przejdź do pola logów',
     'header.subtitle': 'Wklej surowy log - dostaniesz wyjaśnienie po ludzku.',
     'header.offline': 'tryb offline',
     'network.blocked': 'Tryb offline: połączenia sieciowe są zablokowane.',
@@ -309,6 +310,7 @@ const I18N = {
   },
   en: {
     'app.title': 'Log translator',
+    'header.skipLink': 'Skip to the log input',
     'header.subtitle': 'Paste a raw log - you will get an explanation in plain language.',
     'header.offline': 'offline mode',
     'network.blocked': 'Offline mode: network connections are blocked.',
