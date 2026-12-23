@@ -32,3 +32,4 @@ declare function parseLogTextChunked(text: string): Promise<{ events: any[], unp
 declare function askAboutLogs(groups: any[], question: string, config: any, fetchImpl?: any): Promise<string>;
 declare function buildSummaryMessages(groups: any[], lang?: string, maskText?: (text: string) => string, incidentLines?: string[], question?: string): Array<{ role: string, content: string }>;
 declare function findHiddenContentLines(text: string): Array<{ line: number, kind: string, detail: string, snippet: string }>;
+declare function auditLogForSocialEngineering(text: string): Array<{ line: number, category: string, kind: string, detail: string, snippet: string }>;

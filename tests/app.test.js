@@ -877,11 +877,11 @@ test('markdown report includes hidden-content findings', () => {
   const explain = () => ({ headline: 'x', detail: 'd', confidence: 'certain', severity: 'info', facts: [] });
   const hiddenFindings = [{ line: 2, kind: 'ansi', detail: 'ansiWhiteFg', snippet: 'x' }];
   const md = buildMarkdownReport(groups, explain, { hiddenFindings });
-  assertTrue(md.includes('## Ukryta treść (1)'));
+  assertTrue(md.includes('## Podejrzana treść (1)'));
   assertTrue(md.includes('linia 2'));
   const en = buildMarkdownReport(groups, explain, { hiddenFindings, lang: 'en' });
-  assertTrue(en.includes('## Hidden content (1)'));
-  assertTrue(!buildMarkdownReport(groups, explain).includes('## Ukryta treść'));
+  assertTrue(en.includes('## Suspicious content (1)'));
+  assertTrue(!buildMarkdownReport(groups, explain).includes('## Podejrzana treść'));
 });
 
 test('markdown report includes detected incidents when provided', () => {

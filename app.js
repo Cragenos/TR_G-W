@@ -869,7 +869,7 @@ function reportLabels(en) {
       severity: severityLabelsEn,
       risk: 'Threat scale',
       advice: 'What to do',
-      hidden: (count) => `Hidden content (${count})`,
+      hidden: (count) => `Suspicious content (${count})`,
       incidents: (count) => `Incidents (${count})`,
     }
     : {
@@ -882,7 +882,7 @@ function reportLabels(en) {
       severity: severityLabels,
       risk: 'Skala zagrożenia',
       advice: 'Co zrobić',
-      hidden: (count) => `Ukryta treść (${count})`,
+      hidden: (count) => `Podejrzana treść (${count})`,
       incidents: (count) => `Incydenty (${count})`,
     };
 }
@@ -3063,21 +3063,22 @@ let hiddenScanCache = { text: null, findings: [] };
 function currentHiddenFindings() {
   const text = lastTranslatedText || '';
   if (hiddenScanCache.text === text) return hiddenScanCache.findings;
-  hiddenScanCache = { text, findings: findHiddenContentLines(text) };
+  hiddenScanCache = { text, findings: auditLogForSocialEngineering(text) };
   return hiddenScanCache.findings;
 }
 
 /**
  * One finding as a readable, masked line.
- * @param {{line: number, kind: string, detail: string, snippet: string}} finding
+ * @param {{line: number, kind: string, detail: string, snippet: string, category?: string}} finding
  * @param {string} [lang]
  * @param {(text: string) => string} [maskText]
  * @returns {string}
  */
 function hiddenFindingText(finding, lang = 'pl', maskText = (text) => text) {
-  const detail = finding.kind === 'unicode'
-    ? i18n.t('hidden.unicode', lang, { name: finding.detail })
-    : i18n.t(`hidden.detail.${finding.detail}`, lang);
+  let detail;
+  if (finding.kind === 'unicode') detail = i18n.t('hidden.unicode', lang, { name: finding.detail });
+  else if (finding.category && finding.category !== 'hidden') detail = i18n.t(`soceng.detail.${finding.detail}`, lang);
+  else detail = i18n.t(`hidden.detail.${finding.detail}`, lang);
   const where = i18n.t('hidden.line', lang, { line: finding.line });
   return `${where} - ${detail}: ${maskText(finding.snippet)}`;
 }

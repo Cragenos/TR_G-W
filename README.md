@@ -204,17 +204,23 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   reguł. Nie twórz reguł z linii zawierających sekrety - panel reguł pokazuje
   o tym przypomnienie, gdy maskowanie jest włączone.
 
-## Ukryta treść w logach
+## Audyt socjotechniczny logów
 
 Po przeanalizowaniu logu aplikacja skanuje go pod kątem treści, której nie
-widać w podglądzie, i ostrzega z numerem linii i fragmentem:
+widać w podglądzie, oraz prób manipulacji, i ostrzega z numerem linii
+i fragmentem:
 
-- kody ANSI, które czynią tekst niewidocznym (biała czcionka `37`/`97`, białe
-  tło `47`/`107`, ukrywanie `SGR 8`),
-- niewidzialne znaki Unicode (zero-width, znaki sterujące kierunkiem tekstu,
-  BOM, znaki ze znacznikowego bloku),
-- stylowanie HTML ukrywające tekst (`color:white`, `display:none`,
-  `visibility:hidden`).
+- **ukryta treść**: kody ANSI czyniące tekst niewidocznym (biała czcionka
+  `37`/`97`, białe tło `47`/`107`, ukrywanie `SGR 8`), niewidzialne znaki
+  Unicode (zero-width, sterujące kierunkiem tekstu, BOM, znacznikowe),
+  stylowanie HTML ukrywające tekst (`color:white`, `display:none`, ...),
+- **próby przejęcia instrukcji** (prompt injection): „ignore previous
+  instructions", „you are now", ...
+- **podejrzane adresy URL**: skracacze, domeny z homoglifami (`xn--`), dane
+  logowania w URL, adresy IP zamiast nazw, linki do plików wykonywalnych,
+- **homoglify**: słowa mieszające alfabet łaciński z cyrylicą/greckim,
+- **zakodowane payloady**: `eval(...)`, `atob(...)`, `powershell -enc`,
+  `curl … | sh`.
 
 To typowy trik socjotechniczny - ktoś wstawia do logu tekst, którego nie
 widać, ale który trafi do dalszej analizy albo raportu. Ostrzeżenie pokazuje,
