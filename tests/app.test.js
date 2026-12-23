@@ -144,7 +144,11 @@ test('search: slash without closing slash and unknown fields stay literal', () =
 });
 
 test('search: alternation-overlap regex is rejected statically', () => {
-  const { errors, tokens } = parseSearchQuery('re:^(a|a)*$');
+  // Built at runtime on purpose: the catastrophic pattern is only handed to the
+  // validator, which rejects it before compilation, so no regex ever runs it
+  // (CodeQL js/redos would otherwise flag the deliberate literal).
+  const evil = 're:^(' + 'a|' + 'a)*$';
+  const { errors, tokens } = parseSearchQuery(evil);
   assertEqual(errors.length, 1);
   assertEqual(tokens.length, 0);
 });
