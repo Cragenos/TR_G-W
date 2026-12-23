@@ -2112,7 +2112,10 @@ function renderGroupCard(group) {
       card.append(createElement('p', 'ai-explanation', `${i18n.t('ai.answerPrefix', uiLang)}${masker.mask(stored)}`));
     } else if (streaming !== undefined) {
       // The card was re-rendered while the answer was still streaming.
-      card.append(createElement('p', 'ai-explanation', `${i18n.t('ai.answerPrefix', uiLang)}${masker.mask(streaming)}`));
+      const streamEl = createElement('p', 'ai-explanation', `${i18n.t('ai.answerPrefix', uiLang)}${masker.mask(streaming)}`);
+      // Encoded key: safe inside a selector, so later deltas can repaint it.
+      streamEl.dataset.aiStream = encodeURIComponent(answerKey);
+      card.append(streamEl);
       const cancel = createElement('button', 'ai-button ai-button--cancel', i18n.t('common.cancel', uiLang));
       cancel.addEventListener('click', () => {
         const running = aiStreamControllers.get(answerKey);
@@ -2266,7 +2269,13 @@ function createAIButton(event, explanation, card, answerKey) {
           // A fresh masker per snapshot keeps placeholder numbering consistent;
           // masking partial text with the shared masker could pollute it.
           const snapshot = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
-          answerText.textContent = snapshot.mask(streamed);
+          const painted = snapshot.mask(streamed);
+          answerText.textContent = painted;
+          // The original card may be detached after a re-render - repaint the
+          // visible copy so the answer keeps growing on screen.
+          for (const el of document.querySelectorAll(`[data-ai-stream="${encodeURIComponent(answerKey)}"]`)) {
+            el.textContent = `${i18n.t('ai.answerPrefix', uiLang)}${painted}`;
+          }
         },
       });
       if (generation !== aiAnswersGeneration) return;
