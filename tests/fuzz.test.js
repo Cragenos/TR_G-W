@@ -1,7 +1,8 @@
 const { test, assertEqual, assertTrue } = require('./assert.js');
 const { parseLogText } = require('../parser.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
-const { parseSearchQuery } = require('../app.js');
+const { parseSearchQuery, extractZipEntries } = require('../app.js');
+const { wasmApi } = require('../wasm-loader.js');
 
 // Deterministic PRNG so a failure is reproducible.
 function mulberry32(seed) {
@@ -54,4 +55,37 @@ test('fuzz: the query parser never throws', () => {
     assertTrue(Array.isArray(result.tokens));
     assertTrue(Array.isArray(result.errors));
   }
+});
+
+test('fuzz: the zip reader never crashes on random bytes', async () => {
+  const rng = mulberry32(1234);
+  for (let i = 0; i < 60; i++) {
+    const length = 32 + Math.floor(rng() * 2048);
+    const bytes = Buffer.from(Array.from({ length }, () => Math.floor(rng() * 256)));
+    try {
+      await extractZipEntries(bytes);
+    } catch (e) {
+      assertTrue(e instanceof Error);
+      // A raw DataView RangeError would mean a missed bounds check.
+      assertTrue(/ZIP/.test(e.message), `unexpected error: ${e.message}`);
+    }
+  }
+});
+
+test('fuzz: the wasm helpers never throw on arbitrary text', () => {
+  if (!wasmApi.available) return;
+  const rng = mulberry32(99);
+  for (let i = 0; i < 60; i++) {
+    const text = randomText(rng, Math.floor(rng() * 200));
+    assertEqual(typeof wasmApi.maskIpv4(text), 'string');
+    const result = wasmApi.regexTest('[a-z]+', 'i', text);
+    assertTrue(result === null || typeof result === 'boolean');
+  }
+});
+
+test('wasm: oversized input is refused instead of overflowing the buffer', () => {
+  if (!wasmApi.available) return;
+  const huge = 'a'.repeat(1024 * 1024 + 10);
+  assertEqual(wasmApi.regexTest('a', '', huge), null);
+  assertEqual(wasmApi.regexSpans('a', '', huge), null);
 });

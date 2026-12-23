@@ -778,6 +778,27 @@ test('extractZipEntries refuses content over the limit', async () => {
   assertMatch(err.message, /rozpakowaniu/);
 });
 
+test('extractZipEntries rejects a central directory pointing outside the file', async () => {
+  const cd = Buffer.alloc(46);
+  cd.writeUInt32LE(0x02014b50, 0);
+  cd.writeUInt16LE(0, 28);
+  cd.writeUInt32LE(0xfffffff0, 42);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(46, 12);
+  eocd.writeUInt32LE(0, 16);
+  let err = null;
+  try {
+    await extractZipEntries(Buffer.concat([cd, eocd]));
+  } catch (e) {
+    err = e;
+  }
+  assertTrue(err !== null);
+  assertTrue(/ZIP/.test(err.message), `unexpected error: ${err.message}`);
+});
+
 test('extractZipEntries reads text entries from a zip', async () => {
   const entries = await extractZipEntries(Buffer.from(ZIP_FIXTURE_B64, 'base64'));
   assertEqual(entries.length, 2);
