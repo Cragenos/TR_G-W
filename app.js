@@ -2387,7 +2387,12 @@ function renderListWindow(force = false) {
   if (!listState) return;
   const holder = document.getElementById('list-window');
   if (!holder) return;
-  const range = visibleRange(listOffsets(), window.scrollY, window.innerHeight || 800, LIST_OVERSCAN_PX);
+  // Offsets are relative to the list, the scroll position to the page -
+  // subtract the list's document position first.
+  const results = document.getElementById('results');
+  const listTop = results ? results.getBoundingClientRect().top + window.scrollY : 0;
+  const listScroll = Math.max(0, window.scrollY - listTop);
+  const range = visibleRange(listOffsets(), listScroll, window.innerHeight || 800, LIST_OVERSCAN_PX);
   if (!force && range.start === listState.start && range.end === listState.end) return;
   listState.start = range.start;
   listState.end = range.end;
@@ -4029,14 +4034,15 @@ function init() {
       textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
     }
   });
-  let scrollPending = false;
+  // setTimeout, not requestAnimationFrame: rAF does not fire in a throttled
+  // or background tab, which would leave the virtualized list blank.
+  let scrollTimer = null;
   window.addEventListener('scroll', () => {
-    if (scrollPending) return;
-    scrollPending = true;
-    requestAnimationFrame(() => {
-      scrollPending = false;
+    if (scrollTimer !== null) return;
+    scrollTimer = setTimeout(() => {
+      scrollTimer = null;
       renderListWindow();
-    });
+    }, 50);
   }, { passive: true });
   window.addEventListener('resize', () => renderListWindow(true));
   document.getElementById('query').addEventListener('input', scheduleQueryRefresh);
