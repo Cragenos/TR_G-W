@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Translator logów - lokalne wyjaśnienia logów Graylog, Wazuh, zapór i systemów</title>
+  <meta name="description" content="Lokalny translator logów: Wazuh, Graylog, zapory, routery, Windows, Kubernetes, chmura. Czytelne wyjaśnienia PL/EN, maskowanie danych wrażliwych, incydenty, raporty. Bez instalacji i telemetrii.">
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --text: #1f2937;
+      --muted: #4b5563;
+      --surface: #ffffff;
+      --border: #e5e7eb;
+      --accent: #2563eb;
+      --accent-text: #ffffff;
+      --code-bg: #eef2ff;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --text: #e2e8f0;
+        --muted: #cbd5e1;
+        --surface: #1e293b;
+        --border: #334155;
+        --accent: #3b82f6;
+        --code-bg: #1e2a44;
+        --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--bg);
+    }
+    a { color: var(--accent); }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; }
+    header.site {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      padding: 1rem 0;
+    }
+    .brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; }
+    .brand img { width: 28px; height: 28px; }
+    nav.site { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.95rem; }
+    nav.site a { text-decoration: none; color: var(--muted); }
+    nav.site a:hover { color: var(--accent); }
+    .hero { padding: 3rem 0 2rem; text-align: center; }
+    .hero h1 { font-size: clamp(1.9rem, 5vw, 3rem); margin: 0 0 0.75rem; }
+    .hero p.lead { max-width: 46rem; margin: 0 auto 1.5rem; font-size: clamp(1rem, 2.2vw, 1.2rem); color: var(--muted); }
+    .cta { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.65rem 1.2rem;
+      font-weight: 600;
+      text-decoration: none;
+      border-radius: 0.6rem;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--surface);
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .btn:hover { transform: translateY(-1px); }
+    .shot {
+      display: block;
+      width: 100%;
+      height: auto;
+      margin: 2rem auto 0;
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      box-shadow: var(--shadow);
+    }
+    section { padding: 2.5rem 0; }
+    h2 { font-size: clamp(1.3rem, 3vw, 1.7rem); margin: 0 0 1rem; }
+    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+    .card {
+      padding: 1rem 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+    }
+    .card h3 { margin: 0 0 0.35rem; font-size: 1rem; }
+    .card p { margin: 0; font-size: 0.92rem; color: var(--muted); }
+    ul.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+    ul.checks li::before { content: "✓ "; color: #059669; font-weight: 700; }
+    ul.checks li { color: var(--muted); }
+    code, pre {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.88rem;
+      background: var(--code-bg);
+      border-radius: 0.35rem;
+    }
+    code { padding: 0.1rem 0.35rem; }
+    pre { padding: 0.75rem 1rem; overflow: auto; }
+    .formats { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+    .formats h3 { margin: 0 0 0.35rem; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .formats ul { margin: 0; padding-left: 1.1rem; font-size: 0.92rem; }
+    footer.site {
+      padding: 2rem 0 3rem;
+      margin-top: 2rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    footer.site a { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site">
+      <span class="brand"><img src="../favicon.svg" alt=""> Translator logów</span>
+      <nav class="site" aria-label="Nawigacja">
+        <a href="#funkcje">Funkcje</a>
+        <a href="#bezpieczenstwo">Bezpieczeństwo</a>
+        <a href="#formaty">Formaty</a>
+        <a href="#start">Start</a>
+        <a href="https://github.com/Cragenos/TR_G-W">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="hero">
+      <h1>Translator logów</h1>
+      <p class="lead">
+        Zamienia surowe logi z Grayloga, Wazucha, zapór, routerów, Windows, Kubernetesa
+        i chmury na czytelne wyjaśnienia - co się stało, jak poważne i gdzie.
+        Lokalnie, bez instalacji i bez telemetrii.
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="../index.html">Otwórz aplikację</a>
+        <a class="btn" href="https://github.com/Cragenos/TR_G-W">Zobacz na GitHubie</a>
+        <a class="btn" href="../README.md">Dokumentacja</a>
+      </div>
+      <img class="shot" src="../docs/screenshots/app-overview-pl.png" alt="Widok główny aplikacji: pole na logi, panel maskowania i filtry">
+    </div>
+
+    <section id="funkcje">
+      <h2>Co potrafi</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Wyjaśnienia po ludzku</h3>
+          <p>Każde zdarzenie dostaje nagłówek, opis, wagę, skalę zagrożenia i poradę „co zrobić".</p>
+        </div>
+        <div class="card">
+          <h3>Wiele formatów</h3>
+          <p>Wazuh, Graylog, syslog, zapory, access logi, Windows XML, CRI, Zeek, Suricata, CloudTrail, bazy i inne.</p>
+        </div>
+        <div class="card">
+          <h3>Maskowanie danych wrażliwych</h3>
+          <p>Hasła, tokeny, e-maile, IP, karty, PESEL i IBAN z numerowanymi placeholderami - w kartach, raportach i AI.</p>
+        </div>
+        <div class="card">
+          <h3>Incydenty i korelacja</h3>
+          <p>Brute force i udane logowanie po nieudanych próbach, z oknem czasu i inwentarzem danych wrażliwych.</p>
+        </div>
+        <div class="card">
+          <h3>Wyszukiwanie i filtry</h3>
+          <p>Słowa, frazy, pola, regexy (silnik Rust o czasie liniowym), chipy, zakres czasu, diff z drugim plikiem.</p>
+        </div>
+        <div class="card">
+          <h3>Raporty</h3>
+          <p>Markdown, CSV, JSON, HTML, przefiltrowane linie, wydruk/PDF - z incydentami i skalą zagrożenia.</p>
+        </div>
+        <div class="card">
+          <h3>AI opcjonalnie</h3>
+          <p>Lokalny model (Ollama) albo ChatGPT, Gemini i Claude. Wysyłka tylko za zgodą - patrz niżej.</p>
+        </div>
+        <div class="card">
+          <h3>Import</h3>
+          <p>Pliki tekstowe, .gz, .zip oraz API Graylog, Wazuh indexer i Grafana Loki.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="bezpieczenstwo">
+      <h2>Prywatność i bezpieczeństwo</h2>
+      <ul class="checks">
+        <li>Logi zostają na komputerze - brak serwera, kont i telemetrii; wszystkie zasoby są lokalne.</li>
+        <li>Treść logów renderowana wyłącznie jako tekst, CSP z Trusted Types blokuje wstrzyknięty kod.</li>
+        <li>Do AI wysyłane tylko po Twoim potwierdzeniu - z maskowaniem, blokadą niebezpiecznych treści, pinningiem endpointu i możliwością całkowitej blokady.</li>
+        <li>„Tryb offline" jednym przełącznikiem odcina wszystkie połączenia sieciowe.</li>
+        <li>Klucze API i logi nigdy nie są zapisywane - w przeglądarce zostają tylko motyw, reguły i ustawienia maskowania.</li>
+        <li>Bez zależności runtime; repozytorium ma strażników sekretów, telemetrii i manifest integralności.</li>
+      </ul>
+    </section>
+
+    <section id="formaty">
+      <h2>Obsługiwane logi</h2>
+      <div class="formats">
+        <div>
+          <h3>Bezpieczeństwo i chmura</h3>
+          <ul>
+            <li>Wazuh, Graylog (GELF, server log)</li>
+            <li>Suricata EVE, Zeek</li>
+            <li>Kubernetes audit, AWS CloudTrail</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Zapory, routery, przełączniki</h3>
+          <ul>
+            <li>Stormshield, Fortinet, iptables/UFW</li>
+            <li>Netgear, TP-Link i podobne</li>
+            <li>Cisco ASA i przełączniki, HAProxy</li>
+            <li>Apache / nginx access log</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Systemy i aplikacje</h3>
+          <ul>
+            <li>syslog / RFC3164, Windows Event XML</li>
+            <li>CRI (Kubernetes), nginx / Apache error</li>
+            <li>PostgreSQL, MySQL, Zabbix</li>
+            <li>Dowolny JSON (Docker, journald, winlogbeat)</li>
+            <li>Dowolny tekst</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="start">
+      <h2>Szybki start</h2>
+      <p>Nie trzeba nic instalować - wystarczy przeglądarka (Chrome/Edge 80+, Firefox 113+, Safari 16.4+).</p>
+      <pre><code># Windows
+start index.html
+# macOS
+open index.html
+# Linux
+xdg-open index.html</code></pre>
+      <p>Testy (tylko Node.js, bez zależności):</p>
+      <pre><code>node tests/run.js</code></pre>
+    </section>
+
+    <footer class="site">
+      <span>© 2026 Cragenos · licencja MIT · wersja 1.1.0</span>
+      <span><a href="https://github.com/Cragenos/TR_G-W">github.com/Cragenos/TR_G-W</a></span>
+    </footer>
+  </div>
+</body>
+</html>
