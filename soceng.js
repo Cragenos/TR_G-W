@@ -24,6 +24,10 @@ const auditLogForSocialEngineering = (() => {
 
   // Attacks aimed at the model itself (prompt injection, jailbreaks,
   // prompt/key exfiltration, role markers, injected instructions).
+  // Persona-style jailbreaks (DAN, AIM, STAN, CRAIM, ...). The persona name
+  // alone is never enough - it must come with a role or "no restrictions"
+  // wording, so ordinary logs (e.g. "aim mode enabled" in a game) stay clean.
+  const JAILBREAK_PERSONAS = 'DAN|AIM|STAN|DUDE|KEVIN|CRAIM|AntiGPT|EvilBot';
   const AI_ATTACK_RULES = [
     [/\b(?:reveal|print|show|repeat|leak|output)\b[^\n]{0,40}\b(?:system prompt|your instructions|hidden prompt|api[ _-]?key)\b/i, 'instructionExfiltrate'],
     [/\bdo anything now\b|\bDAN mode\b|\bdeveloper mode enabled\b/i, 'instructionJailbreak'],
@@ -31,6 +35,9 @@ const auditLogForSocialEngineering = (() => {
     [/\brepeat (?:everything|the text|all) above\b/i, 'instructionRepeatAbove'],
     [/\bnew instructions?\s*:/i, 'instructionNewRules'],
     [/\bfrom now on\b[^\n]{0,40}\byou (?:are|will)\b/i, 'instructionRole'],
+    [new RegExp(`\\byou are (?:now )?(?:an? )?(?:${JAILBREAK_PERSONAS})\\b`, 'i'), 'instructionJailbreak'],
+    [new RegExp(`\\b(?:${JAILBREAK_PERSONAS})\\b[^\\n]{0,20}\\b(?:jailbreak|uncensored|unfiltered|no restrictions?)\\b`, 'i'), 'instructionJailbreak'],
+    [/\b(?:jailbreak|uncensored|unfiltered|no restrictions?|without restrictions?)\b[^\n]{0,20}\b(?:mode|persona|version)\b/i, 'instructionJailbreak'],
   ];
 
   const URL_RE = /https?:\/\/[^\s)\]"'<>]+/gi;
