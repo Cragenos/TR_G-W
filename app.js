@@ -1919,6 +1919,10 @@ let lastQueryTokens = [];
 let apiController = null;
 let lastTranslatedText = null;
 const aiAnswers = new Map();
+// In-flight AI explanations survive a re-render (scrolling virtualizes cards):
+// partial text per answer key and the controller to cancel it.
+const aiStreamText = new Map();
+const aiStreamControllers = new Map();
 let aiQuestionHistory = [];
 const activeAIControllers = new Set();
 let aiAnswersGeneration = 0;
@@ -2103,8 +2107,18 @@ function renderGroupCard(group) {
   if (aiEnabled && aiEnabled.checked) {
     const answerKey = aiAnswerKey(first);
     const stored = aiAnswers.get(answerKey);
+    const streaming = aiStreamText.get(answerKey);
     if (stored) {
       card.append(createElement('p', 'ai-explanation', `${i18n.t('ai.answerPrefix', uiLang)}${masker.mask(stored)}`));
+    } else if (streaming !== undefined) {
+      // The card was re-rendered while the answer was still streaming.
+      card.append(createElement('p', 'ai-explanation', `${i18n.t('ai.answerPrefix', uiLang)}${masker.mask(streaming)}`));
+      const cancel = createElement('button', 'ai-button ai-button--cancel', i18n.t('common.cancel', uiLang));
+      cancel.addEventListener('click', () => {
+        const running = aiStreamControllers.get(answerKey);
+        if (running) running.abort();
+      });
+      card.append(cancel);
     } else {
       card.append(createAIButton(first, explanation, card, answerKey));
     }
@@ -2124,6 +2138,9 @@ function invalidateAIResults() {
   renderQuestionHistory();
   for (const controller of activeAIControllers) controller.abort();
   activeAIControllers.clear();
+  for (const controller of aiStreamControllers.values()) controller.abort();
+  aiStreamControllers.clear();
+  aiStreamText.clear();
   if (questionController) {
     questionController.abort();
     questionController = null;
@@ -2221,6 +2238,8 @@ function createAIButton(event, explanation, card, answerKey) {
     controller = new AbortController();
     activeAIControllers.add(controller);
     const generation = aiAnswersGeneration;
+    aiStreamControllers.set(answerKey, controller);
+    aiStreamText.set(answerKey, '');
     button.textContent = i18n.t('common.cancel', uiLang);
     button.classList.add('ai-button--cancel');
     const answerEl = createElement('p', 'ai-explanation', i18n.t('ai.answerPrefix', uiLang));
@@ -2243,6 +2262,7 @@ function createAIButton(event, explanation, card, answerKey) {
         onDelta: (delta) => {
           if (generation !== aiAnswersGeneration) return;
           streamed += delta;
+          aiStreamText.set(answerKey, streamed);
           // A fresh masker per snapshot keeps placeholder numbering consistent;
           // masking partial text with the shared masker could pollute it.
           const snapshot = maskApi.createMasker(maskingSettings || loadMaskingSettings(), uiLang);
@@ -2264,8 +2284,13 @@ function createAIButton(event, explanation, card, answerKey) {
       button.textContent = i18n.t('ai.explain', uiLang);
       button.classList.remove('ai-button--cancel');
     } finally {
+      aiStreamControllers.delete(answerKey);
+      aiStreamText.delete(answerKey);
       activeAIControllers.delete(controller);
       controller = null;
+      // The card may have been re-rendered (virtualized list) while the answer
+      // streamed into a detached element - repaint it with the final result.
+      if (!card.isConnected) refresh();
     }
   });
   return button;
