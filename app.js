@@ -869,6 +869,7 @@ function reportLabels(en) {
       severity: severityLabelsEn,
       risk: 'Threat scale',
       advice: 'What to do',
+      hidden: (count) => `Hidden content (${count})`,
       incidents: (count) => `Incidents (${count})`,
     }
     : {
@@ -881,6 +882,7 @@ function reportLabels(en) {
       severity: severityLabels,
       risk: 'Skala zagrożenia',
       advice: 'Co zrobić',
+      hidden: (count) => `Ukryta treść (${count})`,
       incidents: (count) => `Incydenty (${count})`,
     };
 }
@@ -889,7 +891,7 @@ function reportLabels(en) {
  * Build a Markdown report from rendered groups.
  * @param {Array<{headline: string, severity: string, host: string|null, items: import('./parser.js').LogEvent[]}>} groups
  * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, confidence: string, risk?: any, advice?: string}} explain
- * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: string, incidents?: Array<{headline: string, detail: string}>}} [options]
+ * @param {{maskText?: (text: string) => string, masked?: boolean, lang?: string, incidents?: Array<{headline: string, detail: string}>, hiddenFindings?: Array<{line: number, kind: string, detail: string, snippet: string}>}} [options]
  * @returns {string}
  */
 function buildMarkdownReport(groups, explain, options = {}) {
@@ -912,6 +914,15 @@ function buildMarkdownReport(groups, explain, options = {}) {
     for (const incident of incidents) {
       const text = incidentText(incident, en ? 'en' : 'pl');
       lines.push(`- **${mask(text.headline)}** - ${mask(text.detail)}`);
+    }
+    lines.push('');
+  }
+  const hiddenFindings = Array.isArray(options.hiddenFindings) ? options.hiddenFindings : [];
+  if (hiddenFindings.length) {
+    lines.push(`## ${labels.hidden(hiddenFindings.length)}`);
+    lines.push('');
+    for (const finding of hiddenFindings) {
+      lines.push(`- ${hiddenFindingText(finding, en ? 'en' : 'pl', mask)}`);
     }
     lines.push('');
   }
@@ -2354,7 +2365,8 @@ function exportMarkdown() {
   if (!confirmExport()) return;
   const masker = currentMasker();
   const incidents = getAnalysis(currentView()).incidents;
-  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled, lang: uiLang, incidents });
+  const hiddenFindings = currentHiddenFindings();
+  const md = buildMarkdownReport(visibleGroups, explainEvent, { maskText: masker.mask, masked: masker.enabled, lang: uiLang, incidents, hiddenFindings });
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -2439,7 +2451,7 @@ function exportRawLines() {
  * @param {{counts: {total: number}, incidents: Array<{headline: string, detail: string}>}} analysis
  * @param {Array<{headline: string, items: import('./parser.js').LogEvent[]}>} groups
  * @param {(event: import('./parser.js').LogEvent, lang?: string) => {detail: string, facts: Array<{label: string, value: string}>, risk?: any, advice?: string}} explain
- * @param {{lang?: string, maskText?: (text: string) => string}} [options]
+ * @param {{lang?: string, maskText?: (text: string) => string, hiddenFindings?: Array<{line: number, kind: string, detail: string, snippet: string}>}} [options]
  * @returns {Array<{tag: string, className?: string, text: string}>}
  */
 function printReportItems(analysis, groups, explain, options = {}) {
@@ -2449,6 +2461,13 @@ function printReportItems(analysis, groups, explain, options = {}) {
   const items = [];
   items.push({ tag: 'h2', text: labels.title });
   items.push({ tag: 'p', text: labels.counts(analysis.counts.total, groups.length) });
+  const hiddenFindings = Array.isArray(options.hiddenFindings) ? options.hiddenFindings : [];
+  if (hiddenFindings.length) {
+    items.push({ tag: 'h3', text: labels.hidden(hiddenFindings.length) });
+    for (const finding of hiddenFindings.slice(0, 20)) {
+      items.push({ tag: 'p', className: 'print-facts', text: hiddenFindingText(finding, lang, mask) });
+    }
+  }
   const incidents = analysis.incidents || [];
   if (incidents.length) {
     items.push({ tag: 'h3', text: labels.incidents(incidents.length) });
@@ -2502,6 +2521,7 @@ function fillPrintReport() {
   const items = printReportItems(getAnalysis(currentView()), visibleGroups, explainEvent, {
     lang: uiLang,
     maskText: masker.mask,
+    hiddenFindings: currentHiddenFindings(),
   });
   for (const item of items) container.append(createElement(item.tag, item.className, item.text));
 }
@@ -3047,6 +3067,21 @@ function currentHiddenFindings() {
   return hiddenScanCache.findings;
 }
 
+/**
+ * One finding as a readable, masked line.
+ * @param {{line: number, kind: string, detail: string, snippet: string}} finding
+ * @param {string} [lang]
+ * @param {(text: string) => string} [maskText]
+ * @returns {string}
+ */
+function hiddenFindingText(finding, lang = 'pl', maskText = (text) => text) {
+  const detail = finding.kind === 'unicode'
+    ? i18n.t('hidden.unicode', lang, { name: finding.detail })
+    : i18n.t(`hidden.detail.${finding.detail}`, lang);
+  const where = i18n.t('hidden.line', lang, { line: finding.line });
+  return `${where} - ${detail}: ${maskText(finding.snippet)}`;
+}
+
 function renderHiddenWarning() {
   const section = document.getElementById('hidden-warning');
   if (!section) return;
@@ -3060,11 +3095,7 @@ function renderHiddenWarning() {
   const list = document.createElement('ul');
   const shown = findings.slice(0, 20);
   for (const finding of shown) {
-    const detail = finding.kind === 'unicode'
-      ? i18n.t('hidden.unicode', uiLang, { name: finding.detail })
-      : i18n.t(`hidden.detail.${finding.detail}`, uiLang);
-    const where = i18n.t('hidden.line', uiLang, { line: finding.line });
-    list.append(createElement('li', null, `${where} - ${detail}: ${masker.mask(finding.snippet)}`));
+    list.append(createElement('li', null, hiddenFindingText(finding, uiLang, masker.mask)));
   }
   if (findings.length > shown.length) {
     list.append(createElement('li', null, i18n.t('hidden.more', uiLang, { count: findings.length - shown.length })));
@@ -3982,5 +4013,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText };
 }

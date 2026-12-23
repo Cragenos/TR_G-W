@@ -2,7 +2,7 @@ const { test, assertEqual, assertDeepEqual, assertMatch, assertTrue } = require(
 const zlib = require('zlib');
 const { makeEvent } = require('./fixtures.js');
 const { parseLogText } = require('../parser.js');
-const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange } = require('../app.js');
+const { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, buildIncidentsJson, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, nextBatch, barOutsideRange, diffGroups, addQuestionToHistory, computeOffsets, visibleRange, hiddenFindingText } = require('../app.js');
 const { createMasker, MASKING_DEFAULTS } = require('../mask.js');
 
 test('filter: time range keeps only events inside it', () => {
@@ -859,6 +859,29 @@ test('extractZipEntries rejects data that is not a zip', async () => {
   }
   assertTrue(err !== null);
   assertMatch(err.message, /ZIP/);
+});
+
+test('hidden finding text is localized and masked', () => {
+  const finding = { line: 2, kind: 'ansi', detail: 'ansiWhiteFg', snippet: 'x \u001b[37m y' };
+  assertTrue(hiddenFindingText(finding, 'pl').includes('linia 2'));
+  assertTrue(hiddenFindingText(finding, 'pl').includes('biała czcionka'));
+  assertTrue(hiddenFindingText(finding, 'en').includes('line 2'));
+  assertTrue(hiddenFindingText(finding, 'en').includes('white font'));
+  assertTrue(hiddenFindingText(finding, 'pl', () => '[MASKED]').includes('[MASKED]'));
+  const unicode = { line: 3, kind: 'unicode', detail: 'zero-width space', snippet: 'a b' };
+  assertTrue(hiddenFindingText(unicode, 'pl').includes('niewidzialny znak (zero-width space)'));
+});
+
+test('markdown report includes hidden-content findings', () => {
+  const groups = [{ key: 'k1', headline: 'X', severity: 'info', host: null, items: [makeEvent({ raw: 'RAW-1' })] }];
+  const explain = () => ({ headline: 'x', detail: 'd', confidence: 'certain', severity: 'info', facts: [] });
+  const hiddenFindings = [{ line: 2, kind: 'ansi', detail: 'ansiWhiteFg', snippet: 'x' }];
+  const md = buildMarkdownReport(groups, explain, { hiddenFindings });
+  assertTrue(md.includes('## Ukryta treść (1)'));
+  assertTrue(md.includes('linia 2'));
+  const en = buildMarkdownReport(groups, explain, { hiddenFindings, lang: 'en' });
+  assertTrue(en.includes('## Hidden content (1)'));
+  assertTrue(!buildMarkdownReport(groups, explain).includes('## Ukryta treść'));
 });
 
 test('markdown report includes detected incidents when provided', () => {
