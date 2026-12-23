@@ -32,8 +32,42 @@
 }
 /* Match native controls (date pickers, scrollbars, form widgets) to the theme. */
 :root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="high-contrast"] { color-scheme: dark; }
 :root[data-theme="light"] { color-scheme: light; }
 
+
+:root[data-theme="high-contrast"] {
+  --bg: #000000;
+  --text: #ffffff;
+  --text-muted: #ffffff;
+  --text-soft: #f5f5f5;
+  --surface: #000000;
+  --surface-2: #111111;
+  --surface-3: #1a1a1a;
+  --border: #ffffff;
+  --border-strong: #ffffff;
+  --input-bg: #000000;
+  --input-text: #ffffff;
+  --accent: #ffd400;
+  --accent-hover: #ffe14d;
+  --accent-text: #000000;
+  --summary-bg: #111111;
+  --summary-border: #ffffff;
+  --summary-text: #ffffff;
+  --btn-bg: #000000;
+  --btn-hover: #333333;
+  --sev-info: #ffffff;
+  --sev-notice: #7dd3fc;
+  --sev-warning: #fbbf24;
+  --sev-critical: #ff4d4d;
+  --confidence-certain: #4ade80;
+  --confidence-likely: #fbbf24;
+  --ai-ok-bg: #002200;
+  --ai-ok-border: #4ade80;
+  --ai-err-bg: #330000;
+  --ai-err-text: #ff8080;
+  --ai-privacy: #fbbf24;
+}
 
 :root[data-theme="dark"] {
   --bg: #0f172a;

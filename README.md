@@ -104,8 +104,8 @@ zwykłe logi tekstowe działają szerzej.
    też klikając słupek na wykresie "Zdarzenia w czasie"). Pole
    "grupuj powtórzenia" scala identyczne zdarzenia w jedną kartę z licznikiem
    ×N - wyłącz je, jeśli chcesz widzieć każdą linię osobno.
-5. Motyw jasny/ciemny przełączasz przyciskiem w nagłówku - wybór jest
-   zapamiętywany.
+5. Motyw wybierasz w nagłówku: jasny, ciemny, systemowy (za ustawieniem
+   systemu) albo wysoki kontrast - wybór jest zapamiętywany.
 6. Panel **Maskowanie danych wrażliwych** (pod polem logów) pozwala ukryć
    hasła, tokeny, e-maile (domyślnie) oraz adresy IP, numery kart płatniczych
    (tylko liczby przechodzące sumę kontrolną Luhn), PESEL i IBAN (tylko liczby

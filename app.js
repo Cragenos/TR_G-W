@@ -1817,28 +1817,40 @@ function pluralPL(n, one, few, many) {
  * @param {string} theme
  * @returns {'light'|'dark'}
  */
-function nextTheme(theme) {
-  return theme === 'dark' ? 'light' : 'dark';
+const THEMES = ['light', 'dark', 'system', 'high-contrast'];
+
+/**
+ * Pick the theme choice: a saved known value wins, otherwise the system setting.
+ * @param {string|null|undefined} saved
+ * @param {boolean} prefersDark
+ * @returns {string}
+ */
+function initialTheme(saved, prefersDark) {
+  if (THEMES.includes(saved)) return saved;
+  return prefersDark ? 'dark' : 'light';
 }
 
 /**
- * Pick the starting theme: an explicit saved choice wins, otherwise follow
- * the system preference.
- * @param {string|null|undefined} saved
+ * Effective theme painted on the page ("system" follows the OS).
+ * @param {string} choice
  * @param {boolean} prefersDark
- * @returns {'light'|'dark'}
+ * @returns {string}
  */
-function initialTheme(saved, prefersDark) {
-  if (saved === 'light' || saved === 'dark') return saved;
-  return prefersDark ? 'dark' : 'light';
+function resolveTheme(choice, prefersDark) {
+  if (choice === 'system') return prefersDark ? 'dark' : 'light';
+  return THEMES.includes(choice) ? choice : 'light';
+}
+
+function systemPrefersDark() {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
 const THEME_KEY = 'theme';
 
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  const button = document.getElementById('theme-toggle');
-  if (button) button.textContent = i18n.t(theme === 'dark' ? 'header.themeLight' : 'header.themeDark', uiLang);
+function applyTheme(choice) {
+  document.documentElement.dataset.theme = resolveTheme(choice, systemPrefersDark());
+  const select = document.getElementById('theme-select');
+  if (select) select.value = THEMES.includes(choice) ? choice : 'light';
 }
 
 function initTheme() {
@@ -1846,23 +1858,28 @@ function initTheme() {
   try {
     saved = localStorage.getItem(THEME_KEY);
   } catch (e) { /* storage may be blocked - keep default */ }
-  const prefersDark = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  applyTheme(initialTheme(saved, prefersDark));
-  document.getElementById('theme-toggle').addEventListener('click', () => {
-    const theme = nextTheme(document.documentElement.dataset.theme || 'light');
-    applyTheme(theme);
+  applyTheme(initialTheme(saved, systemPrefersDark()));
+  const themeSelect = document.getElementById('theme-select');
+  themeSelect.addEventListener('change', (e) => {
+    applyTheme(e.target.value);
     try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch (e) { /* ignore */ }
+      localStorage.setItem(THEME_KEY, e.target.value);
+    } catch (err) { /* ignore */ }
   });
+  // While "system" is chosen, follow OS changes live.
+  if (typeof window.matchMedia === 'function') {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (themeSelect.value === 'system') applyTheme('system');
+    });
+  }
   document.getElementById('lang-select').addEventListener('change', (e) => {
     uiLang = e.target.value;
     // Static texts first - refresh() then rewrites the dynamic ones.
     i18n.applyStaticTranslations(uiLang);
     document.documentElement.lang = uiLang;
     document.title = i18n.t('app.title', uiLang);
-    applyTheme(document.documentElement.dataset.theme || 'light');
+    const themeSelect = document.getElementById('theme-select');
+    if (themeSelect) applyTheme(themeSelect.value || 'light');
     const textarea = document.getElementById('log-input');
     defaultInputPlaceholder = i18n.t('input.placeholder', uiLang);
     if (hiddenLargeText !== null) textarea.placeholder = largeInputNote(hiddenLargeText, uiLang);
@@ -4168,5 +4185,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText, countSensitiveCategories, aiAttackFindings, extractLokiLines };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, resolveTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText, countSensitiveCategories, aiAttackFindings, extractLokiLines };
 }

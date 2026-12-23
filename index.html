@@ -20,7 +20,12 @@
           <option value="pl">Polski</option>
           <option value="en">English</option>
         </select>
-        <button id="theme-toggle" class="theme-toggle" type="button">Ciemny motyw</button>
+        <select id="theme-select" aria-label="Motyw" data-i18n-aria-label="header.themeAria">
+          <option value="light" data-i18n="header.themeLightOption">Jasny</option>
+          <option value="dark" data-i18n="header.themeDarkOption">Ciemny</option>
+          <option value="system" data-i18n="header.themeSystemOption">Systemowy</option>
+          <option value="high-contrast" data-i18n="header.themeContrastOption">Wysoki kontrast</option>
+        </select>
       </div>
     </div>
     <p class="subtitle" data-i18n="header.subtitle">Wklej surowy log - dostaniesz wyjaśnienie po ludzku.</p>
