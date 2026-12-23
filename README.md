@@ -204,6 +204,22 @@ Jedna linia logu = jedno zdarzenie. Jeśli log sam niesie licznik powtórzeń
   reguł. Nie twórz reguł z linii zawierających sekrety - panel reguł pokazuje
   o tym przypomnienie, gdy maskowanie jest włączone.
 
+## Ukryta treść w logach
+
+Po przeanalizowaniu logu aplikacja skanuje go pod kątem treści, której nie
+widać w podglądzie, i ostrzega z numerem linii i fragmentem:
+
+- kody ANSI, które czynią tekst niewidocznym (biała czcionka `37`/`97`, białe
+  tło `47`/`107`, ukrywanie `SGR 8`),
+- niewidzialne znaki Unicode (zero-width, znaki sterujące kierunkiem tekstu,
+  BOM, znaki ze znacznikowego bloku),
+- stylowanie HTML ukrywające tekst (`color:white`, `display:none`,
+  `visibility:hidden`).
+
+To typowy trik socjotechniczny - ktoś wstawia do logu tekst, którego nie
+widać, ale który trafi do dalszej analizy albo raportu. Ostrzeżenie pokazuje,
+gdzie dokładnie (linia + excerpt z widocznymi kodami).
+
 ## AI (opcjonalnie)
 
 - Domyślnie **wyłączone**. Włączasz je w sekcji "Ustawienia AI (opcjonalne)".

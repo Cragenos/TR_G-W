@@ -771,6 +771,37 @@ mark {
 
 /* --- incidents --------------------------------------------------------- */
 
+.hidden-warning {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--summary-bg);
+  border: 1px solid var(--summary-border);
+  border-left: 4px solid var(--sev-warning);
+  border-radius: 0.5rem;
+}
+
+.hidden-warning h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.hidden-warning p {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+.hidden-warning ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.85rem;
+}
+
+.hidden-warning li {
+  margin: 0.15rem 0;
+  overflow-wrap: anywhere;
+}
+
 #incidents {
   display: flex;
   flex-direction: column;
@@ -971,6 +1002,7 @@ mark {
   #summary,
   #stats,
   #incidents,
+  #hidden-warning,
   #ai-summary-box,
   #results,
   #unparsed-section,

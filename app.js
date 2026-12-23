@@ -3034,6 +3034,44 @@ function currentCompareGroups() {
   return compareGroupsCache.groups;
 }
 
+let hiddenScanCache = { text: null, findings: [] };
+
+/**
+ * Hidden-content findings of the last translated log (cached per text).
+ * @returns {Array<{line: number, kind: string, detail: string, snippet: string}>}
+ */
+function currentHiddenFindings() {
+  const text = lastTranslatedText || '';
+  if (hiddenScanCache.text === text) return hiddenScanCache.findings;
+  hiddenScanCache = { text, findings: findHiddenContentLines(text) };
+  return hiddenScanCache.findings;
+}
+
+function renderHiddenWarning() {
+  const section = document.getElementById('hidden-warning');
+  if (!section) return;
+  const findings = currentHiddenFindings();
+  section.hidden = findings.length === 0;
+  section.textContent = '';
+  if (!findings.length) return;
+  const masker = currentMasker();
+  section.append(createElement('h2', null, i18n.t('hidden.title', uiLang, { count: findings.length })));
+  section.append(createElement('p', null, i18n.t('hidden.hint', uiLang)));
+  const list = document.createElement('ul');
+  const shown = findings.slice(0, 20);
+  for (const finding of shown) {
+    const detail = finding.kind === 'unicode'
+      ? i18n.t('hidden.unicode', uiLang, { name: finding.detail })
+      : i18n.t(`hidden.detail.${finding.detail}`, uiLang);
+    const where = i18n.t('hidden.line', uiLang, { line: finding.line });
+    list.append(createElement('li', null, `${where} - ${detail}: ${masker.mask(finding.snippet)}`));
+  }
+  if (findings.length > shown.length) {
+    list.append(createElement('li', null, i18n.t('hidden.more', uiLang, { count: findings.length - shown.length })));
+  }
+  section.append(list);
+}
+
 function renderCompareBanner(events) {
   const banner = document.getElementById('compare-banner');
   if (!banner) return;
@@ -3124,6 +3162,7 @@ function refresh() {
   }
   renderChips(analysis);
   renderCompareBanner(view.events);
+  renderHiddenWarning();
   const incidentsButton = document.getElementById('export-incidents');
   if (incidentsButton) incidentsButton.hidden = getAnalysis(view).incidents.length === 0;
   highlightChartRange();

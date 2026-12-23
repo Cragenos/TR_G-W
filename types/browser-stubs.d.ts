@@ -31,3 +31,4 @@ declare const wasmApi: any;
 declare function parseLogTextChunked(text: string): Promise<{ events: any[], unparsed: string[] }>;
 declare function askAboutLogs(groups: any[], question: string, config: any, fetchImpl?: any): Promise<string>;
 declare function buildSummaryMessages(groups: any[], lang?: string, maskText?: (text: string) => string, incidentLines?: string[], question?: string): Array<{ role: string, content: string }>;
+declare function findHiddenContentLines(text: string): Array<{ line: number, kind: string, detail: string, snippet: string }>;
