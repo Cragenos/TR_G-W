@@ -56,16 +56,27 @@ Ollama domyślnie przyjmuje żądania z `http://localhost:*`, ale odrzuca origin
    potem `http://localhost:8000/index.html`, endpoint AI
    `http://localhost:11434/v1`.
 
-2. **Albo dopuść origin `null` w Ollamie** i zrestartuj ją:
+2. **Albo zezwól Ollamie na dowolne pochodzenie** i zrestartuj ją. Strony
+   otwarte z dysku wysyłają `Origin: null`, a Ollama odrzuca wartość `null`
+   (kończy się błędem `panic: bad origin`) - działa `*`:
 
-   Windows (PowerShell, na stałe dla użytkownika - potem uruchom Ollamę ponownie):
+   Windows (PowerShell - na czas sesji):
    ```
-   [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS','null','User')
+   $env:OLLAMA_ORIGINS = "*"
+   ollama serve
    ```
-   macOS / Linux (przy uruchamianiu):
+   albo na stałe dla użytkownika (potem uruchom Ollamę ponownie):
    ```
-   OLLAMA_ORIGINS="null" ollama serve
+   [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS','*','User')
    ```
+   macOS / Linux:
+   ```
+   OLLAMA_ORIGINS="*" ollama serve
+   ```
+
+   `*` zezwala na żądania z każdej strony - ustawiaj to tylko na komputerze,
+   z którego sam korzystasz. Sprawdzone: po `OLLAMA_ORIGINS=*` aplikacja
+   otwarta z `file://` łączy się z modelem poprawnie.
 
 Model wybierzesz przez `ollama list` / `ollama pull <model>` i wpiszesz jego
 nazwę w pole „Model".
