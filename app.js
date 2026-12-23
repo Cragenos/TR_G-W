@@ -2121,7 +2121,17 @@ function applyAIProviderDefaults(providerId, overwrite = false) {
   if (overwrite || !modelEl.value.trim()) modelEl.value = provider.defaultModel;
 }
 
+/**
+ * True when the global offline fuse is on - no request may leave the app.
+ * @returns {boolean}
+ */
+function networkOffline() {
+  const el = document.getElementById('network-off');
+  return Boolean(el && el.checked);
+}
+
 function aiConfigFromForm() {
+  if (networkOffline()) throw new Error(i18n.t('network.blocked', uiLang));
   const providerId = document.getElementById('ai-provider').value || AI_DEFAULTS.provider;
   applyAIProviderDefaults(providerId, false);
   const endpoint = document.getElementById('ai-endpoint').value.trim();
@@ -3583,6 +3593,10 @@ async function fetchFromApi() {
   const limit = Math.max(1, Math.min(10000, Math.floor(Number(document.getElementById('api-limit').value)) || 100));
   const status = document.getElementById('api-status');
   const button = document.getElementById('api-fetch');
+  if (networkOffline()) {
+    status.textContent = i18n.t('network.blocked', uiLang);
+    return;
+  }
   if (!base) {
     status.textContent = i18n.t('api.needAddress', uiLang);
     return;
@@ -3948,6 +3962,13 @@ function init() {
       searchDebounceTimer = null;
     }
     refresh();
+  });
+  document.getElementById('network-off').addEventListener('change', (e) => {
+    if (!e.target.checked) return;
+    if (apiController) apiController.abort();
+    if (summaryController) summaryController.abort();
+    if (questionController) questionController.abort();
+    for (const controller of activeAIControllers) controller.abort();
   });
   document.getElementById('only-important').addEventListener('change', refresh);
   const groupEl = document.getElementById('group-events');

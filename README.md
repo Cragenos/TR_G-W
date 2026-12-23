@@ -242,6 +242,8 @@ gdzie dokładnie (linia + excerpt z widocznymi kodami).
 - Odpowiedź modelu pojawia się na żywo (streaming), więc dłuższe wyjaśnienie
   widać od razu, a nie dopiero po zakończeniu. Wyświetlany tekst jest maskowany
   na bieżąco, tak jak cała reszta odpowiedzi.
+- Przełącznik **„tryb offline"** w nagłówku blokuje wszystkie połączenia
+  sieciowe aplikacji (AI i import z API) i przerywa trwające żądania.
 - Zapytanie ma limit 60 s i można je w trakcie przerwać przyciskiem "Anuluj".
   Przejściowy błąd sieci jest ponawiany (do 3 prób z krótkim odstępem), więc
   chwilowa niedostępność modelu nie kończy się od razu błędem.
