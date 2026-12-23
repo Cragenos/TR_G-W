@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keep the CI actions current - a stale action is a known vulnerability.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  # Keep the WASM core's crates (regex) current.
+  - package-ecosystem: "cargo"
+    directory: "/wasm-core"
+    schedule:
+      interval: "weekly"
