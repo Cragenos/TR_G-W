@@ -3493,6 +3493,9 @@ function loadMaskingSettings() {
 
 function saveMaskingSettings(settings) {
   try {
+    // Configuration only (category flags and capped custom regex patterns) -
+    // never log content or API keys. CodeQL-style scanners flag any setItem;
+    // this is a reviewed false positive (see SECURITY.md, CWE-312 entry).
     localStorage.setItem(maskApi.MASKING_SETTINGS_KEY, JSON.stringify(maskApi.sanitizeMaskingSettings(settings)));
   } catch (e) { /* storage may be blocked */ }
 }

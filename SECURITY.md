@@ -38,6 +38,18 @@ historii repozytorium i hardeningu z tej sesji.
 - **Cleartext `http://` do zdalnych hostów** - domyślnie blokowane (API i AI)
   z jawnym opt-inem.
 
+## Przejrzane zgłoszenia skanerów (dismissed)
+
+- **CWE-312 / CodeQL „cleartext storage of sensitive information"** w
+  `app.js` (`saveMaskingSettings`, `saveCustomRules`): `localStorage` trzyma
+  wyłącznie konfigurację - flagi kategorii maskowania, własne wzorce regex
+  z etykietami (po sanityzacji: maks. 20 wzorców × 200 znaków) oraz reguły
+  wyjaśnień wpisane przez użytkownika. Nie ma tam treści logów ani kluczy API,
+  które żyją tylko w pamięci karty. Skaner flaguje każde `setItem` z
+  nie-literałem; to zgłoszenie zostało przejrzane i odrzucone. Jeśli wzorzec
+  reguły zawiera sekret (użytkownik wpisał go ręcznie), usunie go przycisk
+  „Wyczyść zapisane dane".
+
 ## Weryfikacja integralności
 
 `node tools/verify-integrity.js` porównuje pliki aplikacji z `integrity.json`
