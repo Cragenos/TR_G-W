@@ -1107,12 +1107,12 @@ test('aiSendWarning only warns about unmasked data', () => {
 test('aiPinWarning confirms a remote host once and again when it changes', () => {
   resetAIHostApproval();
   assertEqual(aiPinWarning('http://localhost:11434/v1'), null);
-  assertTrue(aiPinWarning('https://api.example.com/v1').includes('api.example.com'));
+  assertMatch(aiPinWarning('https://api.example.com/v1'), /Nowy endpoint AI: api\.example\.com/);
   approveAIHost('https://api.example.com/v1');
   assertEqual(aiPinWarning('https://api.example.com/v1'), null);
-  assertTrue(aiPinWarning('https://other.example.com/v1').includes('other.example.com'));
+  assertMatch(aiPinWarning('https://other.example.com/v1'), /Nowy endpoint AI: other\.example\.com/);
   resetAIHostApproval();
-  assertTrue(aiPinWarning('https://api.example.com/v1').includes('api.example.com'));
+  assertMatch(aiPinWarning('https://api.example.com/v1'), /Nowy endpoint AI: api\.example\.com/);
 });
 
 test('aiEgressBlock reports the first blocking reason', () => {

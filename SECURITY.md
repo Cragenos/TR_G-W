@@ -40,6 +40,11 @@ historii repozytorium i hardeningu z tej sesji.
 
 ## Przejrzane zgłoszenia skanerów (dismissed)
 
+- **CodeQL `js/incomplete-url-substring-sanitization`** (CWE-20) w
+  `tests/app.test.js`: `includes('host')` sprawdzał treść komunikatu
+  użytkownika, a nie walidował URL-a - żadna decyzja bezpieczeństwa nie
+  opierała się na podciągu. Asercje przepisane na regex sprawdzający strukturę
+  komunikatu; zgłoszenie odrzucone.
 - **CWE-312 / CodeQL „cleartext storage of sensitive information"** w
   `app.js` (`saveMaskingSettings`, `saveCustomRules`): `localStorage` trzyma
   wyłącznie konfigurację - flagi kategorii maskowania, własne wzorce regex
