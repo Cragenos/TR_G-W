@@ -35,6 +35,11 @@ const i18n = (typeof module !== 'undefined' && module.exports)
   ? require('./i18n.js')
   : { t, plural, applyStaticTranslations };
 
+// Social-engineering audit (soceng.js is loaded before app.js in the browser).
+const soceng = (typeof module !== 'undefined' && module.exports)
+  ? require('./soceng.js')
+  : { auditLogForSocialEngineering };
+
 // Optional WASM engine (linear-time Rust regex). `wasm` avoids redeclaring
 // the global wasmApi from wasm-loader.js.
 const wasm = (typeof module !== 'undefined' && module.exports)
@@ -1496,6 +1501,18 @@ function confirmAISend(endpoint) {
 }
 
 /**
+ * Injection-style findings in the text that would be sent to the model.
+ * @param {string} text
+ * @returns {Array<{line: number, category: string, detail: string}>}
+ */
+function aiAttackFindings(text) {
+  const source = String(text ?? '');
+  if (!source) return [];
+  return soceng.auditLogForSocialEngineering(source)
+    .filter((finding) => finding.category === 'ai-attack' || finding.category === 'instruction');
+}
+
+/**
  * Decide whether an AI request may leave the app.
  * @param {{blocked?: boolean, localOnly?: boolean, requireMasking?: boolean, maskingEnabled?: boolean, endpoint?: string}} options
  * @returns {string|null} i18n key of the blocking reason, or null when allowed
@@ -2153,6 +2170,8 @@ function createAIButton(event, explanation, card, answerKey) {
     card.append(answerEl);
     let streamed = '';
     try {
+      const attackCount = aiAttackFindings(`${event.raw ?? ''}\n${explanation.headline ?? ''}`).length;
+      if (attackCount) throw new Error(i18n.t('ai.attackBlocked', uiLang, { count: attackCount }));
       if (!confirmAISend(aiConfigFromForm().endpoint)) {
         answerEl.remove();
         button.textContent = i18n.t('ai.explain', uiLang);
@@ -3385,6 +3404,14 @@ function initAISummary() {
       maskingNote += ' ' + i18n.t('ai.confirmRemote', uiLang, { host: new URL(endpoint).host });
     }
     const pin = aiPinWarning(endpoint, uiLang);
+    const digestText = visibleGroups.map((group) => `${group.headline}\n${group.items[0]?.raw ?? ''}`).join('\n');
+    const attackCount = aiAttackFindings(digestText).length;
+    if (attackCount) {
+      const resultEl = document.getElementById('ai-summary-result');
+      resultEl.textContent = i18n.t('ai.attackBlocked', uiLang, { count: attackCount });
+      resultEl.classList.add('ai-error');
+      return;
+    }
     const confirmed = window.confirm([pin, i18n.t('ai.confirm', uiLang, { masking: maskingNote })].filter(Boolean).join(' '));
     if (!confirmed) return;
     approveAIHost(endpoint);
@@ -3439,6 +3466,12 @@ function initAISummary() {
     if (!question || !visibleGroups.length) return;
     const endpoint = document.getElementById('ai-endpoint').value.trim()
       || (AI_PROVIDERS[document.getElementById('ai-provider').value] || AI_PROVIDERS[AI_DEFAULTS.provider]).defaultEndpoint;
+    const attackCount = aiAttackFindings(`${question}\n${visibleGroups.map((group) => group.items[0]?.raw ?? '').join('\n')}`).length;
+    if (attackCount) {
+      askResult.textContent = i18n.t('ai.attackBlocked', uiLang, { count: attackCount });
+      askResult.classList.add('ai-error');
+      return;
+    }
     if (!confirmAISend(endpoint)) return;
     const controller = new AbortController();
     questionController = controller;
@@ -4081,5 +4114,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText, countSensitiveCategories };
+  module.exports = { filterEvents, parseSearchQuery, summarize, pluralPL, nextTheme, applyCustomRules, annotateWithCustomRules, groupEvents, sortEvents, buildMarkdownReport, buildCsvReport, buildJsonReport, buildHtmlReport, detectIncidents, extractGraylogLines, extractWazuhIndexerLines, basicAuth, formatBytes, checkLogSize, countLines, largeInputNote, computeHistogram, histogramByTime, topHosts, gunzipText, extractZipEntries, resetFilterState, sanitizeCustomRules, parseCustomRulesFile, serializeCustomRules, mergeCustomRules, isInsecureApiUrl, resolveApiTimeRange, buildApiRequest, fetchWithTimeout, fetchApiLogs, RENDER_BATCH, MAX_LOG_FILE_BYTES, LARGE_TEXT_CHARS, maskingSummaryText, maskedHeadlineWithCount, resolveInputText, unparsedNeedsRebuild, initialTheme, buildRawLinesExport, summaryCountsText, highlightSegments, buildEventGroups, printReportItems, bucketTimeRange, looksBinary, incidentText, httpBlocked, maskAllCategories, aiSendWarning, barOutsideRange, diffGroups, addQuestionToHistory, buildIncidentsJson, computeOffsets, visibleRange, aiEgressBlock, aiPinWarning, approveAIHost, resetAIHostApproval, hiddenFindingText, countSensitiveCategories, aiAttackFindings };
 }
