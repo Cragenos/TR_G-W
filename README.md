@@ -357,7 +357,10 @@ zablokować modyfikacji plików, które masz na dysku. Dostępne są za to:
 - `tests/code-guard.test.js` - blokuje w kodzie `eval`, `new Function`,
   `document.write`, wstawianie treści przez `innerHTML`, inline handlery
   zdarzeń, `javascript:` i zdalne skrypty, czyli typowe drogi dodania
-  złośliwego kodu do strony.
+  złośliwego kodu do strony - oraz **kanały telemetrii/wycieku**:
+  `sendBeacon`, `WebSocket`, `EventSource`, service worker, IndexedDB, zapis
+  `document.cookie` i geolokalizację. Aplikacja nie ma telemetrii i nie może
+  jej dostać bez zaczerwienienia testów.
 - CSP w `index.html` - blokuje wykonanie wstrzykniętego kodu, a treść logów
   jest zawsze renderowana jako tekst (bez interpretacji HTML).
 

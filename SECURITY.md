@@ -38,6 +38,15 @@ historii repozytorium i hardeningu z tej sesji.
 - **Cleartext `http://` do zdalnych hostów** - domyślnie blokowane (API i AI)
   z jawnym opt-inem.
 
+## Telemetria i wyciek danych
+
+Aplikacja nie wysyła telemetrii, analityki ani zdarzeń do żadnego serwera -
+jedyne żądania to akcje użytkownika (AI, import API), które przechodzą przez
+bramki wysyłki, a „tryb offline" blokuje wszystko. Kanały telemetrii są
+dodatkowo zabronione statycznie w testach (`sendBeacon`, `WebSocket`,
+`EventSource`, service worker, IndexedDB, zapis ciasteczek, geolokalizacja),
+a `localStorage` trzyma wyłącznie trzy udokumentowane klucze.
+
 ## Socjotechnika i prompt injection
 
 - **Ukryta treść w logach** (biała czcionka/tło ANSI, ukrywanie SGR, znaki
