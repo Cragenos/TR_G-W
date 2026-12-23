@@ -32,6 +32,23 @@ function unlabeledControls(html) {
 }
 
 /**
+ * Remove markup and return the remaining visible text. Repeats until stable:
+ * one pass of a tag regex can leave a tag behind on crafted nesting
+ * (js/incomplete-multi-character-sanitization).
+ * @param {string} html
+ * @returns {string}
+ */
+function visibleText(html) {
+  let current = html;
+  let previous;
+  do {
+    previous = current;
+    current = current.replace(/<[^>]*>/g, '');
+  } while (current !== previous);
+  return current.trim();
+}
+
+/**
  * Buttons need visible text or an aria-label.
  * @param {string} html
  * @returns {string[]}
@@ -43,7 +60,7 @@ function unnamedButtons(html) {
   while ((match = buttonRe.exec(html))) {
     const open = match[0].slice(0, match[0].indexOf('>') + 1);
     if (/aria-label=/.test(open)) continue;
-    const text = match[1].replace(/<[^>]+>/g, '').trim();
+    const text = visibleText(match[1]);
     if (!text) problems.push(open.slice(0, 80));
   }
   return problems;
