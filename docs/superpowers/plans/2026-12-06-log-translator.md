@@ -124,7 +124,7 @@ const { parseWazuhEvent, severityFromWazuhLevel } = require('../parser.js');
 const WAZUH_ALERT = {
   timestamp: '2026-12-06T21:51:34.907+0000',
   rule: { level: 3, description: 'Software protection service scheduled successfully.', id: '60642', firedtimes: 3, groups: ['windows', 'windows_application'] },
-  agent: { id: '001', name: 'CKUS', ip: '127.0.0.1' },
+  agent: { id: '001', name: 'win-demo-01', ip: '127.0.0.1' },
   manager: { name: 'wazuh.manager' },
   id: '1796593894.1195142',
   decoder: { name: 'windows_eventchannel' },
@@ -134,7 +134,7 @@ const WAZUH_ALERT = {
 test('wazuh: basic fields are extracted', () => {
   const ev = parseWazuhEvent(WAZUH_ALERT, JSON.stringify(WAZUH_ALERT));
   assertEqual(ev.source, 'wazuh');
-  assertEqual(ev.host, 'CKUS');
+  assertEqual(ev.host, 'win-demo-01');
   assertEqual(ev.rule.id, '60642');
   assertEqual(ev.rule.level, 3);
   assertEqual(ev.rule.scale, 'wazuh');
@@ -577,7 +577,7 @@ Sekcje: nagłówek z tytułem i podtytułem, `<textarea id="log-input">` z place
 
 - [ ] **Step 6: Zaimplementuj renderowanie w `app.js`**
 
-- `renderEventCard(event)`: `<article class="event-card severity--{severity}">` z badge wagi (`SEVERITY_LABELS`), `<h3>` = `headline`, `<p>` = `detail`, pasek faktów (`<span class="fact"><b>Host:</b> CKUS</span>`), `<details>` "Pokaż szczegóły" z `<pre>` = `raw` + lista pól `rule`/`extra`; znacznik pewności: "pewne" / "prawdopodobne" / "nierozpoznane" z odpowiednią klasą.
+- `renderEventCard(event)`: `<article class="event-card severity--{severity}">` z badge wagi (`SEVERITY_LABELS`), `<h3>` = `headline`, `<p>` = `detail`, pasek faktów (`<span class="fact"><b>Host:</b> win-demo-01</span>`), `<details>` "Pokaż szczegóły" z `<pre>` = `raw` + lista pól `rule`/`extra`; znacznik pewności: "pewne" / "prawdopodobne" / "nierozpoznane" z odpowiednią klasą.
 - `renderResults(events)`: wyczyść `#results`, renderuj pierwsze `RENDER_BATCH` kart; jeśli zdarzeń więcej - na dole przycisk "Pokaż więcej", który dorenderowuje kolejną porcję.
 - Obsługa "Wyjaśnij": `parseLogText(textarea.value)`, render wyników, komunikat o liniach z `unparsed` (np. `1 linia nie została rozpoznana`) w `#summary`.
 - "Wczytaj plik": `FileReader` → tekst do textarea → to samo co "Wyjaśnij".
@@ -589,7 +589,7 @@ Karty z lewym paskiem koloru: `.severity--info` szary, `.severity--notice` niebi
 
 - [ ] **Step 8: Weryfikacja ręczna w przeglądarce**
 
-Otwórz `index.html` (podwójnym klikiem). Wklej 3 pierwsze linie z `samples/wazuh-alerts.jsonl` → kliknij "Wyjaśnij". Oczekiwane: 3 karty z nagłówkami po polsku, kolor paska wg wagi, fakty (Host: CKUS / wazuh.manager itd.), szczegóły rozwijalne. Wklej uszkodzoną linię między dwiema poprawnymi → 2 karty + komunikat "1 linia nie została rozpoznana". Wczytaj `samples/wazuh-alerts.jsonl` przez "Wczytaj plik" → 100 kart + "Pokaż więcej".
+Otwórz `index.html` (podwójnym klikiem). Wklej 3 pierwsze linie z `samples/wazuh-alerts.jsonl` → kliknij "Wyjaśnij". Oczekiwane: 3 karty z nagłówkami po polsku, kolor paska wg wagi, fakty (Host: win-demo-01 / wazuh.manager itd.), szczegóły rozwijalne. Wklej uszkodzoną linię między dwiema poprawnymi → 2 karty + komunikat "1 linia nie została rozpoznana". Wczytaj `samples/wazuh-alerts.jsonl` przez "Wczytaj plik" → 100 kart + "Pokaż więcej".
 
 - [ ] **Step 9: Commit**
 
@@ -619,7 +619,7 @@ Trzymaj ostatni wynik parsowania w stanie aplikacji (`let currentEvents = []`). 
 
 - [ ] **Step 3: Weryfikacja ręczna - filtrowanie**
 
-Otwórz `index.html`, wczytaj `samples/wazuh-alerts.jsonl`. Wpisz `CKUS` w szukajkę → tylko karty z CKUS. Zaznacz "tylko ważne" → zostają wyłącznie warning/critical. Wyczyść filtr → wraca pełna lista.
+Otwórz `index.html`, wczytaj `samples/wazuh-alerts.jsonl`. Wpisz `win-demo-01` w szukajkę → tylko karty z win-demo-01. Zaznacz "tylko ważne" → zostają wyłącznie warning/critical. Wyczyść filtr → wraca pełna lista.
 
 - [ ] **Step 4: Weryfikacja ręczna - duże wejście**
 

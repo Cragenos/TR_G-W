@@ -23,7 +23,7 @@ const {
 const WAZUH_ALERT = {
   timestamp: '2026-12-06T21:51:34.907+0000',
   rule: { level: 3, description: 'Software protection service scheduled successfully.', id: '60642', firedtimes: 3, groups: ['windows', 'windows_application'] },
-  agent: { id: '001', name: 'CKUS', ip: '127.0.0.1' },
+  agent: { id: '001', name: 'win-demo-01', ip: '127.0.0.1' },
   manager: { name: 'wazuh.manager' },
   id: '1796593894.1195142',
   decoder: { name: 'windows_eventchannel' },
@@ -33,7 +33,7 @@ const WAZUH_ALERT = {
 test('wazuh: basic fields are extracted', () => {
   const ev = parseWazuhEvent(WAZUH_ALERT, JSON.stringify(WAZUH_ALERT));
   assertEqual(ev.source, 'wazuh');
-  assertEqual(ev.host, 'CKUS');
+  assertEqual(ev.host, 'win-demo-01');
   assertEqual(ev.rule.id, '60642');
   assertEqual(ev.rule.level, 3);
   assertEqual(ev.rule.scale, 'wazuh');
