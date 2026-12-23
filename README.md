@@ -309,7 +309,7 @@ node tests/run.js
 
 Testy używają wyłącznie Node.js (bez zależności) i prawdziwych próbek z
 katalogu `samples/`. Wymagany Node.js **20.12+** (`DecompressionStream`
-z `deflate-raw`); wersja z CI jest w `.node-version` (24). Toolchain Rust jest
+z `deflate-raw`); wersja z CI jest w `.node-version` (26, bieżące LTS). Toolchain Rust jest
 przypięty w `rust-toolchain.toml`, a aktualizacje akcji GitHub Actions i crate'ów
 pilnuje Dependabot (`.github/dependabot.yml`).
 
