@@ -4,7 +4,7 @@
  * @typedef {Object} LogEvent
  * @property {string|null} time        ISO 8601 (offset zachowany) lub null
  * @property {string|null} host
- * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'|'envoy'} source
+ * @property {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'access-log'|'json'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'|'envoy'|'zabbix'} source
  * @property {string|null} user
  * @property {string|null} ip
  * @property {string|null} process
@@ -553,6 +553,34 @@ function parseEnvoyAccessLine(line) {
   return event;
 }
 
+const ZABBIX_RE = /^\s*(\d+):(\d{8}):(\d{6})\.(\d{3}) (.*)$/;
+
+/**
+ * Zabbix server/proxy/agent log: "  1234:20261206:100000.123 message".
+ * The timestamp is in the daemon's local time.
+ * @param {string} line
+ * @returns {LogEvent|null}
+ */
+function parseZabbixLine(line) {
+  const m = ZABBIX_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const event = emptyEvent();
+  event.source = 'zabbix';
+  const [, pid, day, clock, millis, message] = m;
+  const date = new Date(
+    Number(day.slice(0, 4)), Number(day.slice(4, 6)) - 1, Number(day.slice(6, 8)),
+    Number(clock.slice(0, 2)), Number(clock.slice(2, 4)), Number(clock.slice(4, 6)), Number(millis),
+  );
+  event.time = Number.isNaN(date.getTime()) ? null : date.toISOString();
+  event.extra.pid = Number(pid);
+  // There is no level in the line - failures read as warnings.
+  event.severity = /failed|error|cannot|unable|refused|timeout|not found/i.test(message) ? 'warning' : 'info';
+  event.rule = { id: null, name: null, groups: ['zabbix'], level: null, scale: null };
+  event.message = message;
+  event.raw = line;
+  return event;
+}
+
 function parsePlainLine(line) {
   const event = emptyEvent();
   event.message = line;
@@ -743,7 +771,7 @@ function parseGenericJsonEvent(obj, raw) {
 
 /**
  * @param {string} line
- * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'|'envoy'}
+ * @returns {'wazuh'|'gelf'|'rsyslog'|'graylog-server'|'plaintext'|'json'|'access-log'|'firewall'|'cri'|'nginx'|'postgres'|'windows-eventlog'|'mysql'|'suricata'|'apache'|'k8s-audit'|'cloudtrail'|'zeek'|'envoy'|'zabbix'}
  */
 function detectFormat(line) {
   const trimmed = line.trim();
@@ -769,6 +797,7 @@ function detectFormat(line) {
   if (MYSQL_RE.test(line)) return 'mysql';
   const apache = APACHE_ERROR_RE.exec(line);
   if (apache && APACHE_DATE_RE.test(apache[1])) return 'apache';
+  if (ZABBIX_RE.test(line)) return 'zabbix';
   if (ENVOY_ACCESS_RE.test(line)) return 'envoy';
   if (/^<Event[\s>]/i.test(line.trim())) return 'windows-eventlog';
   return 'plaintext';
@@ -832,7 +861,7 @@ function parseTextLine(line) {
   if (first >= 48 && first <= 57) {
     return parseGraylogServerLine(line) || parseAccessLogLine(line) || parseApplianceKvLine(line)
       || parseCriLine(line) || parseNginxErrorLine(line) || parsePostgresLine(line)
-      || parseMysqlLine(line) || parsePlainLine(line);
+      || parseMysqlLine(line) || parseZabbixLine(line) || parsePlainLine(line);
   }
   if (first >= 65 && first <= 90) {
     const syslog = parseRsyslogLine(line);
@@ -1095,6 +1124,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseK8sAuditEvent,
     parseCloudTrailEvent,
     parseEnvoyAccessLine,
+    parseZabbixLine,
     parsePlainLine,
     detectFormat,
     parseLogText,

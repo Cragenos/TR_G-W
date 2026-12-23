@@ -14,6 +14,7 @@ const {
   parseMysqlLine,
   parseApacheErrorLine,
   parseEnvoyAccessLine,
+  parseZabbixLine,
   detectFormat,
   parseLogText,
   parseLogTextChunked,
@@ -209,6 +210,18 @@ test('envoy access log: parsed', () => {
   assertEqual(ev.message, 'GET /api HTTP/1.1 - 503');
   assertEqual(ev.extra.dst, '10.0.0.9:8080');
   assertEqual(parseEnvoyAccessLine('[INFO] boot'), null);
+});
+
+test('zabbix: server log line', () => {
+  const ev = parseZabbixLine('  1234:20261206:100000.123 Starting Zabbix Server. Zabbix 7.0.0.');
+  assertEqual(ev.source, 'zabbix');
+  assertEqual(ev.extra.pid, 1234);
+  assertEqual(ev.time, new Date(2026, 11, 6, 10, 0, 0, 123).toISOString());
+  assertTrue(ev.message.includes('Starting'));
+  assertEqual(ev.severity, 'info');
+  const failed = parseZabbixLine('  1234:20261206:100000.456 [Z3001] connection to database failed');
+  assertEqual(failed.severity, 'warning');
+  assertEqual(parseZabbixLine('Dec  6 21:52:49 web-01 sshd[1]: x'), null);
 });
 
 test('cri: kubernetes container log', () => {

@@ -369,6 +369,13 @@ const EXPLANATION_RULES = [
     advice: 'Sprawdź wskazany port albo logowanie i czy zmiana była planowana.',
     confidence: 'certain',
   },
+  {
+    groups: ['zabbix'],
+    headline: 'Zdarzenie serwera Zabbix',
+    detail: 'To log platformy monitoringu Zabbix (serwer, proxy lub agent). Zwykle dotyczy sprawdzania hostów, połączenia z bazą albo niedostępnego agenta - komunikaty o błędach wskazują, co naprawić.',
+    advice: 'Sprawdź hosta/adres z treści, stan bazy i dostępność agenta.',
+    confidence: 'certain',
+  },
 ];
 
 const SEVERITY_LABELS_EN = {
@@ -435,6 +442,7 @@ const RULE_TRANSLATIONS_EN = {
   'Zdarzenie HP iLO': { headline: 'HP iLO event', detail: 'Log from the HP iLO management controller (remote console of a ProLiant server). Usually hardware status information - check the level in the message.', advice: 'Open iLO if the message is about hardware or logins.' },
   'Zdarzenie Dell iDRAC': { headline: 'Dell iDRAC event', detail: 'Log from the Dell iDRAC management controller (remote console of a PowerEdge server). Usually hardware status information - check the level in the message.', advice: 'Open iDRAC if the message is about hardware or logins.' },
   'Zdarzenie przełącznika HP/Aruba/Dell': { headline: 'HP/Aruba/Dell switch event', detail: 'Switch log - usually about port state, links or a panel login.', advice: 'Check the named port or login and whether the change was planned.' },
+  'Zdarzenie serwera Zabbix': { headline: 'Zabbix server event', detail: 'Log of the Zabbix monitoring platform (server, proxy or agent). Usually about host checks, the database connection or an unreachable agent - error messages say what to fix.', advice: 'Check the host/address in the message, the database state and agent availability.' },
 };
 
 for (const rule of EXPLANATION_RULES) {
