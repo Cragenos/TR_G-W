@@ -23,6 +23,25 @@ test('a manifest signature detects tampering', () => {
   assertEqual(verifyManifest(Buffer.from('{"app.js":"xyz"}'), signature, publicPem), false);
 });
 
+test('the checked-in manifest signature matches integrity.json', () => {
+  // Re-sign after every manifest update: node tools/sign-integrity.js
+  const manifest = fs.readFileSync(MANIFEST);
+  const signature = fs.readFileSync(path.join(__dirname, '..', 'integrity.sig'), 'utf8').trim();
+  const publicKey = fs.readFileSync(path.join(__dirname, '..', 'integrity.pub'), 'utf8');
+  assertEqual(verifyManifest(manifest, signature, publicKey), true);
+});
+
+test('the integrity manifest covers every local script the page loads', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map((match) => match[1]);
+  assertTrue(scripts.length > 0);
+  for (const script of scripts) {
+    // Remote scripts are forbidden by code-guard; only local files need hashes.
+    if (/^(?:https?:)?\/\//.test(script)) continue;
+    assertTrue(FILES.includes(script));
+  }
+});
+
 test('the version shown in the UI matches the newest CHANGELOG entry', () => {
   const changelog = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8');
   const match = /## \[(\d+\.\d+\.\d+)\]/.exec(changelog);
