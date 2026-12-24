@@ -1,6 +1,7 @@
 # Log translator
 
 ![CI](https://github.com/Cragenos/TR_G-W/actions/workflows/ci.yml/badge.svg)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18640/badge)](https://www.bestpractices.dev/en/projects/18640)
 
 A local web app that turns raw Graylog, Wazuh and generic logs into plain-language
 explanations - what happened, how serious it is and where - in Polish or English.

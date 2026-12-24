@@ -4,6 +4,7 @@
 
 ![CI](https://github.com/Cragenos/TR_G-W/actions/workflows/ci.yml/badge.svg)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Cragenos/TR_G-W/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Cragenos/TR_G-W)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18640/badge)](https://www.bestpractices.dev/en/projects/18640)
 
 Lokalna aplikacja webowa (jeden folder plików, bez instalacji i zależności),
 która zamienia surowe logi z Grayloga, Wazucha, zapór, routerów i systemów na

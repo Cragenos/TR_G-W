@@ -2,11 +2,23 @@
 
 Jak złożyć wniosek:
 
-1. Zarejestruj projekt na https://bestpractices.coreinfrastructure.org (konto przez GitHub).
-2. Podaj nazwę `TR_G-W` / `Translator logów` i URL repozytorium
-   `https://github.com/Cragenos/TR_G-W`.
+Projekt jest już zarejestrowany w programie:
+
+- ID projektu: **18640**
+- Strona formularza: https://www.bestpractices.dev/en/projects/18640
+- Stan na 2026-12-24: **in progress, 0%** (wszystkie kryteria `?`).
+  Scorecard przyznaje za to 2/10 pkt; poziom **passing** daje 5/10 pkt.
+
+Kroki (wymaga zalogowania jako właściciel projektu - GitHub OAuth):
+
+1. Otwórz https://www.bestpractices.dev/en/projects/18640 i zaloguj się kontem
+   z dostępem do projektu (konto przez GitHub).
+2. Uzupełnij dane podstawowe: nazwa `TR_G-W` / `Translator logów`, opis,
+   URL repozytorium `https://github.com/Cragenos/TR_G-W`, licencja `MIT`.
 3. Wypełnij formularz odpowiedziami poniżej (formularz ma identyfikatory kryteriów;
-   brzmienie pytań może się nieznacznie różnić - trzymaj się uzasadnień).
+   brzmienie pytań może się nieznacznie różnić - trzymaj się uzasadnień) i zapisz.
+4. Po uzyskaniu poziomu „passing" badge w README zaktualizuje się sam
+   (obecnie pokazuje „in progress").
 
 ## Basics
 
@@ -46,7 +58,7 @@ Jak złożyć wniosek:
 | build | Yes | Aplikacja nie wymaga buildu - otwiera się `index.html`; opcjonalny rdzeń WASM ma `cargo build`. |
 | build_common_tools | N/A | Brak buildu aplikacji (Node tylko do testów). |
 | build_floss_tools | N/A | j.w. |
-| test | Yes | 308 testów w Node bez zależności (`node tests/run.js`). |
+| test | Yes | 314 testów w Node bez zależności (`node tests/run.js`). |
 | test_invocation | Yes | Komenda opisana w README (sekcja „Testy"). |
 | test_continuous_integration | Yes | GitHub Actions (`ci.yml`): testy, typecheck, integralność. |
 | test_most | Yes | Testy jednostkowe i integracyjne wszystkich modułów + strażnicy formatów na 18 próbkach + fuzz + smoke w przeglądarce (Playwright: Firefox/WebKit). |
@@ -85,8 +97,8 @@ Jak złożyć wniosek:
 
 ## Po złożeniu
 
-Badge w README można dodać po uzyskaniu identyfikatora projektu:
+Badge w README (projekt 18640) jest już dodany i aktualizuje się automatycznie:
 
 ```md
-[![OpenSSF Best Practices](https://bestpractices.coreinfrastructure.org/projects/<ID>/badge)](https://bestpractices.coreinfrastructure.org/projects/<ID>)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18640/badge)](https://www.bestpractices.dev/en/projects/18640)
 ```
