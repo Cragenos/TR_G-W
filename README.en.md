@@ -72,6 +72,13 @@ Node.js only, no dependencies:
 node tests/run.js
 ```
 
+Optional property-based fuzzing with fast-check (dev tool, installed in CI):
+
+```
+npm install --no-save --no-package-lock fast-check@5.0.1
+node tests/run.js
+```
+
 ## License
 
 MIT - see [LICENSE](LICENSE).

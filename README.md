@@ -385,6 +385,14 @@ npx playwright install firefox webkit
 node tools/cross-browser.js
 ```
 
+Property-based fuzzing (fast-check) to również opcjonalne narzędzie deweloperskie
+(instalowane w CI). Bez niego `node tests/run.js` nadal działa bez zależności:
+
+```
+npm install --no-save --no-package-lock fast-check@5.0.1
+node tests/run.js
+```
+
 Skrypt otwiera `index.html` z dysku, przetwarza mieszany log, przełącza język,
 sprawdza maskowanie i regex oraz zgłasza każdy błąd strony. Ostatni wynik:
 Firefox i WebKit bez błędów.

@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      - name: Install optional fuzzing dev tool (fast-check)
+        run: npm install --no-save --no-package-lock fast-check@5.0.1
       - name: Tests
         run: node tests/run.js
       - name: Typecheck (JSDoc)

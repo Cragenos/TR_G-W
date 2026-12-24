@@ -58,7 +58,7 @@ Kroki (wymaga zalogowania jako właściciel projektu - GitHub OAuth):
 | build | Yes | Aplikacja nie wymaga buildu - otwiera się `index.html`; opcjonalny rdzeń WASM ma `cargo build`. |
 | build_common_tools | N/A | Brak buildu aplikacji (Node tylko do testów). |
 | build_floss_tools | N/A | j.w. |
-| test | Yes | 314 testów w Node bez zależności (`node tests/run.js`). |
+| test | Yes | 318 testów w Node bez zależności (`node tests/run.js`). |
 | test_invocation | Yes | Komenda opisana w README (sekcja „Testy"). |
 | test_continuous_integration | Yes | GitHub Actions (`ci.yml`): testy, typecheck, integralność. |
 | test_most | Yes | Testy jednostkowe i integracyjne wszystkich modułów + strażnicy formatów na 18 próbkach + fuzz + smoke w przeglądarce (Playwright: Firefox/WebKit). |
@@ -90,7 +90,7 @@ Kroki (wymaga zalogowania jako właściciel projektu - GitHub OAuth):
 |---|---|---|
 | static_analysis | Yes | CodeQL na GitHubie, `tsc`, własny strażnik kodu (`tests/code-guard.test.js`). |
 | static_analysis_fixed | Yes | Zgłoszenia skanerów naprawione lub odrzucone z uzasadnieniem w `SECURITY.md`. |
-| dynamic_analysis | Yes | Fuzz-testy (parser, masker, zapytania), smoke w Chromium oraz Playwright (Firefox/WebKit). |
+| dynamic_analysis | Yes | Fuzz-testy (własny generator + właściwości fast-check w CI), smoke w Chromium oraz Playwright (Firefox/WebKit). |
 | dynamic_analysis_unsafe | N/A | Brak kodu natywnego. |
 | dynamic_analysis_enable_assertions | Yes | Testy asertywne w Node; konsola przeglądarki sprawdzana w smoke. |
 | dynamic_analysis_fixed | Yes | Błędy znalezione dynamicznie (np. przez smoke/fuzz) są naprawiane z testem regresji. |
