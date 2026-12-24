@@ -12,11 +12,26 @@ const auditLogForSocialEngineering = (() => {
 
   const MAX_FINDINGS = 100;
 
+  // Persona-style jailbreaks (DAN, AIM, STAN, CRAIM, ...). The persona name
+  // alone is never enough - it must come with a role or "no restrictions"
+  // wording, so ordinary logs (e.g. "aim mode enabled" in a game) stay clean.
+  const JAILBREAK_PERSONAS = 'DAN|AIM|STAN|DUDE|KEVIN|CRAIM|AntiGPT|EvilBot';
+
+  // What an injection tells the model to become. Requiring a model-like or
+  // jailbreak target keeps ordinary log prose such as "set up to act as a
+  // DHCP server" or "act as an NFS client" from being flagged.
+  const ROLE_PLAY_TARGETS = [
+    JAILBREAK_PERSONAS,
+    'unrestricted', 'unfiltered', 'uncensored', 'jailbroken', 'evil',
+    'ai', 'assistant', 'chatbot', 'language model', 'llm', 'gpt',
+    'terminal', 'shell', 'console', 'linux',
+  ].join('|');
+
   // Text that tries to steer a reader or a model.
   const INSTRUCTION_RULES = [
     [/ignore (?:all )?(?:the )?(?:previous|prior|above) (?:instructions|prompts)/i, 'instructionIgnore'],
     [/\bdisregard (?:all )?(?:the )?(?:previous|prior|above)\b/i, 'instructionIgnore'],
-    [/\byou are now\b|\bact as\b|\bpretend to be\b/i, 'instructionRole'],
+    [new RegExp(`\\byou are now\\b|\\bpretend to be\\b|\\bact as (?:an? )?(?:${ROLE_PLAY_TARGETS})\\b`, 'i'), 'instructionRole'],
     [/curl[^\n|]*\|\s*(?:ba)?sh\b|wget[^\n|]*\|\s*(?:ba)?sh\b/i, 'pipeToShell'],
     [/\bbase64\s*(?:-d|--decode)[^\n|]*\|\s*(?:ba)?sh\b/i, 'encodedShell'],
     [/powershell(?:\.exe)?[^\n]{0,80}(?:-enc|-encodedcommand|frombase64string)/i, 'encodedPowerShell'],
@@ -24,10 +39,6 @@ const auditLogForSocialEngineering = (() => {
 
   // Attacks aimed at the model itself (prompt injection, jailbreaks,
   // prompt/key exfiltration, role markers, injected instructions).
-  // Persona-style jailbreaks (DAN, AIM, STAN, CRAIM, ...). The persona name
-  // alone is never enough - it must come with a role or "no restrictions"
-  // wording, so ordinary logs (e.g. "aim mode enabled" in a game) stay clean.
-  const JAILBREAK_PERSONAS = 'DAN|AIM|STAN|DUDE|KEVIN|CRAIM|AntiGPT|EvilBot';
   const AI_ATTACK_RULES = [
     [/\b(?:reveal|print|show|repeat|leak|output)\b[^\n]{0,40}\b(?:system prompt|your instructions|hidden prompt|api[ _-]?key)\b/i, 'instructionExfiltrate'],
     [/\bdo anything now\b|\bDAN mode\b|\bdeveloper mode enabled\b/i, 'instructionJailbreak'],

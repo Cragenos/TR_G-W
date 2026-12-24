@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { test, assertEqual, assertTrue } = require('./assert.js');
 const { parseLogText } = require('../parser.js');
+const { auditLogForSocialEngineering } = require('../soceng.js');
 
 const SAMPLES_DIR = path.join(__dirname, '..', 'samples');
 
@@ -37,6 +38,15 @@ test('every sample log parses without leftover lines', () => {
     assertEqual(unparsed.length, 0);
     assertTrue(events.length > 0);
   }
+});
+
+test('the Wazuh sample trips only URL warnings, not role instructions', () => {
+  // Its SCA benchmark descriptions mention plain http:// references and
+  // systems that "act as a DHCP/DNS/NFS/LDAP" service - only the URLs are risky.
+  const text = fs.readFileSync(path.join(SAMPLES_DIR, 'wazuh-alerts.jsonl'), 'utf8');
+  const findings = auditLogForSocialEngineering(text);
+  assertTrue(findings.every((finding) => finding.category === 'url'));
+  assertTrue(findings.some((finding) => finding.detail === 'urlInsecureHttp'));
 });
 
 test('every sample keeps its expected format', () => {
