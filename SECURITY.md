@@ -76,10 +76,13 @@ a `localStorage` trzyma wyłącznie trzy udokumentowane klucze.
   wyłącznie konfigurację - flagi kategorii maskowania, własne wzorce regex
   z etykietami (po sanityzacji: maks. 20 wzorców × 200 znaków) oraz reguły
   wyjaśnień wpisane przez użytkownika. Nie ma tam treści logów ani kluczy API,
-  które żyją tylko w pamięci karty. Skaner flaguje każde `setItem` z
-  nie-literałem; to zgłoszenie zostało przejrzane i odrzucone. Jeśli wzorzec
-  reguły zawiera sekret (użytkownik wpisał go ręcznie), usunie go przycisk
-  „Wyczyść zapisane dane".
+  które żyją tylko w pamięci karty. Alert w `saveMaskingSettings` był skutkiem
+  heurystyki CodeQL: wywołanie pomocnika `flag('secrets', true)` (boolean
+  kategorii) było klasyfikowane jako pozyskanie sekretu. `sanitizeMaskingSettings`
+  iteruje teraz po `MASKING_DEFAULTS` i nie przekazuje nazwy flagi jako
+  literału do funkcji; zapisywany obiekt to nadal tylko biała lista booleanów
+  i wzorców. Jeśli wzorzec reguły zawiera sekret (użytkownik wpisał go ręcznie),
+  usunie go przycisk „Wyczyść zapisane dane".
 
 ## Weryfikacja integralności
 

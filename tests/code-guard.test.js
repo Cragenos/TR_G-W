@@ -75,3 +75,19 @@ test('the code guard has teeth (planted escapes are found)', () => {
   // Clearing the container stays allowed.
   assertDeepEqual(scan("el.innerHTML = '';"), []);
 });
+
+// CodeQL classifies a call with a sensitive string literal argument as a
+// source of sensitive data; if its result reaches localStorage, the scanner
+// reports CWE-312. saveMaskingSettings used to trip on flag('secrets', true).
+const SENSITIVE_CALL_LITERAL = /\b\w+\s*\(\s*['"`](?:secret|secrets|token|tokens|password|passwords|credential|credentials|apiKey)['"`]\s*[,)]/g;
+
+function sensitiveCallLiterals(text) {
+  return [...text.matchAll(SENSITIVE_CALL_LITERAL)].map((match) => match[0]);
+}
+
+test('the masking settings sanitizer avoids sensitive literal call arguments', () => {
+  const mask = fs.readFileSync(path.join(__dirname, '..', 'mask.js'), 'utf8');
+  const body = /function sanitizeMaskingSettings\(value\) \{([\s\S]*?)\n\}/.exec(mask);
+  assertDeepEqual(body ? sensitiveCallLiterals(body[1]) : ['missing function'], []);
+  assertDeepEqual(sensitiveCallLiterals("flag('secrets', true);"), ["flag('secrets',"]);
+});

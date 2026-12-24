@@ -29,6 +29,43 @@ test('mask: defaults match the agreed privacy settings', () => {
   assertEqual(sanitizeMaskingSettings({ customPatterns: 'x' }).customPatterns.length, 0);
 });
 
+test('mask: sanitized settings keep only the documented whitelist', () => {
+  const sanitized = sanitizeMaskingSettings({
+    enabled: 0,
+    secrets: 'yes',
+    tokens: null,
+    emails: false,
+    ips: 1,
+    cards: 0,
+    pesel: true,
+    iban: false,
+    customPatterns: [{ pattern: '\\bX-\\d+\\b', label: 'X', extra: 'drop' }],
+    apiKey: 'sk-test-should-not-be-stored',
+    password: 'secret-should-not-be-stored',
+    rawLog: 'line with log content',
+  });
+  assertDeepEqual(Object.keys(sanitized), [
+    'enabled', 'secrets', 'tokens', 'emails', 'ips', 'cards', 'pesel', 'iban', 'customPatterns',
+  ]);
+  assertEqual(sanitized.enabled, false);
+  assertEqual(sanitized.secrets, true);
+  assertEqual(sanitized.tokens, true);
+  assertEqual(sanitized.emails, false);
+  assertEqual(sanitized.ips, true);
+  assertEqual(sanitized.cards, false);
+  assertEqual(sanitized.pesel, true);
+  assertEqual(sanitized.iban, false);
+  assertDeepEqual(sanitized.customPatterns, [{ pattern: '\\bX-\\d+\\b', label: 'X' }]);
+  assertEqual('apiKey' in sanitized, false);
+  assertEqual('password' in sanitized, false);
+  assertEqual('rawLog' in sanitized, false);
+  // Extra fields do not affect the persisted settings key either.
+  assertEqual(
+    maskingSettingsKey({ ...MASKING_DEFAULTS, apiKey: 'sk-test' }),
+    maskingSettingsKey(MASKING_DEFAULTS),
+  );
+});
+
 test('mask: custom patterns are validated, trimmed, deduplicated and capped', () => {
   assertEqual(isValidMaskingPattern('\\b\\d{16}\\b'), true);
   assertEqual(isValidMaskingPattern('['), false);
