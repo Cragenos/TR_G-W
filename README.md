@@ -365,11 +365,12 @@ modelu). W folderze są też próbki logów, dokumentacja, testy i narzędzia
 node tests/run.js
 ```
 
-Testy używają wyłącznie Node.js (bez zależności) i prawdziwych próbek z
+Testy używają wyłącznie Node.js (bez zależności runtime) i prawdziwych próbek z
 katalogu `samples/`. Wymagany Node.js **20.12+** (`DecompressionStream`
 z `deflate-raw`); wersja z CI jest w `.node-version` (26, bieżące LTS). Toolchain Rust jest
-przypięty w `rust-toolchain.toml`, a aktualizacje akcji GitHub Actions i crate'ów
-pilnuje Dependabot (`.github/dependabot.yml`).
+przypięty w `rust-toolchain.toml`, akcje GitHub Actions są przypięte do pełnych
+SHA, a aktualizacje akcji, crate'ów i dev-zależności (`package.json` /
+`package-lock.json`) pilnuje Dependabot (`.github/dependabot.yml`).
 
 Wydajność hot-pathów (parser, maskowanie, filtry, raport) zmierzysz bez
 zależności: `node tools/bench.js` (domyślnie 10 MB) albo
@@ -386,12 +387,16 @@ node tools/cross-browser.js
 ```
 
 Property-based fuzzing (fast-check) to również opcjonalne narzędzie deweloperskie
-(instalowane w CI). Bez niego `node tests/run.js` nadal działa bez zależności:
+(dev-zależności w `package.json` są przypięte w `package-lock.json`, CI instaluje
+je przez `npm ci`). Bez nich `node tests/run.js` nadal działa bez żadnych zależności:
 
 ```
-npm install --no-save --no-package-lock fast-check@5.0.1
+npm ci
 node tests/run.js
 ```
+
+`npm ci` wymaga Node.js 22.12+ (przez fast-check) i instaluje też TypeScript do
+sprawdzania typów; bez instalacji testy property-based są pomijane.
 
 Skrypt otwiera `index.html` z dysku, przetwarza mieszany log, przełącza język,
 sprawdza maskowanie i regex oraz zgłasza każdy błąd strony. Ostatni wynik:
@@ -477,7 +482,8 @@ adnotacje JSDoc i można je sprawdzić TypeScriptem bez żadnych zmian
 w działaniu aplikacji:
 
 ```
-npx -y -p typescript tsc -p jsconfig.json
+npm ci
+npm run typecheck
 ```
 
 Konfiguracja: `jsconfig.json` (`checkJs`, `noEmit`, bez ścisłego `any`).
@@ -498,4 +504,6 @@ app.js          # logika UI
 samples/        # prawdziwe logi z Wazuh i Graylog do wypróbowania
 tests/          # testy w Node (jednostkowe i integracyjny)
 docs/           # projekt i plan w docs/superpowers/
+package.json    # dev-zależności (fast-check, TypeScript) i skrypty
+package-lock.json # przypięte wersje i skróty dev-zależności
 ```

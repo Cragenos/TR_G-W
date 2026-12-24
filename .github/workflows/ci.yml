@@ -12,15 +12,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-      - name: Install optional fuzzing dev tool (fast-check)
-        run: npm install --no-save --no-package-lock fast-check@5.0.1
+      - name: Install locked dev tools (fast-check, typescript)
+        run: npm ci
       - name: Tests
         run: node tests/run.js
       - name: Typecheck (JSDoc)
-        run: npx -y -p typescript@7.1.2 tsc -p jsconfig.json
+        run: npm run typecheck
       - name: Integrity manifest
         run: node tools/verify-integrity.js

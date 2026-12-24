@@ -10,3 +10,8 @@ updates:
     directory: "/wasm-core"
     schedule:
       interval: "weekly"
+  # Keep the pinned dev tools and package-lock.json current.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"

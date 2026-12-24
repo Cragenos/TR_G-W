@@ -58,7 +58,7 @@ Kroki (wymaga zalogowania jako właściciel projektu - GitHub OAuth):
 | build | Yes | Aplikacja nie wymaga buildu - otwiera się `index.html`; opcjonalny rdzeń WASM ma `cargo build`. |
 | build_common_tools | N/A | Brak buildu aplikacji (Node tylko do testów). |
 | build_floss_tools | N/A | j.w. |
-| test | Yes | 318 testów w Node bez zależności (`node tests/run.js`). |
+| test | Yes | 322 testy w Node bez zależności (`node tests/run.js`); dev-narzędzia opcjonalne. |
 | test_invocation | Yes | Komenda opisana w README (sekcja „Testy"). |
 | test_continuous_integration | Yes | GitHub Actions (`ci.yml`): testy, typecheck, integralność. |
 | test_most | Yes | Testy jednostkowe i integracyjne wszystkich modułów + strażnicy formatów na 18 próbkach + fuzz + smoke w przeglądarce (Playwright: Firefox/WebKit). |
@@ -78,7 +78,7 @@ Kroki (wymaga zalogowania jako właściciel projektu - GitHub OAuth):
 | crypto_keylength | N/A | Aplikacja nie zarządza kluczami szyfrowania; podpis manifestu to opcjonalne narzędzie deweloperskie. |
 | crypto_working | N/A | j.w. |
 | crypto_algorithm_agility | N/A | j.w. |
-| delivered_secure | Yes | Brak zależności runtime; `https://` dla zdalnych endpointów (http blokowane domyślnie). |
+| delivered_secure | Yes | Brak zależności runtime; dev-zależności w `package.json`/`package-lock.json` (`npm ci`), akcje GitHub przypięte po SHA; `https://` dla zdalnych endpointów (http blokowane domyślnie). |
 | input_validation | Yes | Kontrola granic parserów binarnych, sanityzacja JSON/localStorage, limity rozmiaru i długości regexów, fuzz-testy. |
 | hardening | N/A | Brak kodu natywnego aplikacji (opcjonalny WASM budowany lokalnie). |
 | no_leaked_credentials | Yes | Strażnicy w testach (wzorce sekretów, publiczne IP); klucz API nigdy nie zapisywany. |

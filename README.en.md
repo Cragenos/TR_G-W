@@ -72,12 +72,18 @@ Node.js only, no dependencies:
 node tests/run.js
 ```
 
-Optional property-based fuzzing with fast-check (dev tool, installed in CI):
+Optional property-based fuzzing with fast-check and type checking with TypeScript
+are dev tools declared in `package.json` and pinned in `package-lock.json`
+(installed in CI with `npm ci`):
 
 ```
-npm install --no-save --no-package-lock fast-check@5.0.1
+npm ci
 node tests/run.js
+npm run typecheck
 ```
+
+Without `npm ci`, `node tests/run.js` still works and skips the fast-check
+properties. `npm ci` requires Node.js 22.12+ (for fast-check).
 
 ## License
 
