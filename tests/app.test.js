@@ -143,14 +143,17 @@ test('search: slash without closing slash and unknown fields stay literal', () =
   assertEqual(filterEvents(evs, { query: '/var/log/' }).length, 1);
 });
 
-test('search: alternation-overlap regex is rejected statically', () => {
-  // Built at runtime on purpose: the catastrophic pattern is only handed to the
-  // validator, which rejects it before compilation, so no regex ever runs it
-  // (CodeQL js/redos would otherwise flag the deliberate literal).
-  const evil = 're:^(' + 'a|' + 'a)*$';
-  const { errors, tokens } = parseSearchQuery(evil);
+test('search: repeated alternation regex is rejected statically', () => {
+  // The validator is deliberately conservative: any alternation under an
+  // unbounded quantifier is rejected before new RegExp compiles it. `(a|b)*`
+  // is linear in practice, so the end-to-end parseSearchQuery path can be
+  // tested without handing CodeQL js/redos a real catastrophic pattern; the
+  // exponential `(a|a)*` fixture is covered by hasNestedQuantifiers in
+  // tests/mask.test.js, where no RegExp is built from it.
+  const { errors, tokens } = parseSearchQuery('re:^(a|b)*$');
   assertEqual(errors.length, 1);
   assertEqual(tokens.length, 0);
+  assertMatch(errors[0].message, /zawiesić/);
 });
 
 test('search: regex matching is capped on very long lines', () => {
@@ -159,8 +162,12 @@ test('search: regex matching is capped on very long lines', () => {
   assertEqual(filterEvents([long], { query: 'needle' }).length, 1);
 });
 
-test('search: nested repetition patterns are rejected', () => {
-  const { errors, tokens } = parseSearchQuery('re:(a+)+');
+test('search: nested alternation under repetition is rejected too', () => {
+  // Nested groups propagate the alternation flag to the repeated outer group.
+  // Catastrophic nested quantifiers like `(a+)+` are covered directly against
+  // hasNestedQuantifiers in tests/mask.test.js, so no ReDoS pattern flows into
+  // the regex compiler in this suite.
+  const { errors, tokens } = parseSearchQuery('re:^(?:x(?:a|b))*$');
   assertEqual(errors.length, 1);
   assertMatch(errors[0].message, /zawiesić/);
   assertEqual(tokens.length, 0);
