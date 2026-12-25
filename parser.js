@@ -690,6 +690,20 @@ function parseSuricataEvent(obj, raw) {
   return event;
 }
 
+// Kubernetes API groups have the form <group>/<version>. Audit events use the
+// exact audit.k8s.io group (e.g. v1, v1beta1); compare the whole value, never
+// a domain substring - CodeQL flags hostname-prefix checks as incomplete URL
+// sanitization.
+const K8S_AUDIT_API_VERSION = /^audit\.k8s\.io\/v\d+(?:(?:alpha|beta)\d+)?$/;
+
+/**
+ * @param {unknown} apiVersion
+ * @returns {boolean}
+ */
+function isK8sAuditApiVersion(apiVersion) {
+  return typeof apiVersion === 'string' && K8S_AUDIT_API_VERSION.test(apiVersion);
+}
+
 /**
  * Kubernetes audit event JSON (audit.k8s.io).
  * @param {JsonObject} obj
@@ -782,7 +796,7 @@ function detectFormat(line) {
         if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return 'wazuh';
         if (obj.version === '1.1' || (typeof obj.host === 'string' && ('short_message' in obj || 'message' in obj))) return 'gelf';
         if (obj.event_type && (obj.src_ip || obj.flow_id)) return 'suricata';
-        if (obj.kind === 'Event' && typeof obj.apiVersion === 'string' && obj.apiVersion.startsWith('audit.k8s.io')) return 'k8s-audit';
+        if (obj.kind === 'Event' && isK8sAuditApiVersion(obj.apiVersion)) return 'k8s-audit';
         if (obj.eventSource && obj.eventName) return 'cloudtrail';
         return 'json';
       }
@@ -849,7 +863,7 @@ function eventFromJson(obj, raw) {
   if (obj.rule && (obj.agent || obj.manager || obj.timestamp)) return parseWazuhEvent(obj, raw);
   if (obj.version === '1.1' || (typeof obj.host === 'string' && ('short_message' in obj || 'message' in obj))) return parseGelfEvent(obj, raw);
   if (obj.event_type && (obj.src_ip || obj.flow_id)) return parseSuricataEvent(obj, raw);
-  if (obj.kind === 'Event' && typeof obj.apiVersion === 'string' && obj.apiVersion.startsWith('audit.k8s.io')) return parseK8sAuditEvent(obj, raw);
+  if (obj.kind === 'Event' && isK8sAuditApiVersion(obj.apiVersion)) return parseK8sAuditEvent(obj, raw);
   if (obj.eventSource && obj.eventName) return parseCloudTrailEvent(obj, raw);
   return parseGenericJsonEvent(obj, raw);
 }

@@ -64,6 +64,16 @@ a `localStorage` trzyma wyłącznie trzy udokumentowane klucze.
   mylącego tekstu. Odpowiedzi AI traktuj krytycznie, zwłaszcza gdy sugerują
   uruchomienie czegoś.
 
+## Naprawione zgłoszenia skanerów (2026-12-25)
+
+- **CodeQL `js/incomplete-url-substring-sanitization`** (CWE-20) w
+  `parser.js`: `apiVersion.startsWith('audit.k8s.io')` wyglądało jak
+  sprawdzanie hosta podciągiem. Parser porównuje teraz cały API group/version
+  Kubernetes regexem `^audit\.k8s\.io\/v\d+(?:(?:alpha|beta)\d+)?$`
+  (`isK8sAuditApiVersion`), więc podobne ciągi, np. `audit.k8s.io.evil/v1`,
+  nie są już brane za audyt K8s. Strażnik `tests/code-guard.test.js` pilnuje
+  braku takich podciągowych sprawdzeń pól URL/apiVersion w plikach runtime.
+
 ## Przejrzane zgłoszenia skanerów (dismissed)
 
 - **CodeQL `js/incomplete-url-substring-sanitization`** (CWE-20) w

@@ -164,6 +164,25 @@ test('apache error: log line with client and level', () => {
   assertEqual(parseApacheErrorLine('[INFO] boot'), null);
 });
 
+test('k8s audit: apiVersion must be the exact audit.k8s.io group and version', () => {
+  const payload = (apiVersion) => JSON.stringify({
+    kind: 'Event', apiVersion, requestReceivedTimestamp: '2026-12-06T10:00:00Z',
+    user: { username: 'admin' }, sourceIPs: ['10.0.0.5'], verb: 'delete',
+    objectRef: { resource: 'pods', namespace: 'prod', name: 'web-1' }, responseStatus: { code: 200 },
+  });
+  for (const version of ['audit.k8s.io/v1', 'audit.k8s.io/v1beta1', 'audit.k8s.io/v2alpha1']) {
+    assertEqual(detectFormat(payload(version)), 'k8s-audit', version);
+    assertEqual(parseLogText(payload(version)).events[0].source, 'k8s-audit', version);
+  }
+  for (const version of [
+    'audit.k8s.io.evil/v1', 'evil-audit.k8s.io/v1', 'audit.k8s.io', 'audit.k8s.io/v1/extra',
+    'audit.k8s.io/v1 ', 'audit.k8s.io/v', 'auditXk8s.io/v1',
+  ]) {
+    assertEqual(detectFormat(payload(version)), 'json', version);
+    assertEqual(parseLogText(payload(version)).events[0].source, 'json', version);
+  }
+});
+
 test('k8s audit: event json is mapped', () => {
   const line = '{"kind":"Event","apiVersion":"audit.k8s.io/v1","requestReceivedTimestamp":"2026-12-06T10:00:00.123456Z","user":{"username":"admin"},"sourceIPs":["10.0.0.5"],"verb":"delete","objectRef":{"resource":"pods","name":"web-1","namespace":"prod"},"responseStatus":{"code":200}}';
   const ev = parseLogText(line).events[0];

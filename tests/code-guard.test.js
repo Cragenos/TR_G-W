@@ -91,3 +91,33 @@ test('the masking settings sanitizer avoids sensitive literal call arguments', (
   assertDeepEqual(body ? sensitiveCallLiterals(body[1]) : ['missing function'], []);
   assertDeepEqual(sensitiveCallLiterals("flag('secrets', true);"), ["flag('secrets',"]);
 });
+
+// CodeQL's js/incomplete-url-substring-sanitization flags startsWith/includes
+// with a domain-looking literal on URL-ish values. The Kubernetes audit parser
+// used to prefix-match apiVersion against 'audit.k8s.io' instead of comparing
+// the exact API group and version.
+const URL_HOST_SUBSTRING_CHECK = /\b(?:apiVersion|host|hostname|url|uri|origin|referrer|endpoint)\b\s*\.\s*(?:startsWith|endsWith|includes|indexOf|lastIndexOf)\s*\(\s*(['"`])[^'"`\n]*[a-z0-9-]+\.[a-z][a-z0-9-]*[^'"`\n]*\1\s*\)/i;
+
+function urlHostSubstringChecks(text) {
+  return [...text.matchAll(new RegExp(URL_HOST_SUBSTRING_CHECK.source, 'gi'))].map((match) => match[0]);
+}
+
+test('runtime files avoid domain substring checks on URL or API version fields', () => {
+  const { FILES } = require('../tools/verify-integrity.js');
+  const root = path.join(__dirname, '..');
+  for (const file of FILES.filter((name) => name.endsWith('.js'))) {
+    assertDeepEqual(urlHostSubstringChecks(fs.readFileSync(path.join(root, file), 'utf8')), [], file);
+  }
+  assertDeepEqual(
+    urlHostSubstringChecks("if (apiVersion.startsWith('audit.k8s.io')) return 'k8s-audit';"),
+    ["apiVersion.startsWith('audit.k8s.io')"],
+  );
+  assertDeepEqual(
+    urlHostSubstringChecks("if (url.includes('https://example.com/path')) {}"),
+    ["url.includes('https://example.com/path')"],
+  );
+  assertDeepEqual(
+    urlHostSubstringChecks("const group = apiVersion.split('/')[0]; if (group === 'audit.k8s.io') {}"),
+    [],
+  );
+});
